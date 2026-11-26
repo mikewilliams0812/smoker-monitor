@@ -355,7 +355,7 @@ export default {
         }
         if (p === '/api/questions/answer') { try { return json(await answerQuestion(env,body.id,body.answer)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/questions/dismiss') { try { return json(await dismissQuestion(env,body.id)); } catch(e) { return json({error:e.message},400); } }
-        if (p === '/api/pieces/pulled') { try { return json(await markPulled(env,await activeCook(env),body.id)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/pieces/pulled') { try { return json(await markPulled(env,await activeCook(env),body.id,body.time?parseTime(body.time):null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/served') { try { return json(await markServed(env,await activeCook(env))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }

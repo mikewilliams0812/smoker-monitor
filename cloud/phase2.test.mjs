@@ -71,6 +71,7 @@ globalThis.fetch=async()=>new Response(null,{status:304});
 const call=async(path,body)=>W.fetch(new Request('https://example.invalid'+path,body?{method:'POST',body:JSON.stringify(body)}:{}),env,{});
 const json=async(path,body)=>{const r=await call(path,body);const out=await r.json();assert.equal(r.status,200,JSON.stringify(out));return out;};
 const tool=async(name,args={})=>{const r=await (await call('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})).json();return JSON.parse(r.result.content[0].text);};
+const raw=async(name,args={})=>(await (await call('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name,arguments:args}})).json()).result;
 const tick=async()=>{let done;await W.scheduled({},env,{waitUntil:p=>done=p});await done;};
 
 let state=await json('/api/state');
@@ -124,6 +125,9 @@ assert.match(wrapped.note,/^Wrapped Brisket in paper/);
 const edited=await tool('edit_cook',{eat_at:new Date(Date.now()+6*3600e3).toISOString()});assert.ok(edited.eat_at>Date.now());
 assert.equal(edited.title,'Thanksgiving');
 // Pulled and served are their own moments.
+const past=await tool('mark_pulled',{piece_id:11,time:new Date(Date.now()-30*60000).toISOString()});
+assert.ok(Math.abs(past.pulled_at-(Date.now()-30*60000))<5000,'pulled at the given time');
+assert.equal((await raw('mark_pulled',{piece_id:11,time:new Date(Date.now()+3600e3).toISOString()})).isError,true);
 assert.match((await tool('mark_pulled',{piece_id:11})).note,/^Pulled Brisket/);
 assert.equal((await tool('mark_served')).ok,true);
 assert.equal((await tool('answer_question',{id:again.id,answer:'x'})).status,'dismissed');

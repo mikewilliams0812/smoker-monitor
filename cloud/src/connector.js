@@ -16,7 +16,7 @@ const EXTRA_TOOLS=[
   ['dismiss_question','Dismiss a question by id without adding a note (nothing happened worth logging).',{id:integerArg},['id']],
   ['get_cut_profiles','Return the default target, start-probing temp, typical stall hours, rest minutes and wrap for each cut.',{}],
   ['update_cut_profile','Change a cut profile. New pieces use it; existing pieces keep their values.',{cut:{enum:Object.keys(REST)},target:{type:'number'},probe_tender_start:{type:'number'},stall_min_h:{type:['number','null']},stall_max_h:{type:['number','null']},rest_min:{type:['integer','null']},wrap_default:{enum:['none','foil boat','foil','paper']},notes:stringArg},['cut']],
-  ['mark_pulled','Record that a piece just came off the smoker. Adds a note with the time and its lowest temperature.',{piece_id:integerArg},['piece_id']],
+  ['mark_pulled','Record that a piece came off the smoker. Adds a note with the time and its lowest temperature. time (ISO or HH:MM AM/PM local) for a piece pulled earlier; call it before moving its probes to another piece.',{piece_id:integerArg,time:stringArg},['piece_id']],
   ['mark_served','Record that the food was just served (ends the rest). Adds a note.',{}],
   ['mark_wrapped','Record that a piece was just wrapped. Adds a note with the time and temperature.',{piece_id:integerArg,method:{enum:['foil boat','foil','paper']}},['piece_id']],
   ['set_smoker_temp','Record what the smoker (Traeger) is set to. Use whenever the cook says they set or changed the smoker temperature. It draws on the pit graph as the setting line and adds a pin, and feeds the per-setting stats. time is when it was changed (ISO or HH:MM AM/PM local), default now. add_note false skips the pin when a note already says it.',{temp:{type:'number'},time:stringArg,add_note:{type:'boolean',default:true}},['temp']],
@@ -69,7 +69,7 @@ async function phaseTool(env,name,a){
     case 'dismiss_question':return dismissQuestion(env,a.id);
     case 'get_cut_profiles':return Object.values(await cutProfiles(env));
     case 'update_cut_profile':{const {cut,...fields}=a;return updateCutProfile(env,cut,fields);}
-    case 'mark_pulled':return markPulled(env,cook,a.piece_id);
+    case 'mark_pulled':return markPulled(env,cook,a.piece_id,a.time?parseTime(a.time):null);
     case 'mark_served':return markServed(env,cook);
     case 'mark_wrapped':return markWrapped(env,cook,a.piece_id,a.method??null);
     case 'set_smoker_temp':{let ts=Date.now();if(a.time){ts=parseTime(a.time);}return setSmokerTemp(env,a.temp,ts,'claude',a.add_note!==false);}
