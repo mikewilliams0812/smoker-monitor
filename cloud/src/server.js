@@ -320,7 +320,9 @@ export default {
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
         await ensureSchema(env);
         if (p === '/api/cooks') return json((await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results);
-        const data=await cookArchive(env,Number(p.split('/').pop())); return json(data || {},data?200:404);
+        let minutes;
+        try { minutes=archiveMinutes(url.searchParams.get('every_minutes'),1); } catch(e) { return json({error:e.message},400); }
+        const data=await cookArchive(env,Number(p.split('/').pop()),minutes); return json(data || {},data?200:404);
       }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
       if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env)) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }

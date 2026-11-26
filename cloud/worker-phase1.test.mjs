@@ -55,6 +55,29 @@ try{
   const queryRows=JSON.parse((await tool('query_db',{sql:'SELECT a.ts FROM samples a CROSS JOIN samples b'})).content[0].text);
   assert.equal(queryRows.length,2000);
   const ended=JSON.parse((await tool('end_cook',{rating:4,outcome:'Good'})).content[0].text);assert.equal(ended.rating,4);
+  const viaTool=JSON.parse((await tool('get_cook',{id:ended.id})).content[0].text);
+  const path='/api/cooks/'+ended.id;
+  const viaHttp=await json(path+'?every_minutes=5');
+  assert.deepEqual(viaTool,viaHttp);
+  assert.equal(viaTool.every_minutes,5);assert.equal(viaTool.capped,false);
+  assert.equal((await json(path+'?every_minutes=0')).every_minutes,1);
+  assert.ok((await json(path)).rows.length>viaTool.rows.length);
+  const keys=viaTool.samples.map(s=>[s.device_id,s.channel,Math.floor((s.ts-ended.started_at)/300000)].join('/'));
+  assert.equal(keys.length,new Set(keys).size);
+  // More than 3,000 minutes with overlapping probe histories.
+  const longStart=start-10*86400000,longEnd=longStart+3300*60000;
+  const longId=Number(db.prepare('INSERT INTO cooks(title,started_at,ended_at) VALUES(?,?,?)').run('Fixture',longStart,longEnd).lastInsertRowid);
+  const insert=db.prepare('INSERT INTO readings(ts,c1) VALUES(?,?)'),sample=db.prepare('INSERT INTO samples VALUES(?,?,?,?)');
+  for(let m=0;m<3300;m++){
+    const ts=longStart+m*60000;insert.run(ts,200);sample.run('one',1,ts,155);sample.run('two',1,ts,165);
+  }
+  const capped=JSON.parse((await tool('get_cook',{id:longId,every_minutes:1})).content[0].text);
+  assert.equal(capped.capped,true);assert.match(capped.message,/3,000/);
+  assert.equal(capped.rows.length+capped.samples.length+1,3000);
+  assert.equal(capped.row_count,3000);
+  assert.deepEqual(await json('/api/cooks/'+longId+'?every_minutes=1'),capped);
+  const smaller=JSON.parse((await tool('get_cook',{id:longId})).content[0].text);
+  assert.equal(smaller.rows.length,660);assert.equal(smaller.samples.length,1320);assert.equal(smaller.capped,false);
   const saved=db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n;
   Math.random=()=>0;now+=61*86400000;await tick();assert.equal(db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n,saved);assert.equal(db.prepare('SELECT * FROM readings WHERE ts=42').get(),undefined);
   assert.equal((await json('/api/state')).cook,null);assert.equal(db.prepare('SELECT text FROM notes WHERE id=1').get().text,'Before upgrade');

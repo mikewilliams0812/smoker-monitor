@@ -33,11 +33,57 @@ async function checkCook(env,pit) {
   await kvSet(env,'pitCycle',s);
   await kvSet(env,'endPrompt',!!active && s.ts-s.cold>=1800000);
 }
-async function cookArchive(env,id) {
+function archiveMinutes(value, fallback) {
+  if (value == null) return fallback;
+  const minutes=Number(value);
+  if (!Number.isSafeInteger(minutes) || minutes>Number.MAX_SAFE_INTEGER/60000) throw Error('every_minutes must be a whole number of minutes.');
+  return Math.max(1,minutes);
+}
+
+async function cookArchive(env,id,minutes=1) {
   const cook=await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
   if (!cook) return null;
+  const limit=3000;
+  let remaining=limit-1, capped=false; // The cook record also counts.
   const range=[cook.started_at,cook.ended_at??Date.now()];
-  const load=async table=>(await env.DB.prepare('SELECT * FROM '+table+' WHERE ts BETWEEN ? AND ? ORDER BY ts').bind(...range).all()).results;
-  const stalls=(await env.DB.prepare('SELECT s.* FROM piece_stalls s JOIN pieces p ON p.id=s.piece_id WHERE p.cook_id=? ORDER BY s.started_at').bind(id).all()).results;
-  return {cook,stalls,pieces:await getPieces(env,id),samples:await load('samples'),rows:await load('readings'),notes:await load('notes'),events:await load('events')};
+  async function take(sql,args) {
+    const {results}=await env.DB.prepare(sql+' LIMIT ?').bind(...args,remaining+1).all();
+    if (results.length>remaining) capped=true;
+    const rows=results.slice(0,remaining);
+    remaining-=rows.length;
+    return rows;
+  }
+
+  const pieces=await take('SELECT * FROM pieces WHERE cook_id=? ORDER BY id',[id]);
+  const probes=await take('SELECT pp.* FROM piece_probes pp JOIN pieces p ON p.id=pp.piece_id WHERE p.cook_id=? ORDER BY p.id,pp.device_id,pp.channel',[id]);
+  for (const piece of pieces) piece.probes=probes.filter(p=>p.piece_id===piece.id);
+  const stalls=await take('SELECT s.* FROM piece_stalls s JOIN pieces p ON p.id=s.piece_id WHERE p.cook_id=? ORDER BY s.started_at,s.piece_id',[id]);
+  const notes=await take('SELECT * FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts,id',range);
+  const events=await take('SELECT * FROM events WHERE ts BETWEEN ? AND ? ORDER BY ts,id',range);
+
+  // Select the first point in each cook-relative interval, independently for
+  // every probe. Merge the two timelines before applying the shared row cap.
+  const interval=minutes*60000;
+  const points=await take(`
+    WITH reading_buckets AS (
+      SELECT MIN(ts) AS ts FROM readings WHERE ts BETWEEN ? AND ?
+      GROUP BY CAST((ts-?)/? AS INTEGER)
+    ), sample_buckets AS (
+      SELECT device_id,channel,MIN(ts) AS ts FROM samples WHERE ts BETWEEN ? AND ?
+      GROUP BY device_id,channel,CAST((ts-?)/? AS INTEGER)
+    )
+    SELECT r.ts AS ts,0 AS kind,NULL AS device_id,NULL AS channel,NULL AS value,r.c1,r.c2,r.c3,r.c4,r.alarms
+    FROM reading_buckets b JOIN readings r USING(ts)
+    UNION ALL
+    SELECT s.ts,1,s.device_id,s.channel,s.value,NULL,NULL,NULL,NULL,NULL
+    FROM sample_buckets b JOIN samples s USING(device_id,channel,ts)
+    ORDER BY ts,kind,device_id,channel`,[...range,range[0],interval,...range,range[0],interval]);
+  const rows=[],samples=[];
+  for (const {kind,ts,device_id,channel,value,c1,c2,c3,c4,alarms} of points) {
+    if (kind===0) rows.push({ts,c1,c2,c3,c4,alarms});
+    else samples.push({device_id,channel,ts,value});
+  }
+  return {cook,pieces,stalls,notes,events,rows,samples,every_minutes:minutes,
+    row_count:limit-remaining,row_limit:limit,capped,
+    ...(capped?{message:'Cook history capped at 3,000 rows. Increase every_minutes for a wider view.'}:{})};
 }

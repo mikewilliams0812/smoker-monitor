@@ -2,7 +2,7 @@ const objectSchema=properties=>({type:'object',properties});
 const stringArg={type:'string'}, integerArg={type:'integer'};
 const EXTRA_TOOLS=[
   ['list_cooks','List saved cooks with their start and end times.',{}],
-  ['get_cook','Return one cook with its pieces, readings, notes and events.',{id:integerArg},['id']],
+  ['get_cook','Return a cook and its log with one reading per probe per interval (default 5 minutes, minimum 1). Reports when the 3,000-row total limit is reached.',{id:integerArg,every_minutes:{type:'integer',minimum:1,default:5}},['id']],
   ['start_cook','Start a cook and return its record. Eating time is optional.',{title:stringArg,eat_at:stringArg},['title']],
   ['end_cook','End the current cook and return the saved record.',{rating:{type:'integer',minimum:1,maximum:5},outcome:stringArg}],
   ['set_pieces','Save the complete piece list for this cook. Return pieces with assigned probes. Include existing piece IDs when editing.',{
@@ -30,7 +30,7 @@ async function phaseTool(env,name,a){
   const cook=await activeCook(env);
   switch(name){
     case 'list_cooks':return (await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results;
-    case 'get_cook':return await cookArchive(env,a.id)||{error:'Cook not found.'};
+    case 'get_cook':return await cookArchive(env,a.id,archiveMinutes(a.every_minutes,5))||{error:'Cook not found.'};
     case 'start_cook':return startCook(env,a.title,a.eat_at?Date.parse(a.eat_at):null);
     case 'end_cook':return cook?endCook(env,cook.id,a.rating,a.outcome):{error:'No cook is active.'};
     case 'set_pieces':return savePieces(env,cook,a.pieces,a.pit);
