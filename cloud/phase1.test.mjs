@@ -32,3 +32,13 @@ vm.runInContext(src('pieces.js'),ctx);
 const two=ctx.pieceTemperature([{device_id:'a',channel:1,spot:'flat'},{device_id:'b',channel:1,spot:'point'}],
   [{id:'a',times:{1:100},vals:{1:155}},{id:'b',times:{1:100},vals:{1:167}}],100);
 assert.equal(two.low.spot,'flat');assert.equal(two.spread,12);assert.equal(two.stale,false);
+vm.runInContext(src('estimate.js'),ctx);
+let stall={};
+for(let m=1;m<=31;m++)stall=ctx.stallStep(stall,{},m*60000,155,2);
+assert.equal(stall.start,60000);assert.equal(stall.startTemp,155);
+for(let m=32;m<=52;m++)stall=ctx.stallStep(stall,{},m*60000,168,7);
+assert.equal(stall.end,32*60000);assert.equal(stall.duration,31*60000);
+const piece={low:{value:155},cut:'brisket',target:203,probe_tender_start:195,planned_rest:120};
+const eta=ctx.finishEstimate(piece,{eat_at:10800000},{start:60000},[],120000);
+assert.equal(eta.best,undefined);assert.equal(eta.window.length,2);assert.equal(eta.pullBy,3600000);
+assert.equal(ctx.finishEstimate({...piece,stale:true},{},{start:60000},[],120000).window,undefined);

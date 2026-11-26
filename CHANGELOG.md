@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:18 CST — Added deterministic stall entry and exit, saved stall history, finish windows and pull-by times.
+
 - 2026-11-26 09:17 CST — Added per-piece probe assignments, lowest readings, spreads, editable rest defaults and multi-device history.
 
 - 2026-11-26 09:15 CST — Added cook history, permanent in-cook retention, automatic starts and a manual end prompt.

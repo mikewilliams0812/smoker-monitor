@@ -24,6 +24,7 @@ const DEFAULTS = {
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
 const SCHEMA = [...PIECE_SCHEMA,
+  'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
   'CREATE TABLE IF NOT EXISTS readings (ts INTEGER PRIMARY KEY, c1 REAL, c2 REAL, c3 REAL, c4 REAL, alarms TEXT)',
@@ -156,6 +157,7 @@ async function tick(env) {
   const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   const pit=await pitProbe(env,devices), d=devices.find(d=>d.id===pit?.device_id);
   await checkCook(env,{ts:d?.times[pit?.channel],value:d?.vals[pit?.channel]});
+  await updateEstimates(env,await activeCook(env),devices);
   const alarms = await evaluate(env, S);
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
@@ -176,6 +178,7 @@ async function state(env, since) {
   const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
   const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   const pieces=(await getPieces(env,cook?.id)).map(p=>({...p,...pieceTemperature(p.probes,devices,Date.now())}));
+  for (const p of pieces) p.estimate=(await kvGet(env,'estimate/'+p.id,{})).estimate;
   return {devices,pieces,pit:await pitProbe(env,devices),
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),

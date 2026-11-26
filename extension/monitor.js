@@ -304,6 +304,9 @@
       const low=p.low,high=p.high;
       return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.spots.length>1 && high?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':''}</p>
         ${p.stale?'<p>Last reading · '+(low?Math.max(0,Math.floor((Date.now()-low.ts)/60000))+' min ago':'waiting for a probe')+'</p>':''}
+        <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
+        ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
+        ${p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
         <button data-piece="${p.id}">Piece options</button></article>`;
     }
     function editPiece(id) {
