@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:23 CST — Added eight connector tools and restricted SQL reports to a single read query and 2,000 rows.
+
 - 2026-11-26 09:22 CST — Added piece-first Simple view with a pit health light, last alarm and paused stale estimates.
 
 - 2026-11-26 09:21 CST — Added percentile scaling, outlier markers, pinch and drag time zoom, and manual temperature limits.

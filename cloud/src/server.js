@@ -221,7 +221,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [
+const TOOLS = [...EXTRA_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -238,6 +238,7 @@ function parseTime(s) {
 }
 async function callTool(env, name, a = {}) {
   await ensureSchema(env); const S = await getSettings(env);
+  if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };

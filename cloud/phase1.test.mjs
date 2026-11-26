@@ -53,3 +53,6 @@ vm.runInContext(dashboard.split('// End shared log filters.')[1].split('// End g
 assert.deepEqual(Array.from(ctx.visibleScale([...Array(200).fill(225),1000])),[215,235]);
 assert.ok(dashboard.includes("localStorage.setItem('cook_view',view)"));
 assert.ok(dashboard.includes('Estimate paused until fresh readings arrive.'));
+vm.runInContext(src('connector.js'),ctx);
+assert.match(ctx.readQuery('WITH warm AS (SELECT ts FROM readings) SELECT * FROM warm;'),/LIMIT 2000$/);
+for(const sql of ['DELETE FROM cooks','SELECT 1; SELECT 2','WITH a AS (SELECT 1) UPDATE cooks SET title=1','SELECT v FROM kv','PRAGMA table_info(cooks)'])assert.throws(()=>ctx.readQuery(sql));
