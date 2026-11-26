@@ -478,17 +478,22 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       return `<p class="bm-devhead"><b>${esc(label)}</b> · ${bits.map(esc).join(' · ')}</p>`;
     }
     // Every probe on every multi-probe thermometer on one graph, colored by piece. Not the default view.
-    function allGraph(){
+    // unit=true: every live probe on the thermometer whose tab is open. unit=false: every live probe on every thermometer.
+    // A probe with no current reading (unplugged) is left out.
+    function unitLines(t0){
+      const out=[], label=VIEW?VIEW.label:(R.primaryLabel||'Smoker');
+      for(const n of [1,2,3,4]){if(st.vals[n]==null)continue;const pc=assignedPiece(n),pit=S.ch[n].role==='pit';
+        const sp=pc?.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;
+        out.push({name:pit?label+' temp':pc?pc.name+(sp&&sp!==pc.name?' · '+sp:''):S.ch[n].name,color:pit?(VIEW?'#D9A066':'#C9672F'):pc?pieceColor(pc):'#A39E86',dash:pit,
+          pts:series(n,Math.max(t0,since(n))).map(p=>[p.t,p.v])});}
+      return out;
+    }
+    function allGraph(unit){
       const now=Date.now(), spans={'1h':3600e3,'3h':3*3600e3,'12h':12*3600e3,'all':72*3600e3};
-      const t0=now-spans[st.range], lines=[];
-      const main={id:R.primaryId,label:R.primaryLabel||'Smoker',signals:true};
-      for(const n of [1,2,3,4]){const pc=n===1?null:assignedPiece(n);
-        lines.push({name:(n===1?main.label+' temp':pc?pc.name+(()=>{const sp=pc.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==pc.name?' · '+sp:''})():S.ch[n].name),
-          color:n===1?'#C9672F':pc?pieceColor(pc):'#A39E86',dash:n===1,pts:series(n,Math.max(t0,since(n))).map(p=>[p.t,p.v])});}
-      for(const d of R.others||[])for(const n of [1,2,3,4]){const h=(d.hist?.[n]||[]).filter(x=>x[0]>=t0);if(h.length<2)continue;
-        const pc=devPiece(d,n);lines.push({name:(pc?'':d.label+' · ')+devName(d,n),color:pc?pieceColor(pc):n===1?'#D9A066':'#8FA3B0',dash:!pc&&n===1,pts:h});}
+      const t0=st.timeZoom?.[0]??now-spans[st.range], lines=unitLines(t0);
+      if(!unit)for(const d of R.others||[])asDevice(d,()=>{for(const l of unitLines(t0))lines.push({...l,name:l.name.startsWith(d.label)?l.name:d.label+' · '+l.name});});
       const ls=lines.filter(l=>l.pts.length>1);
-      if(!ls.length)return '<section class="bm-allprobes"><p>Collecting readings — the graph fills in over the next few minutes.</p></section>';
+      if(!ls.length)return `<section class="bm-allprobes"><p>No live probes to show yet.</p>${unit?'<button data-unitall aria-pressed="true">Back to one probe</button>':''}</section>`;
       const ts=ls.flatMap(l=>l.pts.map(p=>p[0])),vs=ls.flatMap(l=>l.pts.map(p=>p[1]));
       const a=Math.min(...ts),b=Math.max(now,a+60e3),fit=visibleScale(vs),[zlo,zhi]=sliderScale(fit,st.yLevel),lo=Math.floor(zlo/10)*10,hi=Math.ceil(zhi/10)*10;
       const W=900,H=360,L=10,Rm=52,T=14,B=28,iw=W-L-Rm,ih=H-T-B,x=t=>L+(t-a)/(b-a)*iw,y=v=>T+ih-(v-lo)/(hi-lo||1)*ih;
@@ -496,8 +501,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       for(let v=lo;v<=hi;v+=step)g+=`<line x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".18"/><text x="${L+iw+6}" y="${(y(v)+4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
       for(let i=0;i<=4;i++){const t=a+(b-a)*i/4;g+=`<text x="${x(t).toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#A39E86" font-size="12">${esc(tstr(t))}</text>`;}
       const paths=ls.map(l=>`<polyline fill="none" stroke="${l.color}" stroke-width="${l.dash?2:1.8}"${l.dash?' stroke-dasharray="6 4"':''} points="${l.pts.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"><title>${esc(l.name)}</title></polyline>`).join('');
-      return `<section class="bm-allprobes"><div><div class="bm-dhead"><h2>All probes</h2><span class="bm-ch">every thermometer on one graph</span>
-        <div class="bm-ranges">${['1h','3h','12h','all'].map(r=>`<button data-range="${r}" aria-pressed="${st.range===r}">${r==='all'?'Whole cook':r.replace('h',' hr')}</button>`).join('')}</div></div>
+      return `<section class="bm-allprobes"><div><div class="bm-dhead"><h2>${unit?esc(VIEW?VIEW.label:(R.primaryLabel||'Smoker'))+' · all probes':'All probes'}</h2><span class="bm-ch">${unit?'every live probe on this thermometer':'every live probe on every thermometer'}</span>
+        <div class="bm-ranges">${['1h','3h','12h','all'].map(r=>`<button data-range="${r}" aria-pressed="${st.range===r}">${r==='all'?'Whole cook':r.replace('h',' hr')}</button>`).join('')}${unit?'<button data-unitall aria-pressed="true">All probes</button>':''}</div></div>
         <div class="bm-hasslider">${ySlider()}<svg class="bm-allsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="All probes"><defs><clipPath id="bmallclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmallclip)">${paths}</g></svg></div><div class="bm-zoom"><button data-fitall>Fit</button></div>
         <p class="bm-legend">${ls.map(l=>`<span><span style="color:${l.color}">${l.dash?'┅':'●'}</span> ${esc(l.name)} <b>${f1(l.pts.at(-1)[1])}°</b></span>`).join('')}</p></div></section>`;
     }
@@ -682,14 +687,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now${since(n) ? ' · since ' + esc(piece.name) + ' went on at ' + esc(tstr(since(n))) : ''}</span>
-          <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
+          <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}${R ? '<button data-unitall aria-pressed="false">All probes</button>' : ''}</div></div>
           ${bigGraph(n)}<div class="bm-zoom"><button data-resetzoom>Fit</button>
         <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
         <div class="bm-side">${side}${piece?'':limits(n)}</div>
       </section>`;
     }
 
-    let view='advanced', VIEW=null; // VIEW: the other thermometer being drawn, while its tab is open
+    let view='advanced', VIEW=null;
+    try { st.unitAll = localStorage.getItem('unit_all') === '1'; } catch {} // VIEW: the other thermometer being drawn, while its tab is open
 
     if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
     function simpleStatus(){
@@ -721,9 +727,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${spotChecks()}
         ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:R?`<div class="bm-devrow"><button class="bm-rename" data-rename="${esc(R.primaryId||'')}">Rename</button></div>`:''}
-        ${devTab()==='all'?allGraph():(()=>{const main=()=>`${R?devHead():''}${R && view==='simple' && !(VIEW && assignedPiece(1))?simpleStatus():''}
+        ${devTab()==='all'?allGraph(false):(()=>{const main=()=>`${R?devHead():''}${R && view==='simple' && !(VIEW && assignedPiece(1))?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
-        ${detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
+        ${R&&st.unitAll?allGraph(true):detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
         ${alarmsPanel()}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><div id="bmfilters"></div><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
@@ -739,7 +745,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('input[data-flame]').forEach(i => i.addEventListener('change', e => { S.flameout = e.target.checked; save(); note('Fire-out warning ' + (S.flameout ? 'on' : 'off')); e.target.blur(); evaluate(); render(); }));
       root.querySelectorAll('input.bm-nm').forEach(i => { i.addEventListener('click', e => e.stopPropagation()); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
       root.querySelectorAll('[data-card]').forEach(cd => {
-        const pick = () => { const dt = devTab(); if (dt !== 'smoker' && dt !== 'all') { (devState[dt] ||= { sel: 2, stall: {} }).sel = +cd.dataset.card; render(); return; } st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
+        const pick = () => { st.unitAll = false; try { localStorage.setItem('unit_all', '') } catch {} const dt = devTab(); if (dt !== 'smoker' && dt !== 'all') { (devState[dt] ||= { sel: 2, stall: {} }).sel = +cd.dataset.card; render(); return; } st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
         cd.addEventListener('click', pick); cd.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === cd) { e.preventDefault(); pick(); } });
       });
       root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.timeZoom=null;st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
@@ -773,7 +779,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       appearance.bind(root.querySelector('[data-appearance-choice]'));
-      root.querySelectorAll('[data-ylevel]').forEach(i=>i.onchange=()=>{st.yLevel=+i.value;st.yZoom=null;i.blur();render();});
+      // The slider redraws just the graph while it moves (once per frame), then the whole page when let go.
+      let sliderFrame=false;
+      const graphHTML=()=>{const dt=devTab();if(dt==='all')return allGraph(false);const d=R?.others?.find(x=>x.id===dt),f=()=>R&&st.unitAll?allGraph(true):bigGraph(st.sel);return d?asDevice(d,f):f();};
+      root.querySelectorAll('[data-ylevel]').forEach(i=>{
+        i.oninput=()=>{st.yLevel=+i.value;st.yZoom=null;if(sliderFrame)return;sliderFrame=true;
+          requestAnimationFrame(()=>{sliderFrame=false;const tmp=document.createElement('div');tmp.innerHTML=graphHTML();
+            const next=tmp.querySelector('svg.bm-big,svg.bm-allsvg'),cur=root.querySelector('svg.bm-big,svg.bm-allsvg');if(next&&cur){cur.replaceWith(next);if(next.matches('svg.bm-big'))wireGraph();}});};
+        i.onchange=()=>{st.yLevel=+i.value;st.yZoom=null;i.blur();render();};});
+      root.querySelectorAll('[data-unitall]').forEach(b=>b.onclick=()=>{st.unitAll=!st.unitAll;try{localStorage.setItem('unit_all',st.unitAll?'1':'')}catch{}render();});
       root.querySelectorAll('[data-fitall]').forEach(b=>b.onclick=()=>{st.yLevel=50;st.yZoom=null;render();});
       root.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.rename;if(!id)return;const d=R.devices?.find(x=>x.id===id);
         const cur=id===R.primaryId?(R.primaryLabel||'Smoker'):([...(R.others||[]),...(R.spotChecks||[])].find(x=>x.id===id)?.label||d?.name||'');
