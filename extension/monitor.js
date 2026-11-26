@@ -1,3 +1,29 @@
+// Shared between the dashboard, extension and full log page.
+function mountLogFilters(host, names, update) {
+  let saved={};
+  try { saved=JSON.parse(localStorage.getItem('cook_log_filters'))||{}; }catch{}
+  const filter={kind:saved.kind||'All',name:saved.name||'',query:saved.query||''};
+  function apply(){
+    try {localStorage.setItem('cook_log_filters',JSON.stringify(filter));}catch{}
+    host.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===filter.kind)));
+    update(e=>matchesLogEntry(e,filter));
+  }
+  host.replaceChildren();
+  for(const kind of ['All','Notes','Alarms','Monitor events','Stall']){
+    const button=document.createElement('button');button.textContent=kind;button.onclick=()=>{filter.kind=kind;apply()};host.append(button);
+  }
+  const select=document.createElement('select');select.setAttribute('aria-label','Filter by probe or piece');select.add(new Option('All probes and pieces',''));
+  for(const name of new Set([...names,filter.name].filter(Boolean)))select.add(new Option(name,name));
+  select.value=filter.name;select.onchange=()=>{filter.name=select.value;apply()};host.append(select);
+  const search=document.createElement('input');search.type='search';search.placeholder='Search log';search.setAttribute('aria-label','Search log');search.value=filter.query;
+  search.oninput=()=>{filter.query=search.value;apply()};host.append(search);apply();
+}
+function matchesLogEntry(e,f){
+  const kind=/stall/i.test(e.text)&&e.kind!=='Note'?'Stall':({Note:'Notes',Alarm:'Alarms',Cleared:'Alarms',Monitor:'Monitor events'})[e.kind];
+  const hay=e.text.toLowerCase();
+  return (f.kind==='All'||kind===f.kind)&&hay.includes(f.query.toLowerCase())&&hay.includes(f.name.toLowerCase());
+}
+// End shared log filters.
 // Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
@@ -416,7 +442,7 @@
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
         ${alarmsPanel()}
-        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
+        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><div id="bmfilters"></div><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
           <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
@@ -442,6 +468,10 @@
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
+      const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
+      if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
+        const list=root.querySelector('.bm-log ol');[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
+      });
       const action=root.querySelector('#cook-action');
       if(action) action.onclick=async()=>{let res;
         if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}

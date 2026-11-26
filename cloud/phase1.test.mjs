@@ -45,3 +45,7 @@ assert.equal(ctx.finishEstimate({...piece,stale:true},{},{start:60000},[],120000
 const fire=vm.runInContext('('+src('server.js').split('function keepFire')[1].split('function flameOut')[0].replace(/^\(/,'function(')+')',ctx);
 assert.equal(fire([220,211],{low:225,high:290}),true);
 assert.equal(fire([211,215],{low:225,high:290}),false);
+const dashboard=readFileSync(new URL('../shared/monitor.js',import.meta.url),'utf8');
+vm.runInContext(dashboard.split('// End shared log filters.')[0],ctx);
+assert.equal(ctx.matchesLogEntry({kind:'Monitor',text:'Brisket · Stall started'},{kind:'Stall',query:'START',name:'Brisket'}),true);
+assert.equal(ctx.matchesLogEntry({kind:'Note',text:'Brisket · Stall started'},{kind:'Stall',query:'',name:''}),false);
