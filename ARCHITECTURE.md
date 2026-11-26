@@ -152,7 +152,7 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 
 **Tests.** `node cloud/phase2.test.mjs` (separate process): detector shapes, throttling, note-skip, answer note time, open questions off the graph, profile edits surviving a re-migration, pull-by math, pulled/served, the summary, and migration of a database that already holds a Phase 1 cook.
 
-**Reusing probes in one cook.** `pieces.on_at` marks when a piece went on (new pieces default to now). A piece's stall, rate, reached-target and peak only look at readings from `on_at` to `pulled_at`, so a probe moved from the brisket to the belly starts fresh. Pulled pieces show "Off the smoker".
+**Reusing probes in one cook.** `pieces.on_at` marks when a piece went on (new pieces default to now). A piece's stall, rate, reached-target and peak only look at readings from `on_at` to `pulled_at`, so a probe moved from the brisket to the belly starts fresh. Pulled pieces show "Off the smoker". When probes are removed from a piece, `pieces.past_probes` (JSON) keeps them, so the Finished row can draw that piece's graph and the summary can find its reached-target and peak. On the dashboard, a probe card, sparkline and graph for an assigned channel start at that piece's `on_at`.
 
 ## Smoker setting (setpoint)
 

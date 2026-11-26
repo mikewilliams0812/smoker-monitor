@@ -141,6 +141,8 @@ body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
 #bm .bm-card.bm-haspiece{box-shadow:inset 4px 0 0 var(--pc)}#bm .bm-card.bm-haspiece.bm-sel{box-shadow:inset 4px 0 0 var(--pc),inset 0 -3px 0 var(--ember)}
 #bm .bm-tag{font-size:13px;font-weight:600;color:var(--pc);margin-top:6px}
 #bm .bm-side .bm-piece{background:none;border:0;padding:0}#bm .bm-side .bm-piece h2{font:600 22px/1.15 "Avenir Next Condensed","Barlow",sans-serif}#bm .bm-side .bm-piece h2 strong{font:inherit}#bm .bm-side .bm-piece p{margin:6px 0;font-size:14px}
+dialog.bm-dlg{box-sizing:border-box;background:#23281C;color:#ECE6D6;border:1px solid #505943;border-radius:14px;padding:18px 20px;font:15px/1.45 'Avenir Next',Avenir,system-ui,sans-serif;max-width:min(94vw,720px)}dialog.bm-dlg::backdrop{background:rgba(0,0,0,.6)}dialog.bm-dlg h2{margin:0 0 6px}dialog.bm-dlg button,dialog.bm-dlg input,dialog.bm-dlg select{font:inherit;color:#ECE6D6;background:#2E3425;border:1px solid #505943;border-radius:8px;padding:6px 12px;min-height:36px}dialog.bm-dlg label{display:block;margin:6px 0}
+#bm .bm-finished{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;color:var(--muted);font-size:14px}#bm .bm-finished b{color:var(--text)}#bm .bm-finished button{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}
 #bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
 #bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}#bm[data-view=advanced] .bm-pieces{display:none}
 #bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
@@ -308,7 +310,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 
     // ---------- drawing ----------
     function mini(n) {
-      const s = series(n, Date.now() - 3 * 3600e3); if (s.length < 2) return '<svg class="bm-mini"></svg>';
+      const s = series(n, Math.max(since(n), Date.now() - 3 * 3600e3)); if (s.length < 2) return '<svg class="bm-mini"></svg>';
       const W = 300, H = 42, t0 = s[0].t, t1 = s[s.length - 1].t || t0 + 1, vs = s.map(p => p.v);
       const lo = Math.min(...vs) - 2, hi = Math.max(...vs) + 2;
       const pts = s.map(p => `${((p.t - t0) / Math.max(1, t1 - t0) * W).toFixed(1)},${(H - (p.v - lo) / (hi - lo) * H).toFixed(1)}`).join(' ');
@@ -318,7 +320,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function bigGraph(n) {
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
-      let t0 = now - spans[st.range];
+      // A probe that moved to a new piece starts fresh there; the old piece keeps its own graph under Finished.
+      let t0 = Math.max(now - spans[st.range], since(n));
       const end=st.timeZoom?.[1]??now;if(st.timeZoom)t0=st.timeZoom[0];
       const s = series(n, t0).filter(p=>p.t<=end);
       if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
@@ -449,8 +452,28 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         <p>${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped now</button> `}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled now</button>`}</p>
         <button data-piece="${p.id}">Piece options</button></article>`;
     }
+    function finishedDialog(id){
+      const p=R.pieces.find(x=>x.id===id);if(!p)return;
+      const probes=(p.probes.length?p.probes:p.past_probes||[]).filter(x=>x.device_id===R.primaryId);
+      const from=p.on_at||R.cook.started_at, to=p.pulled_at||Date.now();
+      const cols=['#ECE6D6','#C9672F','#7FB3C8','#8E9A5A'];
+      const lines=probes.map((x,i)=>({x,col:cols[i%cols.length],pts:series(x.channel,from).filter(q=>q.t<=to)}));
+      const all=lines.flatMap(l=>l.pts.map(q=>q.v));
+      const W=900,H=300,L=10,Rm=52,T=12,B=28,iw=W-L-Rm,ih=H-T-B;
+      let body='<p>No readings saved for this piece.</p>';
+      if(all.length){const lo=Math.min(...all)-5,hi=Math.max(...all,p.target||0)+5,step=Math.max(5,Math.ceil((hi-lo)/6/5)*5);
+        const xf=t=>L+(t-from)/Math.max(1,to-from)*iw,yf=v=>T+ih-(v-lo)/(hi-lo)*ih;let g='';
+        for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)g+=`<line x1="${L}" x2="${L+iw}" y1="${yf(v)}" y2="${yf(v)}" stroke="#394030"/><text x="${W-8}" y="${yf(v)+4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
+        const every=(to-from)>8*3600e3?2*3600e3:3600e3;for(let t=Math.ceil(from/every)*every;t<=to;t+=every)g+=`<text x="${xf(t)}" y="${H-8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
+        if(p.target)g+=`<line x1="${L}" x2="${L+iw}" y1="${yf(p.target)}" y2="${yf(p.target)}" stroke="#C9672F" stroke-dasharray="6 6"/><text x="${L+6}" y="${yf(p.target)-6}" fill="#C9672F" font-size="12">target ${p.target}°</text>`;
+        g+=lines.filter(l=>l.pts.length>1).map(l=>`<path d="${l.pts.map((q,i)=>(i?'L':'M')+xf(q.t).toFixed(1)+','+yf(q.v).toFixed(1)).join('')}" fill="none" stroke="${l.col}" stroke-width="2"/>`).join('');
+        body=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="${esc(p.name)} graph">${g}</svg><p>${lines.map(l=>`<span style="color:${l.col}">●</span> CH ${l.x.channel}${l.x.spot?' '+esc(l.x.spot):''}`).join(' &nbsp; ')}</p>`;}
+      const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});dialog.style.maxWidth='96vw';dialog.style.width='min(96vw,960px)';
+      dialog.innerHTML=`<form method="dialog"><h2>${esc(p.name)}</h2><p>On ${esc(tstr(from))} · off ${esc(tstr(to))}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''}</p>${body}<p><button value="close">Done</button></p></form>`;
+      document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+    }
     function questionsDialog(){
-      const dialog=document.createElement('dialog');
+      const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});
       const draw=()=>{dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>What happened here?</h2><p>Smoke Book noticed these moments. Your answer becomes a note on the graph at that time. Nothing here sends a phone alert.</p>
         ${(R.questions||[]).map(q=>`<section style="border-top:1px solid #5c634f;padding:8px 0"><p><b>${esc(tstr(q.ts))}</b> · ${esc(q.question)}</p>
           <p>${q.options.map(o=>`<button type="button" data-q="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join(' ')} <button type="button" data-q="${q.id}" data-a="Not sure">Not sure</button></p>
@@ -464,7 +487,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       draw();document.body.append(dialog);dialog.showModal();dialog.onclose=()=>{dialog.remove();render();};
     }
     function cutProfilesDialog(){
-      const dialog=document.createElement('dialog'),cuts=Object.values(R.cutProfiles||{});
+      const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'}),cuts=Object.values(R.cutProfiles||{});
       const f=(c,k,step='any')=>`<input type="number" min="0" step="${step}" name="${k}" value="${c[k]??''}" style="width:64px">`;
       dialog.innerHTML=`<form><fieldset style="border:0;padding:0;margin:0"><h2>Cut profiles</h2><p>Starting values for new pieces. Pieces already on the smoker keep their own numbers. Stall hours assume no wrap.</p>
         ${cuts.map(c=>`<section data-cut="${esc(c.cut)}" style="border-top:1px solid #5c634f;padding:6px 0"><b>${esc(c.label)}</b>
@@ -483,7 +506,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     }
     function editPiece(id) {
       const p=R.pieces.find(x=>x.id===id)||{name:'',cut:'brisket',planned_rest:120,target:203,probe_tender_start:195,probes:[]};
-      const dialog=document.createElement('dialog');
+      const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});
       const opts=(xs,val)=>xs.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('');
       const input=(label,key,type='text')=>`<label>${label}<input type="${type}" name="${key}" value="${esc(String(p[key]??''))}" ${type==='number'?'min="0" step="any"':''}></label>`;
       const probes=R.devices.flatMap(d=>Object.keys(d.vals).map(n=>({device_id:d.id,channel:+n,label:d.name+' · CH '+n})));
@@ -581,7 +604,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const piece=assignedPiece(n);
       if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
-        <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
+        <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now${since(n) ? ' · since ' + esc(piece.name) + ' went on at ' + esc(tstr(since(n))) : ''}</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
           ${bigGraph(n)}<div class="bm-zoom"><button data-yzoom=".8">Zoom Y in</button> <button data-yzoom="1.25">Zoom Y out</button> <button data-resetzoom>Reset zoom</button>
         <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
@@ -615,6 +638,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>'+(R.questions?.length?'<button id="bmquestions" style="border-color:var(--brass);color:var(--brass)">Questions ('+R.questions.length+')</button>':'') : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a>
           <span class="bm-right"><nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
+        ${R?.cook&&R.pieces?.some(p=>p.pulled_at)?`<section class="bm-finished" aria-label="Finished pieces"><b>Finished</b> ${R.pieces.filter(p=>p.pulled_at).map(p=>`<span><span style="color:${pieceColor(p)}">●</span> ${esc(p.name)} · off ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''} <button data-finished="${p.id}">Graph</button></span>`).join('')}</section>`:''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${R && view==='simple'?simpleStatus():''}
@@ -646,7 +670,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=e=>{e.stopPropagation();editPiece(+b.dataset.piece);});
       const pb=root.querySelector('#bmpieces');if(pb)pb.onclick=()=>{
-        const dialog=document.createElement('dialog');
+        const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});
         dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>Pieces</h2><p>Each piece of meat owns its probes. Its color shows on the probe cards and the graph.</p>
           ${(R.pieces||[]).map(p=>`<p><span style="color:${pieceColor(p)}">●</span> <b>${esc(p.name)}</b> · ${esc(p.cut)} · ${p.probes.map(x=>'CH '+x.channel+(x.spot?' '+esc(x.spot):'')).join(', ')||'no probes'} <button type="button" data-edit="${p.id}">Edit</button></p>`).join('')||'<p>No pieces yet.</p>'}
           <p><button type="button" data-edit="0">Add a piece</button> <button type="button" data-cuts>Cut profiles</button> ${R.cook.served_at?'':'<button type="button" data-served>Served now</button>'} <button value="close">Done</button></p></fieldset></form>`;
@@ -656,6 +680,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         dialog.querySelector('[data-cuts]').onclick=()=>{dialog.close();cutProfilesDialog();};
       };
       const qb=root.querySelector('#bmquestions');if(qb)qb.onclick=questionsDialog;
+      root.querySelectorAll('[data-finished]').forEach(b=>b.onclick=e=>{e.stopPropagation();finishedDialog(+b.dataset.finished);});
       root.querySelectorAll('[data-setpoint]').forEach(b=>b.onclick=async e=>{e.stopPropagation();
         const cur=smokerSetting();const temp=prompt('What is the smoker set to now? (°F)',cur?Math.round(cur.temp):'225');if(temp===null||!temp.trim())return;
         const when=prompt('When did you change it? Leave blank for now, or type a time like 9:57 AM.','');if(when===null)return;
