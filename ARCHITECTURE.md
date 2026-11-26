@@ -138,6 +138,8 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 | `pieces` + `wrap_at_temp, wrapped_at, rub, spritz, injection, pit_setting, pulled_at, pulled_temp` | Strategy log and the pulled moment. Added by `migratePhase2` only when missing. |
 | `cooks` + `summary, served_at` | End-of-cook summary text and the served moment. |
 
+**Alarm switch.** KV `alarmsOff` is null (on) or `{at, until}`; `until` null means until turned back on. While it is active, `evaluate` still records and logs alarms but sends no push, and the site skips its siren and red banner; an expired timer is cleared and logged on the next tick. KV `pieceAlarmsOff` holds piece ids whose tender/target alarms are skipped. Channel alarms use the existing `ch[n].on`. Routes `/api/alarms` and `/api/alarms/piece`; connector tool `set_alarms`.
+
 **Questions.** Each minute during an active cook, `detectMoments` looks at the last 75 minutes of `readings`: lid open (pit drops 15°+ within 2 min, then recovers within 15 min), meat jump (8°+ in 1–2 min with a steady pit), pit spike (40°+ over its 30-min average), pit sag (10+ min at 25°+ under the hour before, only when no pit alarm is on) and probe dropout (2+ min missing, then back). One question per kind and probe per 20 minutes; a note within ±5 min means the cook already explained it, so no question. Answers (quick, custom or "Not sure") become a note at the moment's time with source `question`. Dismiss adds nothing. Open questions never reach the graph and never send a phone alert. Question wording names the piece and probe spot when assigned.
 
 **Cut profiles** drive new-piece defaults and the stall range used by the estimate (`p.stallHours`). Changing a profile never rewrites existing pieces.

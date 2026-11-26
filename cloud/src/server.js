@@ -146,7 +146,9 @@ async function evaluate(env, S) {
       if (warning) next.fire=warning;
     }
   }
+  const pOff=await kvGet(env,'pieceAlarmsOff',{});
   for(const p of pieces){
+    if(pOff[p.id])continue;
     const reading=pieceTemperature(p.probes,devices,now);
     if(reading.stale)continue;
     for(const [kind,limit,msg] of [['tender',p.probe_tender_start,'Start probing for tenderness.'],['target',p.target,'The target has been reached.']]){
@@ -157,7 +159,10 @@ async function evaluate(env, S) {
   if (rows.length >= 2) { const a = rows[rows.length - 2], b = rows[rows.length - 1]; if (a.c1 != null && b.c1 != null && a.c1 - b.c1 >= 25 && b.ts - a.ts <= 150e3) { const lastLid = await kvGet(env, 'lastLid', 0); if (now - lastLid > 10 * 60e3) { await logEvent(env, `Pit dropped ${(a.c1 - b.c1).toFixed(0)}° in a minute (${a.c1.toFixed(0)}° → ${b.c1.toFixed(0)}°). Lid open?`, b.ts); await kvSet(env, 'lastLid', now); } } }
 
   const prev = st.alarms || {}; const receipts = await kvGet(env, 'receipts', {}); const silencedUntil = await kvGet(env, 'silencedUntil', 0);
-  const quiet = silencedUntil > now; const lastPush = await kvGet(env, 'lastPush', {});
+  const stored = await kvGet(env, 'alarmsOff', null);
+  if (stored && stored.until != null && stored.until <= now) { await kvSet(env, 'alarmsOff', null); await logEvent(env, 'All alarms back on (timer ended)'); }
+  const off = await alarmsOff(env, now);
+  const quiet = silencedUntil > now || !!off; const lastPush = await kvGet(env, 'lastPush', {});
   for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Alarm', next[k], (k.startsWith('piece/') || k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat') ? 'probe' : 'alarm'); lastPush[k] = now; } }
   for (const k of Object.keys(prev)) if (!next[k]) { if ((k === 'fire' && next.ch1) || k.startsWith('signal/') || k==='service') { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
   if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Alarm', next[k], 'alarm'); }
@@ -191,6 +196,39 @@ async function silence(env, mins = 10) {
   await kvSet(env, 'silencedUntil', Date.now() + mins * 60e3);
   const receipts = await kvGet(env, 'receipts', {}); for (const k of Object.keys(receipts)) await cancelReceipt(env, receipts[k]);
   await kvSet(env, 'receipts', {}); await logEvent(env, `Alarms silenced for ${mins} min`);
+}
+
+// ---------- alarm switch ----------
+// alarmsOff: null when alarms are on, or {at, until}; until null means "until turned back on".
+// While off, alarms are still logged, but nothing rings: no phone push, no siren on the site.
+async function alarmsOff(env,now=Date.now()){const a=await kvGet(env,'alarmsOff',null);return a&&(a.until==null||a.until>now)?a:null;}
+async function setAlarmsOff(env,off,minutes){
+  if(!off){await kvSet(env,'alarmsOff',null);await logEvent(env,'All alarms turned back on');return {ok:true,on:true};}
+  const m=minutes==null||minutes===''?null:+minutes;
+  if(m!=null&&!(m>=1&&m<=7*24*60))throw Error('Choose 1 minute to 7 days, or leave minutes empty for "until I turn them back on".');
+  const a={at:Date.now(),until:m==null?null:Date.now()+m*60e3};
+  await kvSet(env,'alarmsOff',a);
+  const receipts=await kvGet(env,'receipts',{});for(const k of Object.keys(receipts))await cancelReceipt(env,receipts[k]);await kvSet(env,'receipts',{});
+  await logEvent(env,a.until?`All alarms turned off until ${tstr(a.until)}`:'All alarms turned off until turned back on');
+  return {ok:true,on:false,...a};
+}
+async function setPieceAlarm(env,id,on){
+  const cook=await activeCook(env), p=(await getPieces(env,cook?.id)).find(x=>x.id===id);
+  if(!p)throw Error('Piece not found.');
+  const off=await kvGet(env,'pieceAlarmsOff',{});if(on)delete off[id];else off[id]=true;await kvSet(env,'pieceAlarmsOff',off);
+  await logEvent(env,`${p.name}: alarms ${on?'on':'off'}`);
+  return {ok:true,piece_id:id,on};
+}
+async function setChannelAlarm(env,n,on){
+  if(![1,2,3,4].includes(n))throw Error('Channel must be 1 to 4.');
+  const S=await getSettings(env);S.ch[n].on=!!on;await kvSet(env,'settings',S);
+  await logEvent(env,`${S.ch[n].name}: alarms ${on?'on':'off'}`);
+  return {ok:true,channel:n,on:!!on};
+}
+async function alarmSwitch(env){
+  const S=await getSettings(env), off=await alarmsOff(env), pOff=await kvGet(env,'pieceAlarmsOff',{});
+  return {all_on:!off,off_until:off?(off.until?new Date(off.until).toISOString():'until turned back on'):null,off_until_local:off?.until?tstr(off.until):null,
+    channels_off:[1,2,3,4].filter(n=>!S.ch[n].on),pieces_off:Object.keys(pOff).map(Number)};
 }
 
 // ---------- the minute job ----------
@@ -232,7 +270,7 @@ async function state(env, since) {
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
-    alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
+    alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0), alarmsOff: await alarmsOff(env), pieceAlarmsOff: await kvGet(env,'pieceAlarmsOff',{}),
     cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
@@ -263,6 +301,7 @@ const TOOLS = [...EXTRA_TOOLS,
   { name: 'get_log', description: 'The cook log: notes plus monitor events (alarms, cleared alarms, lid-open guesses, setting changes) for the last N hours, oldest first.', inputSchema: { type: 'object', properties: { hours: { type: 'number', description: 'Default 24' } } } },
   { name: 'edit_note', description: 'Change or delete a note by id (from get_log). Pass text to change it, or delete: true to remove it.', inputSchema: { type: 'object', properties: { id: { type: 'number' }, text: { type: 'string' }, time: { type: 'string' }, delete: { type: 'boolean' } }, required: ['id'] } },
   { name: 'update_settings', description: 'Rename probes or change alarm limits. ch is keyed 1-4; each may include name, on, hardLow, low, high, hardHigh, target (all °F). Pit low/high alarm only after sustainMin minutes; hardLow/hardHigh alarm right away; for meat, hardHigh is the "start probing" alert and target is the finish temp used for estimates.', inputSchema: { type: 'object', properties: { ch: { type: 'object' }, sustainMin: { type: 'number' }, flameout: { type: 'boolean' } } } },
+  { name: 'set_alarms', description: 'Turn alarms on or off. With no piece_id or channel it is the main switch for every alarm (phone and site): on false with minutes turns them off for that long, with no minutes until they are turned back on. piece_id turns one piece\'s alarms on or off; channel (1-4) does the same for a smoker channel. Always tell the cook what is now off.', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, minutes: { type: 'number' }, piece_id: { type: 'integer' }, channel: { type: 'integer' } }, required: ['on'] } },
   { name: 'silence_alarms', description: 'Silence active alarms (stops the phone emergency repeat) for N minutes, default 10.', inputSchema: { type: 'object', properties: { minutes: { type: 'number' } } } },
 ];
 function parseTime(s) {
@@ -279,7 +318,7 @@ async function callTool(env, name, a = {}) {
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
     const pit10 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 10 * 60e3).map(r => r.c1); const pit60 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 60 * 60e3).map(r => r.c1);
     const av = xs => xs.length ? +(xs.reduce((p, q) => p + q, 0) / xs.length).toFixed(0) : null;
-    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, api: await kvGet(env, 'status', null), thermometers: await (async()=>{const devs=(await kvGet(env,'deviceHealth',{devices:[]})).devices, pid=(await primaryDevice(env,devs))?.id, labels=await deviceLabels(env), now=Date.now();
+    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, alarmSwitch: await alarmSwitch(env), api: await kvGet(env, 'status', null), thermometers: await (async()=>{const devs=(await kvGet(env,'deviceHealth',{devices:[]})).devices, pid=(await primaryDevice(env,devs))?.id, labels=await deviceLabels(env), now=Date.now();
       return devs.filter(d=>d.id===pid||d.ts>now-864e5).map(d=>({device_id:d.id,label:labels[d.id]||(d.id===pid?'Smoker':d.name),main:d.id===pid,spot_check:isSpotCheck(d),battery:d.battery??null,wifi:d.wifi??null,channels:Object.fromEntries(Object.entries(d.vals).map(([n,v])=>[n,{value:v,minutes_old:d.times[n]?Math.round((now-d.times[n])/60000):null}]))}));})() };
   }
   if (name === 'get_readings') {
@@ -302,6 +341,14 @@ async function callTool(env, name, a = {}) {
     return { ok: true, id: a.id };
   }
   if (name === 'update_settings') { const S2 = cleanSettings(a, S); await kvSet(env, 'settings', S2); await logEvent(env, 'Settings changed by Claude'); return { ok: true, settings: S2 }; }
+  if (name === 'set_alarms') {
+    try {
+      if (a.piece_id != null) await setPieceAlarm(env, Number(a.piece_id), !!a.on);
+      else if (a.channel != null) await setChannelAlarm(env, Number(a.channel), !!a.on);
+      else await setAlarmsOff(env, !a.on, a.minutes);
+    } catch (e) { return { error: e.message }; }
+    return { ok: true, alarms: await alarmSwitch(env) };
+  }
   if (name === 'silence_alarms') { await silence(env, Math.min(120, +a.minutes || 10)); return { ok: true }; }
   return { error: 'unknown tool ' + name };
 }
@@ -376,6 +423,8 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
+        if (p === '/api/alarms') { try { return json(await setAlarmsOff(env, !!body.off, body.minutes)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/alarms/piece') { try { return json(await setPieceAlarm(env, Number(body.id), !!body.on)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/test' && body.channel) {
           const channel=body.channel;
           if(!['ntfy','pushover'].includes(channel))return json({error:'Unknown channel'},400);
