@@ -1,5 +1,5 @@
 #!/bin/bash
-# Opens the smoker monitor in Chrome. Reuses the open tab so alarms never double up.
+# Opens Smoke Book in Chrome. Reuses the open tab so alarms never double up.
 URL="https://cloud.thermoworks.com/home"
 /usr/bin/osascript <<'OSA' || /usr/bin/open -a "Google Chrome" "https://cloud.thermoworks.com/home"
 set theURL to "https://cloud.thermoworks.com/home"
@@ -10,7 +10,7 @@ tell application "Google Chrome"
     set i to 0
     repeat with t in tabs of w
       set i to i + 1
-      if (title of t) is "Smoker Monitor" or (title of t) is "ALARM" or (title of t) is "Smoker alarm" then
+      if (title of t) is in {"Smoke Book", "Smoke Book · ALARM", "Smoker Monitor", "ALARM", "Smoker alarm"} then
         set active tab index of w to i
         set index of w to 1
         set found to true

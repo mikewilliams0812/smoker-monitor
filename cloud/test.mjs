@@ -1,3 +1,6 @@
+import "./phase1.test.mjs";
+import "./worker-phase1.test.mjs";
+import assert from "node:assert/strict";
 import Database from 'better-sqlite3';
 import { JSDOM } from 'jsdom';
 const db = new Database(':memory:');
@@ -17,7 +20,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.includes('pushover') || url.includes('ntfy')) { pushes.push(url.includes('pushover') ? 'pushover:' + opt.body.get('title') + ':' + opt.body.get('priority') : 'ntfy:' + JSON.parse(opt.body).title); return new Response(JSON.stringify({ status: 1, receipt: 'r' + pushes.length })); }
   throw new Error('unexpected fetch ' + url);
 };
-const env = { DB: D1, TW_API_KEY: 'twk_test', PUSHOVER_USER: 'u', PUSHOVER_TOKEN: 't', NTFY_TOPIC: 'x', MCP_TOKEN: 'secret123' };
+const env = { DB: D1, TW_API_KEY: crypto.randomUUID(), PUSHOVER_USER: crypto.randomUUID(), PUSHOVER_TOKEN: crypto.randomUUID(), NTFY_TOPIC: crypto.randomUUID(), MCP_TOKEN: crypto.randomUUID() };
 const W = (await import(process.env.W || '../worker.js')).default;
 const ctx = { waitUntil: p => p };
 // simulate 20 minutes: steady, then pit falls (fire out)
@@ -31,14 +34,14 @@ console.log('rows', st.rows.length, 'latest', JSON.stringify(st.latest), 'alarms
 console.log('events', st.events.map(e => e.text).join(' || '));
 console.log('pushes', pushes.join(', '));
 // MCP
-const mcp = async (body) => (await call('/mcp/secret123', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const mcp = async (body) => (await call('/mcp/' + env.MCP_TOKEN, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
 console.log('init', JSON.stringify((await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).result.serverInfo));
 console.log('tools', (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).result.tools.map(t => t.name).join(','));
 console.log('note', (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'add_note', arguments: { text: 'Opened lid to spritz', time: '7:15' } } })).result.content[0].text);
 console.log('status', (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_status', arguments: {} } })).result.content[0].text.slice(0, 300));
 console.log('log', (await mcp({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_log', arguments: { hours: 48 } } })).result.content[0].text.slice(0, 400));
 console.log('wrong token', (await call('/mcp/nope', { method: 'POST', body: '{}' })).status);
-console.log('notif', (await call('/mcp/secret123', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status);
+console.log('notif', (await call('/mcp/' + env.MCP_TOKEN, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status);
 // web page render
 Date.now = realNow;
 const html = await (await call('/')).text();
@@ -50,4 +53,21 @@ console.log('cards', [...d.querySelectorAll('#bm .bm-card')].map(c => c.querySel
 console.log('banner', d.getElementById('bmalarm')?.textContent.slice(0, 120));
 console.log('log li', d.querySelectorAll('#bm .bm-log li').length, 'pins', d.querySelectorAll('svg.bm-big circle[r="9"]').length, 'fulllog link', !!d.querySelector('a.bm-btn'));
 const lh = await (await call('/log')).text(); console.log('log page', lh.length, (await call('/icon.svg')).status, (await call('/manifest.webmanifest')).status);
+assert.ok(st.rows.length>=29);
+assert.ok(d.querySelector('#bm'),'Dashboard mounted');
+d.querySelector('[data-view-choice=advanced]').click();
+assert.equal(d.querySelector('#bm').dataset.view,'advanced');
+d.querySelector('[data-yzoom]').click();
+d.querySelector('[data-resetzoom]').click();
+const search=d.querySelector('#bmfilters input');
+search.value='unmatched entry';search.dispatchEvent(new dom.window.Event('input'));
+assert.equal(JSON.parse(dom.window.localStorage.getItem('cook_log_filters')).query,'unmatched entry');
+d.querySelector('[data-view-choice=simple]').click();
+assert.ok(d.querySelector('.bm-pitlight'));
+for (const mode of ['dark','light']) {
+  const picker=d.querySelector('[data-appearance-choice]');picker.value=mode;picker.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(d.querySelector('#bm').dataset.appearance,mode);
+  assert.equal(dom.window.localStorage.getItem('smoker_appearance'),mode);
+}
+dom.window.close();
 process.exit(0);

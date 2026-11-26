@@ -13,6 +13,8 @@
       this.notes.splice(0, this.notes.length, ...r.notes);
       this.events.splice(0, this.events.length, ...r.events);
       this.latest = r.latest; this.latestTs = r.latest ? r.latest.ts : 0;
+      this.primaryId=r.primaryId; this.pieces=r.pieces; this.devices=r.devices; this.pit=r.pit; this.cook = r.cook; this.endPrompt=r.endPrompt;
+      this.staleDevices = r.staleDevices || [];
       this.alarms = r.alarms || {}; this.warn = r.warn || {}; this.silencedUntil = r.silencedUntil || 0;
       this.pushover = r.pushover; this.ntfyTopic = r.ntfyTopic;
       const s = r.status; this.statusText = s && s.error ? 'Server: ' + s.error : (s && s.at && Date.now() - s.at > 5 * 60e3 ? 'Server last checked ' + Math.round((Date.now() - s.at) / 60e3) + ' min ago' : '');
@@ -20,7 +22,7 @@
     async post(path, body) {
       const send = pin => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': pin || '' }, body: JSON.stringify(body) });
       let pin = localStorage.getItem('sm_pin') || ''; let res = await send(pin);
-      if (res.status === 401) { pin = prompt('Enter the PIN for this smoker monitor'); if (!pin) return res; localStorage.setItem('sm_pin', pin); res = await send(pin); }
+      if (res.status === 401) { pin = prompt('Enter the PIN for this Smoke Book'); if (!pin) return res; localStorage.setItem('sm_pin', pin); res = await send(pin); }
       return res;
     },
   };

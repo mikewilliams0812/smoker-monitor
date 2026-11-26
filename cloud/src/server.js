@@ -1,4 +1,4 @@
-// Smoker Monitor — Cloudflare Worker (server side)
+// Smoke Book — Cloudflare Worker (server side)
 // Every minute: read the Signals from the ThermoWorks Cloud API, save to D1, check alarms, alert the phone.
 // Also serves the dashboard (/), the cook log page (/log), a JSON API (/api/*) and a Claude connector (/mcp/<token>).
 //
@@ -23,14 +23,23 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [
+const SCHEMA = [...PIECE_SCHEMA,
+  'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
+  'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
   'CREATE TABLE IF NOT EXISTS readings (ts INTEGER PRIMARY KEY, c1 REAL, c2 REAL, c3 REAL, c4 REAL, alarms TEXT)',
   'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL, source TEXT)',
   'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
 ];
-let schemaReady = false;
-async function ensureSchema(env) { if (schemaReady) return; await env.DB.batch(SCHEMA.map(q => env.DB.prepare(q))); schemaReady = true; }
+const readyDatabases=new WeakMap();
+async function ensureSchema(env) {
+  if(!readyDatabases.has(env.DB)){
+    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
+    readyDatabases.set(env.DB,ready);
+  }
+  await readyDatabases.get(env.DB);
+}
 async function kvGet(env, k, d) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r ? JSON.parse(r.v) : d; }
 async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, JSON.stringify(v)).run(); }
 async function getSettings(env) { const s = await kvGet(env, 'settings', null); return s && s.ch ? s : JSON.parse(JSON.stringify(DEFAULTS)); }
@@ -41,37 +50,58 @@ const tstr = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', min
 // ---------- ThermoWorks ----------
 async function pollThermoWorks(env) {
   if (!env.TW_API_KEY) { await kvSet(env, 'status', { error: 'TW_API_KEY is not set yet', at: Date.now() }); return null; }
-  const etag = await kvGet(env, 'etag', null);
-  const headers = { Authorization: 'Bearer ' + env.TW_API_KEY, Accept: 'application/json' };
-  if (etag) headers['If-None-Match'] = etag;
-  const res = await fetch(TW + '/devices', { headers });
-  if (res.status === 304) { await kvSet(env, 'status', { ok: true, at: Date.now(), note: 'no change' }); return null; }
-  if (!res.ok) { await kvSet(env, 'status', { error: 'ThermoWorks API ' + res.status, at: Date.now() }); return null; }
-  const et = res.headers.get('ETag'); if (et) await kvSet(env, 'etag', et);
-  const data = await res.json();
-  const devs = data.devices || [];
-  let d = env.DEVICE_ID ? devs.find(x => x.id === env.DEVICE_ID) : null;
-  d = d || devs.find(x => /signals/i.test(`${x.type} ${x.model} ${x.label}`)) || devs.slice().sort((a, b) => (b.channels || []).length - (a.channels || []).length)[0];
-  if (!d) { await kvSet(env, 'status', { error: 'No device visible to this API key', at: Date.now() }); return null; }
-  const vals = { 1: null, 2: null, 3: null, 4: null }; let ts = 0;
-  (d.channels || []).forEach((c, i) => {
-    const n = c.number || i + 1; if (n < 1 || n > 4) return;
-    let v = c.enabled === false || c.probeFailed ? null : c.value;
-    if (v != null && /c/i.test(c.units || '')) v = v * 9 / 5 + 32;
-    vals[n] = v == null ? null : Math.round(v * 10) / 10;
-    const t = Date.parse(c.lastTelemetrySaved || ''); if (t > ts) ts = t;
-  });
-  await kvSet(env, 'status', { ok: true, at: Date.now(), device: d.label || d.model || d.id, battery: d.battery, wifi: d.wifiSignal });
-  if (!ts) return null;
+  const health = await readDevices(env);
+  const d = health.devices.find(x=>x.id===env.DEVICE_ID) || health.devices.find(x=>x.signals) || health.devices[0];
+  await kvSet(env,'status',{ at:health.at, error:health.error, ok:!health.error, device:d?.name, battery:d?.battery, wifi:d?.wifi });
+  if (health.error) return null;
+  await saveSamples(env,health.devices);
+  if (!d?.ts) return null;
+  const pit=await pitProbe(env,health.devices), pd=health.devices.find(x=>x.id===pit?.device_id);
+  const primary={...d,ts:Math.max(d.ts,pd?.times[pit?.channel]||0),vals:{...d.vals,1:pd?.vals[pit?.channel]??null}};
   const last = await env.DB.prepare('SELECT MAX(ts) AS t FROM readings').first();
-  if (last && last.t && ts <= last.t) return null; // same reading as before
-  return { ts, vals };
+  return primary.ts > (last?.t || 0) ? primary : null;
+}
+
+async function connectionRules(env,S) {
+  const service = await kvGet(env,'deviceHealth',{devices:[],failures:0});
+  const cook = await activeCook(env);
+  const pieces=await getPieces(env,cook?.id), assignedPit=await kvGet(env,'pitProbe',null);
+  const assigned=pieces.flatMap(p=>p.probes.map(probe=>probe.device_id));
+  if(assignedPit || assigned.length){const pit=await pitProbe(env,service.devices);if(pit)assigned.push(pit.device_id);}
+  const ids=assigned.length?[...new Set(assigned)]:service.devices.filter(d=>d.signals).slice(0,1).map(d=>d.id);
+  const memory = await kvGet(env,'healthMemory',{});
+  const result = healthRules(cook,service.devices,ids,service,memory,S,Date.now());
+  for (const message of result.recovered) await logEvent(env,message);
+  await kvSet(env,'healthMemory',memory);
+  await kvSet(env,'staleDevices',result.stale);
+  return result;
 }
 
 // ---------- alarms ----------
 async function recent(env, mins) {
   const { results } = await env.DB.prepare('SELECT * FROM readings WHERE ts >= ? ORDER BY ts').bind(Date.now() - mins * 60e3).all();
   return results;
+}
+function keepFire(rows, limits) {
+  const latest = rows.at(-1);
+  if (latest?.c1 == null) return true;
+  if ((limits.low != null || limits.high != null) &&
+      latest.c1 >= (limits.low ?? -Infinity) && latest.c1 <= (limits.high ?? Infinity)) return false;
+
+  const tail = rows.slice(-4);
+  if (tail.length === 4 && tail.every((r,i) => r.c1 != null && (!i || r.c1 > tail[i-1].c1))) return false;
+
+  // Compare telemetry timestamps so a missed poll cannot shorten the window.
+  const cutoff = latest.ts - 10 * 60000;
+  const before = rows.findLast(r => r.ts <= cutoff && r.c1 != null);
+  if (!before) return true;
+  let reference = before.c1;
+  if (before.ts !== cutoff) {
+    const after = rows.find(r => r.ts > cutoff && r.c1 != null);
+    if (!after || after.ts - before.ts > 2 * 60000) return true;
+    reference += (after.c1 - before.c1) * (cutoff - before.ts) / (after.ts - before.ts);
+  }
+  return latest.c1 - reference < -5;
 }
 function flameOut(rows, c) {
   const now = Date.now(); const s = rows.filter(r => r.c1 != null && r.ts >= now - 12 * 60e3); if (s.length < 6) return null;
@@ -85,9 +115,12 @@ async function evaluate(env, S) {
   const now = Date.now(); const st = await kvGet(env, 'alarmState', { since: {}, hard: {}, alarms: {}, warn: {} });
   const rows = await recent(env, 15); const last = rows[rows.length - 1];
   const next = {}, warn = {}, lim = S.sustainMin * 60e3;
-  const lastAny = await env.DB.prepare('SELECT MAX(ts) AS t FROM readings').first();
-  if (lastAny && lastAny.t) { const stale = (now - lastAny.t) / 60e3; if (stale >= S.staleMin) next.stale = `No new readings for ${Math.round(stale)} min. Check the Signals Wi-Fi and battery.`; }
+  const health = await connectionRules(env,S);
+  Object.assign(next,health.alarms); Object.assign(warn,health.warnings);
+  const active=await activeCook(env), pieces=await getPieces(env,active?.id);
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   [1, 2, 3, 4].forEach(n => {
+    if(n!==1 && pieces.some(p=>p.probes.length))return;
     const c = S.ch[n], k = 'ch' + n, v = last ? last['c' + n] : null;
     if (!c.on) { delete st.since[k + 'hi']; delete st.since[k + 'lo']; return; }
     if (v == null) return;
@@ -105,32 +138,47 @@ async function evaluate(env, S) {
       if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
     }
   });
-  if (S.flameout && S.ch[1].on && !next.ch1) { const fo = flameOut(rows, S.ch[1]); if (fo) next.fire = fo; }
+  if (S.flameout && S.ch[1].on) {
+    if (st.alarms?.fire) {
+      if (keepFire(rows,S.ch[1])) next.fire=st.alarms.fire;
+    } else {
+      const warning=flameOut(rows,S.ch[1]);
+      if (warning) next.fire=warning;
+    }
+  }
+  for(const p of pieces){
+    const reading=pieceTemperature(p.probes,devices,now);
+    if(reading.stale)continue;
+    for(const [kind,limit,msg] of [['tender',p.probe_tender_start,'Start probing for tenderness.'],['target',p.target,'The target has been reached.']]){
+      if(reading.low.value>=limit)next['piece/'+p.id+'/'+kind]=p.name+' reached '+limit+'°. '+msg;
+    }
+  }
   // lid-open guess: pit falls 25°+ between two readings while nothing else alarms
   if (rows.length >= 2) { const a = rows[rows.length - 2], b = rows[rows.length - 1]; if (a.c1 != null && b.c1 != null && a.c1 - b.c1 >= 25 && b.ts - a.ts <= 150e3) { const lastLid = await kvGet(env, 'lastLid', 0); if (now - lastLid > 10 * 60e3) { await logEvent(env, `Pit dropped ${(a.c1 - b.c1).toFixed(0)}° in a minute (${a.c1.toFixed(0)}° → ${b.c1.toFixed(0)}°). Lid open?`, b.ts); await kvSet(env, 'lastLid', now); } } }
 
   const prev = st.alarms || {}; const receipts = await kvGet(env, 'receipts', {}); const silencedUntil = await kvGet(env, 'silencedUntil', 0);
   const quiet = silencedUntil > now; const lastPush = await kvGet(env, 'lastPush', {});
-  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Smoker alarm', next[k], k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat' ? 'probe' : 'alarm'); lastPush[k] = now; } }
-  for (const k of Object.keys(prev)) if (!next[k]) { if (k === 'fire' && next.ch1) { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
-  if (!quiet) for (const k of Object.keys(next)) if (prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Smoker alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Smoker alarm', next[k], 'alarm'); }
+  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Alarm', next[k], (k.startsWith('piece/') || k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat') ? 'probe' : 'alarm'); lastPush[k] = now; } }
+  for (const k of Object.keys(prev)) if (!next[k]) { if ((k === 'fire' && next.ch1) || k.startsWith('signal/') || k==='service') { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
+  if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Alarm', next[k], 'alarm'); }
   st.alarms = next; st.warn = warn;
   await kvSet(env, 'alarmState', st); await kvSet(env, 'receipts', receipts); await kvSet(env, 'lastPush', lastPush);
   return next;
 }
 // kind: alarm (Pushover emergency, repeats until acknowledged), probe, repeat (ntfy only), clear, test, status
-async function notify(env, title, message, kind) {
+async function notify(env, title, message, kind, verify=false) {
+  title = 'Smoke Book · ' + title;
   let receipt = null;
   if (env.NTFY_TOPIC) {
     const pr = { alarm: 5, repeat: 5, test: 5, probe: 4, clear: 3, status: 2 }[kind] || 3;
-    try { await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: env.NTFY_TOPIC, title, message, priority: pr, tags: [kind === 'clear' ? 'white_check_mark' : kind === 'status' ? 'fire' : 'rotating_light'] }) }); } catch (e) {}
+    try { const response=await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: env.NTFY_TOPIC, title, message, priority: pr, tags: [kind === 'clear' ? 'white_check_mark' : kind === 'status' ? 'fire' : 'rotating_light'] }) }); if(verify && !response.ok)throw Error(); } catch (e) {if(verify)throw e;}
   }
   if (env.PUSHOVER_USER && env.PUSHOVER_TOKEN && kind !== 'repeat') {
     const f = new FormData(); f.append('token', env.PUSHOVER_TOKEN); f.append('user', env.PUSHOVER_USER); f.append('title', title); f.append('message', message);
     const pr = { alarm: 2, probe: 1, test: 1, clear: 0, status: -1 }[kind] ?? 0; f.append('priority', pr);
     if (pr === 2) { f.append('retry', '60'); f.append('expire', '3600'); f.append('sound', 'siren'); }
     if (pr === 1) f.append('sound', 'siren');
-    try { const r = await fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f }); const j = await r.json(); receipt = j.receipt || null; } catch (e) {}
+    try { const r = await fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f }); const j = await r.json(); if(verify && (!r.ok||j.status!==1))throw Error(); receipt = j.receipt || null; } catch (e) {if(verify)throw e;}
   }
   return receipt;
 }
@@ -151,29 +199,39 @@ async function tick(env) {
   const S = await getSettings(env);
   const r = await pollThermoWorks(env);
   if (r) await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4) VALUES (?,?,?,?,?)').bind(r.ts, r.vals[1], r.vals[2], r.vals[3], r.vals[4]).run();
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  const pit=await pitProbe(env,devices), d=devices.find(d=>d.id===pit?.device_id);
+  await checkCook(env,{ts:d?.times[pit?.channel],value:d?.vals[pit?.channel]});
+  await updateEstimates(env,await activeCook(env),devices);
   const alarms = await evaluate(env, S);
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
   const lastStatus = await kvGet(env, 'lastStatus', 0);
   if (r && Date.now() - lastStatus > 3600e3) { await kvSet(env, 'lastStatus', Date.now()); await notify(env, 'Hourly check-in', [1, 2, 3, 4].map(n => `${S.ch[n].name} ${r.vals[n] ?? '—'}°`).join(', '), 'status'); }
   // keep 60 days
-  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM readings WHERE ts < ?').bind(Date.now() - 60 * 864e5).run();
+  if (Math.random() < 0.01) for (const table of ['readings','samples']) await env.DB.prepare(`DELETE FROM ${table} WHERE ts < ? AND NOT EXISTS (SELECT 1 FROM cooks WHERE ${table}.ts >= started_at AND (ended_at IS NULL OR ${table}.ts <= ended_at))`).bind(Date.now() - 60 * 864e5).run();
 }
 
 // ---------- API ----------
 async function state(env, since) {
   await ensureSchema(env);
-  const S = await getSettings(env);
+  const S = await getSettings(env); S.health=healthLimits(S);
   const { results: rows } = await env.DB.prepare('SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 5000').bind(since).all();
   const { results: notes } = await env.DB.prepare('SELECT id, ts, text, source FROM notes WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
   const { results: events } = await env.DB.prepare('SELECT id, ts, text FROM events WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
   const latest = await env.DB.prepare('SELECT * FROM readings ORDER BY ts DESC LIMIT 1').first();
   const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
-  return {
+  const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  const pieces=(await getPieces(env,cook?.id)).map(p=>({...p,...pieceTemperature(p.probes,devices,Date.now())}));
+  for (const p of pieces) p.estimate=(await kvGet(env,'estimate/'+p.id,{})).estimate;
+  const primaryId=(devices.find(d=>d.id===env.DEVICE_ID)||devices.find(d=>d.signals)||devices[0])?.id;
+  return {devices,primaryId,pieces,pit:await pitProbe(env,devices),
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
+    cook, endPrompt: await kvGet(env,'endPrompt',false),
+    staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
 }
@@ -186,11 +244,16 @@ function cleanSettings(body, S) {
     ['hardLow', 'low', 'high', 'hardHigh', 'target'].forEach(k => { if (k in c) o[k] = c[k] == null || c[k] === '' || isNaN(+c[k]) ? null : +c[k]; }); });
   if (body && typeof body.flameout === 'boolean') S.flameout = body.flameout;
   ['sustainMin', 'staleMin'].forEach(k => { if (body && +body[k] > 0) S[k] = +body[k]; });
+  if(body?.health){const limits=healthLimits(S);
+    for(const [k,lo,hi] of [['battery',1,100],['wifi',-120,-1],['weakMin',1,120],['lostWarn',1,120],['apiFailures',1,60]]){
+      const n=body.health[k];if(Number.isInteger(n)&&n>=lo&&n<=hi)limits[k]=n;
+    }S.health=limits;
+  }
   return S;
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [
+const TOOLS = [...EXTRA_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -207,6 +270,7 @@ function parseTime(s) {
 }
 async function callTool(env, name, a = {}) {
   await ensureSchema(env); const S = await getSettings(env);
+  if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
@@ -238,7 +302,7 @@ async function callTool(env, name, a = {}) {
   return { error: 'unknown tool ' + name };
 }
 async function mcp(req, env) {
-  if (req.method === 'GET') return new Response('Smoker Monitor MCP endpoint. Add this URL as a custom connector in Claude.', { status: 405, headers: { Allow: 'POST' } });
+  if (req.method === 'GET') return new Response('Smoke Book MCP endpoint. Add this URL as a custom connector in Claude.', { status: 405, headers: { Allow: 'POST' } });
   if (req.method !== 'POST') return new Response(null, { status: 405 });
   let msg; try { msg = await req.json(); } catch (e) { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
   const handle = async m => {
@@ -262,14 +326,31 @@ export default {
     try {
       if (p === '/' || p === '/index.html') return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/log') return new Response(LOG_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoker Monitor', short_name: 'Smoker', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
+      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
+      if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
+      if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
+        await ensureSchema(env);
+        if (p === '/api/cooks') return json((await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results);
+        let minutes;
+        try { minutes=archiveMinutes(url.searchParams.get('every_minutes'),1); } catch(e) { return json({error:e.message},400); }
+        const data=await cookArchive(env,Number(p.split('/').pop()),minutes); return json(data || {},data?200:404);
+      }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
       if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env)) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
       if (req.method === 'POST' && p.startsWith('/api/')) {
         if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
+        if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
+        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at,false,body.started_at ?? null));
+        if(p==='/api/cook/edit'){
+          const eat=body.eat_at;
+          if(!String(body.title||'').trim() || eat!=null&&!Number.isFinite(eat))return json({error:'Choose a name and valid eating time.'},400);
+          await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=? AND ended_at IS NULL').bind(String(body.title).trim().slice(0,120),eat??null,String(body.notes||'').slice(0,2000),body.id).run();
+          return json(await activeCook(env));
+        }
+        if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
           let n = 0;
@@ -281,7 +362,15 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
-        if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
+        if (p === '/api/test' && body.channel) {
+          const channel=body.channel;
+          if(!['ntfy','pushover'].includes(channel))return json({error:'Unknown channel'},400);
+          if(channel==='ntfy'?!env.NTFY_TOPIC:!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN))return json({error:'This channel is not set up.'},400);
+          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN},'Test alarm','Smoke Book test.','test',true);}
+          catch {return json({error:'The phone service did not accept the test.'},502);}
+          return json({ok:true});
+        }
+        if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoke Book test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
       }
       return new Response('Not found', { status: 404 });
     } catch (e) { return json({ error: e.message }, 500); }

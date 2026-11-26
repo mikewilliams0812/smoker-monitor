@@ -1,4 +1,4 @@
-# How Smoker Monitor is built
+# How Smoke Book is built
 
 This is the map of the pieces, how they connect, and where each one lives. Read this before changing anything.
 
@@ -40,11 +40,11 @@ ThermoWorks Cloud (cloud.thermoworks.com)
 | Database | Cloudflare › D1 › `smoker-db`, bound to the Worker as `DB` | Tables are created by the code on first run |
 | Schedule | Worker › Settings › Trigger events › cron, every minute | This is what makes it run with no browser open |
 | Secrets | Worker › Settings › Variables and secrets | `TW_API_KEY`, `MCP_TOKEN`, `PUSHOVER_USER`, `PUSHOVER_TOKEN`, optional `ADMIN_PIN` |
-| Plain settings | Same page | `NTFY_TOPIC`, `TIMEZONE` (default America/Chicago), optional `DEVICE_ID` |
-| ThermoWorks API key | cloud.thermoworks.com › Account Settings › Integrations | Limited to the Signals, read-only |
+| Plain settings | Same page | `NTFY_TOPIC`, `TIMEZONE` (default America/Chicago), optional `DEVICE_ID` (preferred legacy dashboard device) |
+| ThermoWorks API key | cloud.thermoworks.com › Account Settings › Integrations | Read-only access to each selected thermometer |
 | Chrome extension | `extension/` (loaded unpacked in `chrome://extensions`) | Backup. Needs the computer awake |
 | Mac helpers | `mac-helpers/` | Double-click apps: open the monitor tab; set up the extension |
-| Claude connector | Claude › Settings › Connectors › custom URL `…/mcp/<MCP_TOKEN>` | Tools: status, readings, notes, log, settings, silence |
+| Claude connector | Claude › Settings › Connectors › custom URL `…/mcp/<MCP_TOKEN>` | Status, readings, notes, log, settings, silence, cooks, pieces, estimates and read-only reports |
 
 ## Folder layout
 
@@ -80,7 +80,7 @@ smoker-monitor/
 6. Deploy the cloud version. Either:
    - `npx wrangler deploy` (needs Cloudflare login), or
    - Cloudflare › Worker › **Edit code** › paste `worker.js` › **Deploy**.
-7. Extension: `chrome://extensions` › reload arrow on Smoker Monitor › reload the ThermoWorks tab › click **Start**.
+7. Extension: `chrome://extensions` › reload arrow on Smoke Book › reload the ThermoWorks tab › click **Start**.
 
 ## Decisions and why
 
@@ -98,7 +98,33 @@ smoker-monitor/
 
 ## Cleanup and maintenance
 
-- **Old readings** are deleted after 60 days, automatically.
+- **Retention.** Readings inside a recorded cook are kept indefinitely. The 60-day cleanup removes only readings outside every recorded cook. Notes and events are independent of this cleanup.
 - **Retired:** the first injected monitor (v1–v4, run from the browser console) is replaced by the extension. The ThermoWorks API key named "Smoker Monitor (Cloudflare)" is the only one in use.
 - **If the ThermoWorks key is ever exposed:** revoke it (Integrations page), create a new one, and update `TW_API_KEY`.
 - **To turn it off between cooks:** nothing needed. It just records room-temperature readings. To pause it fully, disable the cron trigger.
+
+## Phase 1 cloud data and request paths
+
+The minute job fetches the device list once. Each channel has a telemetry timestamp. A successful unchanged response preserves the last values and battery and Wi-Fi information. It resets the API failure count while the readings continue to age. The preferred device still supplies the original four-channel dashboard format. The configured pit supplies its pit channel.
+
+| Table | Purpose |
+|---|---|
+| `readings`, `notes`, `events`, `kv` | Original dashboard history, annotations, events and internal settings. Existing rows remain in place. |
+| `cooks` | Cook title, start/end times, eating time, notes, rating and outcome. A partial unique index permits one open cook. |
+| `pieces`, `piece_probes` | Piece characteristics, thresholds and planned rest. Each placement specifies the device, channel and spot. |
+| `samples` | Time series keyed by device, channel and telemetry timestamp. |
+| `piece_stalls` | Start/end times, temperatures and elapsed time for a piece’s stall. |
+
+`cloud/src/health.js` handles device freshness and API failures. `cooks.js` handles manual cook records and the hot/cold pit timers. `pieces.js` validates assignments and keeps a probe out of two places in one cook. `estimate.js` runs the piece state machine. `connector.js` describes the additional connector tools. The build places these modules before the server entry point. The Chrome extension keeps its local dashboard and alarms. Cloud cook records and multi-device telemetry use the Worker.
+
+**Cook boundaries.** An uninterrupted ten minutes of fresh pit readings above 150°F starts an Untitled cook. Thirty minutes below 120°F raises an end prompt. Only an explicit end action closes a cook. A manual end while the pit is hot blocks another automatic start until the temperature returns to 150°F or below. Readings and log entries belong to a cook by timestamp. The automatic start event uses the configured timezone.
+
+**Estimates.** At each new sample, use the lowest assigned probe. The 30-minute rate must stay below 3°F/hr in the 145–180°F band for thirty minutes to enter a stall. A rate above 6°F/hr for twenty minutes ends it. Fresh history is required after a data gap. Outside the stall, use the greater of the 30-minute and two-hour rates and a ±20% window. During the stall, subtract elapsed time from the cut’s typical range, then add post-stall time. There is no single best guess during a stall. Fresh, working probes supply the piece temperature. The estimate pauses when every assigned probe is missing or stale. A pull-by time is the planned eating time minus the piece’s planned rest.
+
+**Dashboard.** The root route serves Simple and Advanced views. Appearance can follow the system or use a saved light/dark choice. The full log at `/log` shares filter preferences with the dashboard. `/cooks` lists cooks and opens historical device/channel traces with their notes and events.
+
+**Connector.** The existing tools remain available. The added tools are `list_cooks`, `get_cook`, `start_cook`, `end_cook`, `set_pieces`, `get_settings`, `get_estimates` and `query_db`. The report tool accepts a restricted read-only subset of SELECT/WITH, allows common reporting functions, excludes internal settings and returns at most 2,000 rows. The settings tool returns phone-channel availability. Both cook-detail entry points accept `every_minutes`. The connector defaults to five minutes and the HTTP endpoint to one minute. Each interval keeps the first reading and the first sample for each device/channel. The shared 3,000-row budget includes the cook, pieces, probe assignments, stalls, notes, events and telemetry. Metadata and log entries take priority, followed by chronological telemetry. A truncated response includes `capped: true` and a message.
+
+**Offline verification.** Run `node cloud/build.mjs`, then `node cloud/phase1.test.mjs` and `node cloud/worker-phase1.test.mjs`. The latter uses Node’s built-in SQLite on a current Node release and exercises the built worker with synthetic telemetry. Also run the existing `cloud/test.mjs` suite with its two dependencies installed as described above.
+
+The Mac launcher recognizes both the current **Smoke Book** tab title and the previous **Smoker Monitor** title, including their alarm states.

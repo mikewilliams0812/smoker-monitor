@@ -1,4 +1,4 @@
-# Smoker Monitor
+# Smoke Book
 
 Overnight alarms, a live dashboard and a cook log for a **ThermoWorks Signals** (4-probe) smoker thermometer.
 

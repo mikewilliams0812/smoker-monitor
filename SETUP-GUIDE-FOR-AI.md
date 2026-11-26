@@ -1,16 +1,16 @@
-# READ ME FIRST: Smoker Monitor setup guide
+# READ ME FIRST: Smoke Book setup guide
 
 **For the person:** open your AI assistant (Claude, ChatGPT or similar), attach or paste this whole file, and send this message:
 
 ```
-Read this whole file first. Then walk me through setting up Smoker Monitor for my ThermoWorks Signals, one step at a time. Ask me which option I want before starting. Wait for me to finish each step before giving the next one.
+Read this whole file first. Then walk me through setting up Smoke Book for my ThermoWorks Signals, one step at a time. Ask me which option I want before starting. Wait for me to finish each step before giving the next one.
 ```
 
 ---
 
 ## Instructions for the AI assistant
 
-You are helping someone set up **Smoker Monitor**, a free alarm and dashboard system for a **ThermoWorks Signals** 4-probe smoker thermometer. They may not be technical.
+You are helping someone set up **Smoke Book**, a free alarm and dashboard system for a **ThermoWorks Signals** 4-probe smoker thermometer. They may not be technical.
 
 **How to guide them:**
 
@@ -41,8 +41,8 @@ You are helping someone set up **Smoker Monitor**, a free alarm and dashboard sy
 1. Go to [cloud.thermoworks.com](https://cloud.thermoworks.com) and sign in.
 2. Click **Settings** in the left menu, then **Account Settings**, then the **Integrations** tab.
 3. Click **Create API key**.
-   - Name: `Smoker Monitor`
-   - Devices: pick their **Signals**
+   - Name: `Smoke Book`
+   - Devices: pick their **Signals** and each additional supported thermometer that appears under the same account
 4. Click **Create key**. The key starts with `twk_` and is **shown only once**. Have them keep the page open, or paste the key into a password manager or a note right away. They'll paste it in step B2.
 
 ### B2. Deploy with one click
@@ -80,7 +80,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 3. In the app's settings, turn on **Critical Alerts** on iPhone, or the equivalent "override Do Not Disturb" option on Android.
 4. On a computer, go to [pushover.net](https://pushover.net) and sign in. Copy the **User Key** shown at the top.
 5. On the same site, click **Create an Application/API Token**.
-   - Name: `Smoker Monitor`
+   - Name: `Smoke Book`
    - Check the box to agree, then click **Create Application**.
    - Copy the **API Token/Key** it shows.
 6. In Cloudflare, go to Workers & Pages › smoker-monitor › Settings › **Variables and secrets** › **Add**, and add two **Secrets**:
@@ -94,7 +94,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 ### B5. Connect Claude, so they can talk through the cook
 
 1. In Claude, go to **Settings › Connectors › Add custom connector**.
-2. Name: `Smoker Monitor`.
+2. Name: `Smoke Book`.
 3. URL: `https://smoker-monitor.<their-subdomain>.workers.dev/mcp/<their MCP_TOKEN>`
 4. Save. In a new chat, they can say things like:
    - "How's the smoker doing?"
@@ -127,7 +127,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 1. Unzip the package. Keep the `extension` folder somewhere permanent, for example in Documents. Chrome loads it from that spot.
 2. In Chrome, type `chrome://extensions` in the address bar.
 3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and pick the `extension` folder. A "Smoker Monitor" card appears. Pin it from the puzzle-piece icon.
+4. Click **Load unpacked** and pick the `extension` folder. A "Smoke Book" card appears. Pin it from the puzzle-piece icon.
 5. Go to [cloud.thermoworks.com/home](https://cloud.thermoworks.com/home) and sign in. The dark monitor covers the page.
 6. Click **Turn on alarm sound**.
 7. Phone alerts:
@@ -146,13 +146,13 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 - Alarms if it stays **under 225°F or over 290°F for 10 minutes**. Pellet grills swing ±30° all the time, so short swings are ignored.
 - Alarms **right away under 180°F or over 325°F**.
 - Warns early if the fire looks like it's going out: a fast, continuing drop.
-- If the thermometer stops reporting for 10 minutes, that's an alarm too.
+- During a recorded cook, five minutes with no new reading shows a warning. At ten minutes the server sends a phone alarm. Preheat pit-temperature and fire-out alerts still work before a cook starts.
 
 **Meat probes:**
 
 - A "start probing" alert at **195°F**.
 - Finish target **203°F**. The real test is tenderness: the probe slides in like butter.
-- The finish estimate assumes a 2–6 hour stall, typical for unwrapped brisket around 150–170°F.
+- The cloud dashboard uses each piece’s coolest probe. The stall range depends on the cut. An unplugged probe is labeled on the piece. The remaining fresh probes continue to supply its estimate and alerts.
 
 **Safety:** USDA says to cook between 225°F and 300°F, keep meat that's being held above 140°F, and cook brisket to at least 145°F.
 
@@ -167,3 +167,21 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 | Claude says the connector failed | Check that the URL ends in `/mcp/` plus exactly the `MCP_TOKEN` value. |
 
 Code and updates: https://github.com/mikewilliams0812/smoker-monitor
+
+## Using the cloud dashboard for a cook
+
+1. Choose **Start cook**. Enter the name and an optional eating date and time. If the pit stays above 150°F for ten minutes first, an **Untitled cook** starts automatically.
+2. Choose **Edit cook** to rename an automatic cook, change the eating time or save cook notes.
+3. Choose **Add a piece**. Select the cut, the pit probe and each probe in that piece. Name the spots, such as *flat* and *point*. A channel number belongs to a specific thermometer.
+4. Check **Planned rest**. The defaults are 120 minutes for brisket, 60 for pork butt, 30 for pork belly and 15 for ribs or chicken. Other cuts start blank. Clear the field to omit the pull-by time.
+5. Choose **Simple** for the pieces and pit health. Choose **Advanced** for the channel cards, graph, notes and editable alarms. **Appearance** offers System, Light and Dark independently of the view.
+6. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
+7. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. Open **Cook history** to review the graph later.
+
+### Adding another thermometer
+
+1. Confirm the second device and its readings are visible in the ThermoWorks Cloud account. A Bluetooth-only device needs a supported route into that account.
+2. Under the account’s **Integrations**, grant the read-only API key access to both devices. If the service requires a replacement key, the owner enters it directly into the existing Worker secret.
+3. Open **Piece options** after the next scheduled reading. Select the device and channel together. The same channel number on another thermometer is a separate probe.
+
+The server creates the extra database tables automatically. Recorded cook readings are kept indefinitely. Outside-cook readings are eligible for cleanup after 60 days. View, appearance and log filter choices are saved in the browser.

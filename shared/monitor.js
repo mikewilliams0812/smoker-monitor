@@ -1,9 +1,62 @@
-// Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
+// Shared between the dashboard, extension and full log page.
+function mountLogFilters(host, names, update) {
+  let saved={};
+  try { saved=JSON.parse(localStorage.getItem('cook_log_filters'))||{}; }catch{}
+  const filter={kind:saved.kind||'All',name:saved.name||'',query:saved.query||''};
+  function apply(){
+    try {localStorage.setItem('cook_log_filters',JSON.stringify(filter));}catch{}
+    host.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===filter.kind)));
+    update(e=>matchesLogEntry(e,filter));
+  }
+  host.replaceChildren();
+  for(const kind of ['All','Notes','Alarms','Monitor events','Stall']){
+    const button=document.createElement('button');button.textContent=kind;button.onclick=()=>{filter.kind=kind;apply()};host.append(button);
+  }
+  const select=document.createElement('select');select.setAttribute('aria-label','Filter by probe or piece');select.add(new Option('All probes and pieces',''));
+  for(const name of new Set([...names,filter.name].filter(Boolean)))select.add(new Option(name,name));
+  select.value=filter.name;select.onchange=()=>{filter.name=select.value;apply()};host.append(select);
+  const search=document.createElement('input');search.type='search';search.placeholder='Search log';search.setAttribute('aria-label','Search log');search.value=filter.query;
+  search.oninput=()=>{filter.query=search.value;apply()};host.append(search);apply();
+}
+function matchesLogEntry(e,f){
+  const kind=/stall/i.test(e.text)&&e.kind!=='Note'?'Stall':({Note:'Notes',Alarm:'Alarms',Cleared:'Alarms',Monitor:'Monitor events'})[e.kind];
+  const hay=e.text.toLowerCase();
+  return (f.kind==='All'||kind===f.kind)&&hay.includes(f.query.toLowerCase())&&hay.includes(f.name.toLowerCase());
+}
+// End shared log filters.
+function visibleScale(values){
+  const sorted=[...values].sort((a,b)=>a-b);if(!sorted.length)return [0,100];
+  const quantile=q=>{const pos=(sorted.length-1)*q,i=Math.floor(pos);return sorted[i]+(sorted[Math.ceil(pos)]-sorted[i])*(pos-i);};
+  return [quantile(.01)-10,quantile(.99)+10];
+}
+// End graph scale.
+// Appearance is local to the browser, never part of a cook's shared settings.
+function smokerAppearance(target, updateMeta) {
+  const forest='#233321',cream='#F8E8C3',orange='#DB4B0B',tan='#D4A36D',rust='#AB3D20',ink='#292923';
+  const palettes={
+    dark:{bg:forest,panel:ink,panel2:'#354431',line:'#847456',text:cream,muted:'#D8C7A5',olive:'#BCCFA5',brass:tan,ember:orange,selected:'#493523',alarmBg:'#522B21',alarmText:'#FFCCB8'},
+    light:{bg:cream,panel:'#FFFCF6',panel2:'#F2DFBA',line:'#887657',text:forest,muted:'#625542',olive:'#435B36',brass:'#795322',ember:orange,selected:'#FFE3C3',alarmBg:'#FCE1D6',alarmText:rust}
+  };
+  const media=window.matchMedia?.('(prefers-color-scheme: dark)');
+  let choice='system';
+  try{const stored=localStorage.getItem('smoker_appearance');if(['light','dark'].includes(stored))choice=stored;}catch{}
+  const apply=()=>{
+    const mode=choice==='system'?(media?.matches?'dark':'light'):choice;
+    target.dataset.appearance=mode;target.style.colorScheme=mode;
+    for(const [key,value] of Object.entries(palettes[mode]))target.style.setProperty('--'+key,value);
+    if(updateMeta)document.querySelector('meta[name="theme-color"]')?.setAttribute('content',palettes[mode].bg);
+  };
+  apply();media?.addEventListener?.('change',apply);
+  return {bind(select){select.value=choice;select.onchange=()=>{choice=select.value;try{localStorage.setItem('smoker_appearance',choice);}catch{}apply();};},
+    destroy(){media?.removeEventListener?.('change',apply);}};
+}
+// End appearance.
+// Smoke Book — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
 //  - Cloud mode (window.SMOKER_REMOTE set): runs on the Cloudflare website; readings, alarms and phone alerts come from the server.
 (() => {
-  const VERSION = 6.0;
+  const VERSION = 7.0;
   const R = window.SMOKER_REMOTE || null; // cloud mode
   const TOPIC = (() => { try { let t = localStorage.getItem('bm_topic'); if (!t) { t = 'smoker-' + Math.random().toString(36).slice(2, 12); localStorage.setItem('bm_topic', t); } return t; } catch (e) { return 'smoker-monitor'; } })();
   const LS = 'bm_settings_v2', LOGK = 'bm_log_v1', HIDE = 'bm_hidden', SEL = 'bm_sel', RANGE = 'bm_range', STALL = 'bm_stall', LEAD = 'bm_leader', NOTES = 'bm_notes', EVK = 'bm_events';
@@ -65,30 +118,49 @@
     const css = `
 #bm{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--maroon:#8E2A24;
   position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
-  font:400 15px/1.45 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  font:400 15px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #bm *{box-sizing:border-box}
+#bm .bm-appearance{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}#bm select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px}
+#bm[data-appearance=light] .bm-kind.k-Note{background:#ead69c;color:#3a3020}
+#bm[data-appearance=light] .bm-pitlight span{filter:brightness(.55)}
+body:has(#bm[data-appearance=light]) dialog:has(form fieldset),body:has(#bm[data-appearance=light]) #bmstart{background:#f5f1e7;color:#262c22;color-scheme:light}
+body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
+#bm svg [stroke="#ECE6D6"]{stroke:var(--text)}#bm svg [stroke="#394030"],#bm svg [stroke="#2F3527"]{stroke:var(--line)}
+#bm svg [fill="#A39E86"]{fill:var(--muted)}#bm svg [fill="#C9A13B"]{fill:var(--brass)}#bm svg [fill="#8E9A5A"]{fill:var(--olive)}
+#bm svg [fill="#C9672F"]{fill:var(--ember)}#bm svg [stroke="#C9672F"]{stroke:var(--ember)}
+
+#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#F8E8C3;background:#233321;box-shadow:inset 0 -3px 0 #DB4B0B}
+#bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
+#bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ember);border-radius:12px;padding:20px}
+#bm .bm-piece h2{font:900 clamp(24px,4vw,36px)/1.15 "Fraunces",Georgia,serif;letter-spacing:-.02em;margin:0}#bm .bm-piece h2 strong{font:700 clamp(36px,5vw,52px)/1 "Barlow",system-ui,sans-serif}#bm .bm-piece p:empty{display:none}
+#bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
+#bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}
+#bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
+#bm select,#bm input,#bm button{max-width:100%}#bmfilters{display:flex;flex-wrap:wrap;gap:5px}
+dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(440px,94vw);overflow:auto;border-radius:14px;border:1px solid #5c634f;background:#272c20;color:#eee6d5;font:16px system-ui}
+dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
 #bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
 #bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-#bm h1{margin:0;font:600 26px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}
 #bm .bm-clock{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-#bm button{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+#bm button{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
 #bm button:hover,#bm a.bm-btn:hover{border-color:var(--muted)}
-#bm a.bm-btn{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
+#bm a.bm-btn{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
 #bm button:focus-visible,#bm input:focus-visible,#bm .bm-card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
-#bm .bm-card.bm-sel{border-color:var(--ember);background:#2A2A1D;box-shadow:inset 0 -3px 0 var(--ember)}
+#bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
 #bm .bm-card.bm-warn .bm-chip{color:var(--brass);border-color:rgba(201,161,59,.5)}
-#bm .bm-card.bm-alarm{border-color:#D2553A;background:#3A1F17}
+#bm .bm-card.bm-alarm{border-color:#D2553A;background:var(--alarmBg)}
 #bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next",sans-serif;padding:0;width:100%;min-width:0}
+#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Barlow",system-ui,sans-serif;padding:0;width:100%;min-width:0}
 #bm input.bm-nm:hover,#bm input.bm-nm:focus{border-bottom-color:var(--muted);outline:none}
-#bm .bm-temp{font:600 64px/1 "Avenir Next Condensed","DIN Condensed","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
+#bm .bm-temp{font:700 clamp(36px,7vw,64px)/1 "Barlow",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
 #bm .bm-temp small{font-size:.42em;color:var(--muted);vertical-align:.95em;margin-left:2px}
 #bm .bm-chip{display:inline-block;font-size:13px;color:var(--olive);border:1px solid rgba(142,154,90,.45);border-radius:999px;padding:2px 10px;margin-top:2px}
 #bm .bm-line2{color:var(--muted);font-size:13px;margin-top:6px;min-height:19px}
@@ -96,50 +168,52 @@
 #bm .bm-detail{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
 @media (max-width:1000px){#bm .bm-detail{grid-template-columns:1fr}}
 #bm .bm-dhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
-#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Barlow",system-ui,sans-serif}
 #bm .bm-ranges{margin-left:auto;display:flex;gap:4px}
 #bm .bm-ranges button{padding:6px 10px;font-size:13px;background:transparent}
 #bm .bm-ranges button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}
 #bm .bm-graph{position:relative}
 #bm svg.bm-big{display:block;width:100%;height:320px}
-#bm .bm-tip{position:absolute;pointer-events:none;background:#14170F;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
-#bm .bm-side h3{margin:0 0 8px;font:600 15px "Avenir Next",sans-serif;color:var(--muted)}
+#bm .bm-tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
+#bm .bm-side h3{margin:0 0 8px;font:600 15px "Barlow",system-ui,sans-serif;color:var(--muted)}
 #bm dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:14px}
 #bm dt{color:var(--muted)} #bm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #bm .bm-note{font-size:13px;color:var(--muted);line-height:1.5;border-left:2px solid var(--line);padding-left:10px;margin:0 0 16px}
-#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Avenir Next",sans-serif;margin:0 0 4px}
+#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Barlow",system-ui,sans-serif;margin:0 0 4px}
 #bm details{margin-top:4px;color:var(--muted);font-size:13px}
 #bm summary{cursor:pointer;list-style:none;padding:4px 0}
 #bm summary::-webkit-details-marker{display:none}
 #bm summary::before{content:"+ "} #bm details[open] summary::before{content:"\\2013 "}
 #bm .bm-lims{display:grid;grid-template-columns:1fr auto auto;gap:8px 8px;align-items:center;margin-top:8px}
-#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Avenir Next",sans-serif}
+#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Barlow",system-ui,sans-serif}
 #bm input.bm-key{width:100%}
 #bm .bm-notebar{display:flex;gap:8px;align-items:center;flex:1 1 320px;max-width:460px}
-#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Avenir Next",sans-serif}
+#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Barlow",system-ui,sans-serif}
 #bm footer{display:flex;gap:26px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
 #bm footer .bm-bad{color:var(--brass)}
 #bm .bm-tip.bm-tipnote{white-space:normal;width:300px;transform:translate(-50%,0);line-height:1.4;padding:9px 11px}
 #bm .bm-tip.bm-tipnote b{color:var(--brass)} #bm .bm-tip.bm-tipnote span{color:var(--muted);font-size:12px}
 #bm .bm-log{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
-#bm .bm-log h2{margin:0 0 10px;font:600 20px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-log h2{margin:0 0 10px;font:800 20px/1.1 "League Spartan",system-ui,sans-serif}
 #bm .bm-log ol{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto}
 #bm .bm-log li{display:grid;grid-template-columns:86px 78px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
 #bm .bm-log li:first-child{border-top:0}
 #bm .bm-log time{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-kind{font-size:12px;border-radius:999px;padding:1px 8px;justify-self:start;border:1px solid var(--line);color:var(--muted)}
 #bm .bm-kind.k-Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)}
-#bm .bm-kind.k-Alarm{color:#F2B8A8;border-color:#8E2A24}
+#bm .bm-kind.k-Alarm{color:var(--alarmText);border-color:#8E2A24}
 #bm .bm-kind.k-Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
-#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Avenir Next","Helvetica Neue",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)}
-#bmalarm button{margin-left:auto;font:700 18px "Avenir Next",sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
+#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Barlow",system-ui,sans-serif;box-shadow:3px 3px 0 #292923}
+#bmalarm button{margin-left:auto;font:700 18px "Barlow",system-ui,sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
 #bmflash{position:fixed;inset:0;z-index:2147483645;pointer-events:none;background:#C4362B;opacity:0;transition:opacity .15s}
-#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Avenir Next","Helvetica Neue",sans-serif;text-align:center;padding:24px}
-#bmstart button{font:700 22px "Avenir Next",sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
-#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
+#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Barlow",system-ui,sans-serif;text-align:center;padding:24px}
+#bm :is(button,select,a.bm-btn),#bmstart button{min-height:44px;min-width:44px}
+#bm #cook-action,#bmaddnote{background:#233321;color:#F8E8C3;border-color:var(--muted)}
+#bmstart button{font:700 22px "Barlow",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
+#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
-    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoker Monitor') document.title = 'Smoker Monitor'; }, 2000); document.title = 'Smoker Monitor';
+    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoke Book') document.title = 'Smoke Book'; }, 2000); document.title = 'Smoke Book';
     const flash = el('div', { id: 'bmflash' }); document.body.appendChild(flash);
     let banner = null;
 
@@ -184,6 +258,7 @@
       const r = rate(n, 30), r60 = rate(n, 60);
       const climb = Math.max((r60 != null ? r60 : r) || 0, 8);            // post-stall climb, floor 8°/h
       const out = { phase: '', chip: '', eta: null, rate: r };
+      if (R?.staleDevices?.some(d=>R.primaryId===d.id)) {out.chip='Last reading';out.phase='Estimate paused until fresh readings arrive.';return out;}
       if (v == null) { out.chip = 'No reading'; return out; }
       if (v < 90) { out.chip = 'Warming up'; out.phase = 'Cold meat climbs fast at first, then slows. A finish estimate shows once it passes 90°.'; return out; }
       if (v >= tgt) { out.chip = 'At finish temp'; out.phase = 'At finish temp. Probe for tenderness: it should slide in like butter.'; return out; }
@@ -229,20 +304,19 @@
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
       let t0 = now - spans[st.range];
-      const s = series(n, t0);
-      if (st.range === 'all' && s.length) t0 = s[0].t;
-      if (s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      const end=st.timeZoom?.[1]??now;if(st.timeZoom)t0=st.timeZoom[0];
+      const s = series(n, t0).filter(p=>p.t<=end);
+      if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
+      if (!st.timeZoom && s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
       const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
-      const guides = c.role === 'pit' ? [c.low, c.high, c.hardLow, c.hardHigh].filter(x => x != null) : [STALL_LO, STALL_HI, c.target || 203];
-      const vs = s.map(p => p.v);
-      let lo = Math.min(...vs, ...guides.slice(0, 2)), hi = Math.max(...vs, ...guides.slice(0, 3));
-      if (c.role !== 'pit') lo = Math.min(lo, 40);
-      const step = (hi - lo) > 150 ? 50 : 25; lo = Math.floor((lo - 5) / step) * step; hi = Math.ceil((hi + 5) / step) * step;
-      const x = t => L + (t - t0) / Math.max(1, now - t0) * iw, y = v => T + ih - (v - lo) / (hi - lo) * ih;
+      const [lo,hi]=st.yZoom||visibleScale(s.map(p=>p.v));
+      st.graphBounds={lo,hi,t0,end};
+      const step=Math.max(1,Math.ceil((hi-lo)/8));
+      const x=t=>L+(t-t0)/Math.max(1,end-t0)*iw,y=v=>T+ih-(v-lo)/(hi-lo)*ih;
       let g = '';
-      for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#394030" stroke-width="1"/><text x="${W - 8}" y="${y(v) + 4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
-      const hr = 3600e3, tickEvery = (now - t0) > 8 * hr ? 2 * hr : (now - t0) > 2 * hr ? hr : 15 * 60e3;
-      for (let t = Math.ceil(t0 / tickEvery) * tickEvery; t <= now; t += tickEvery) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + ih}" stroke="#2F3527" stroke-width="1"/><text x="${x(t)}" y="${H - 8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
+      for (let v = Math.ceil(lo/step)*step; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#394030" stroke-width="1"/><text x="${W - 8}" y="${y(v) + 4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
+      const hr = 3600e3, tickEvery = (end - t0) > 8 * hr ? 2 * hr : (end - t0) > 2 * hr ? hr : 15 * 60e3;
+      for (let t = Math.ceil(t0 / tickEvery) * tickEvery; t <= end; t += tickEvery) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + ih}" stroke="#2F3527" stroke-width="1"/><text x="${x(t)}" y="${H - 8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
       let bands = '';
       if (c.role === 'pit' && c.low != null && c.high != null) bands += `<rect x="${L}" width="${iw}" y="${y(c.high)}" height="${y(c.low) - y(c.high)}" fill="#8E9A5A" opacity=".13"/><text x="${L + 6}" y="${y(c.high) + 15}" fill="#8E9A5A" font-size="12">safe range ${c.low}–${c.high}°</text>`;
       if (c.role === 'meat') {
@@ -251,9 +325,9 @@
       }
       let marks = '';
       st.marks = [];
-      st.notes.slice().sort((a, b) => a.t - b.t).forEach((m, i) => { if (m.t < t0 || m.t > now) return; const mx = x(m.t); st.marks.push({ x: mx, n: i + 1, t: m.t, text: m.text }); marks += `<g><line x1="${mx}" x2="${mx}" y1="${T + 10}" y2="${T + ih}" stroke="#C9A13B" stroke-dasharray="3 4" stroke-opacity=".7"/><circle cx="${mx}" cy="${T + 9}" r="9" fill="#C9A13B"/><text x="${mx}" y="${T + 13}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text></g>`; });
+      st.notes.slice().sort((a, b) => a.t - b.t).forEach((m, i) => { if (m.t < t0 || m.t > end) return; const mx = x(m.t); st.marks.push({ x: mx, n: i + 1, t: m.t, text: m.text }); marks += `<g><line x1="${mx}" x2="${mx}" y1="${T + 10}" y2="${T + ih}" stroke="#C9A13B" stroke-dasharray="3 4" stroke-opacity=".7"/><circle cx="${mx}" cy="${T + 9}" r="9" fill="#C9A13B"/><text x="${mx}" y="${T + 13}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text></g>`; });
       let line = '', area = '';
-      st.pts = s.map(p => ({ x: x(p.t), y: y(p.v), t: p.t, v: p.v }));
+      st.pts = s.map(p => ({ x: x(p.t), y: y(Math.max(lo,Math.min(hi,p.v))), t: p.t, v: p.v }));
       if (s.length > 1) {
         const d = st.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
         area = `<path d="${d}L${st.pts[st.pts.length - 1].x.toFixed(1)},${T + ih}L${st.pts[0].x.toFixed(1)},${T + ih}Z" fill="url(#bmgrad)"/>`;
@@ -263,12 +337,35 @@
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
       return `<div class="bm-graph"><svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
         <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
-        ${g}${bands}${area}${line}${marks}${empty}
+        <defs><clipPath id="bmclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmclip)">${bands}${area}${line}</g>${st.pts.filter(p=>p.v<lo||p.v>hi).map(p=>`<path d="M${p.x-4},${p.y+(p.v>hi?6:-6)} l4,${p.v>hi?-6:6} l4,${p.v>hi?6:-6}Z" fill="#edbd77"><title>${p.v}° outside graph range</title></path>`).join('')}${marks}${empty}
         <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
       </svg><div class="bm-tip" id="bmtip"></div></div>`;
     }
     function wireGraph() {
       const svg = root.querySelector('svg.bm-big'), tip = root.querySelector('#bmtip'); if (!svg) return;
+      const positions=new Map();let gesture=null;
+      const bounds=st.graphBounds;
+      const at=clientX=>Math.max(0,Math.min(1,(clientX-svg.getBoundingClientRect().left)/Math.max(1,svg.getBoundingClientRect().width)));
+      const timeAt=f=>bounds.t0+f*(bounds.end-bounds.t0);
+      const zoomY=factor=>{const mid=(bounds.lo+bounds.hi)/2, half=Math.max(.5,Math.min(2000,(bounds.hi-bounds.lo)*factor/2));st.yZoom=[mid-half,mid+half];render();};
+      svg.style.touchAction='none';
+      svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);positions.set(e.pointerId,at(e.clientX));
+        if(positions.size===1)gesture={start:at(e.clientX)};
+        if(positions.size===2){const [a,b]=[...positions.values()];gesture={gap:Math.abs(a-b),center:timeAt((a+b)/2)};}
+      };
+      svg.onpointermove=e=>{if(positions.has(e.pointerId))positions.set(e.pointerId,at(e.clientX));};
+      svg.onpointercancel=()=>{positions.clear();gesture=null;};
+      svg.onpointerup=e=>{if(!positions.has(e.pointerId))return;positions.set(e.pointerId,at(e.clientX));
+        if(gesture?.gap && positions.size===2){const [a,b]=[...positions.values()],span=Math.max(60000,(bounds.end-bounds.t0)*gesture.gap/Math.max(.01,Math.abs(a-b)));
+          st.timeZoom=[gesture.center-span*(a+b)/2,gesture.center+span*(1-(a+b)/2)];}
+        else if(gesture?.start!=null && Math.abs(at(e.clientX)-gesture.start)>.025){const a=timeAt(gesture.start),b=timeAt(at(e.clientX));st.timeZoom=[Math.min(a,b),Math.max(a,b)];}
+        else {positions.delete(e.pointerId);return;}
+        positions.clear();gesture=null;render();
+      };
+      svg.addEventListener('wheel',e=>{e.preventDefault();zoomY(e.deltaY<0?.8:1.25);},{passive:false});
+      root.querySelectorAll('[data-yzoom]').forEach(b=>b.onclick=()=>zoomY(+b.dataset.yzoom));
+      root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;render();};
+      root.querySelector('[data-apply-y]').onclick=()=>{const min=root.querySelector('[data-ymin]'),max=root.querySelector('[data-ymax]');if(!min.value||!max.value||+min.value>=+max.value){min.setCustomValidity('Enter a minimum below the maximum.');min.reportValidity();min.setCustomValidity('');return;}st.yZoom=[+min.value,+max.value];render();};
       const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
       svg.addEventListener('mousemove', e => {
         if (!st.pts.length) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
@@ -283,6 +380,10 @@
       svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
     }
 
+    function assignedPiece(n){
+      if(!R || n===1)return null;
+      return R.pieces?.find(p=>p.probes.some(x=>x.device_id===R.primaryId && x.channel===n));
+    }
     function card(n) {
       const c = S.ch[n], v = st.vals[n];
       let cls = '', chip = '', line2 = '';
@@ -290,13 +391,54 @@
       else { const m = meatInfo(n); chip = m.chip; if (st.alarms['ch' + n]) cls = 'bm-alarm'; line2 = [m.rate != null ? `${m.rate >= 0 ? '+' : ''}${m.rate.toFixed(0)}°/hr` : '', m.eta ? `done ~${tstr(m.eta[0])}–${tstr(m.eta[1])}` : ''].filter(Boolean).join('  ·  '); }
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
       if (!c.on) chip = 'Alerts off';
+      const piece=assignedPiece(n);
+      if(piece){chip=piece.stale?'Last reading':piece.estimate?.state||'Waiting for readings';line2=piece.name+' · '+(piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot||'');}
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''}" data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
         <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"><span class="bm-ch">CH ${n}</span></div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>
         <div class="bm-line2">${esc(line2)}</div>
+        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.id===R.primaryId)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
         ${mini(n)}
       </section>`;
+    }
+
+    function pieceCard(p) {
+      const low=p.low,high=p.high;
+      const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
+      return `<article class="bm-piece"><h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+        ${missing}
+        ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
+        <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
+        ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
+        ${p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
+        <button data-piece="${p.id}">Piece options</button></article>`;
+    }
+    function editPiece(id) {
+      const p=R.pieces.find(x=>x.id===id)||{name:'',cut:'brisket',planned_rest:120,target:203,probe_tender_start:195,probes:[]};
+      const dialog=document.createElement('dialog');
+      const opts=(xs,val)=>xs.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('');
+      const input=(label,key,type='text')=>`<label>${label}<input type="${type}" name="${key}" value="${esc(String(p[key]??''))}" ${type==='number'?'min="0" step="any"':''}></label>`;
+      const probes=R.devices.flatMap(d=>Object.keys(d.vals).map(n=>({device_id:d.id,channel:+n,label:d.name+' · CH '+n})));
+      const pitIndex=probes.findIndex(x=>x.device_id===R.pit?.device_id && x.channel===R.pit?.channel);
+      dialog.innerHTML=`<form><h2>Piece options</h2>${input('Piece name','name')}<label>Cut<select name="cut">${opts(['brisket','pork butt','pork belly','ribs','chicken','other'],p.cut)}</select></label>
+        ${input('Weight (lb)','weight_lb','number')}${input('Thickness (in)','thickness_in','number')}${input('Start probing (°F)','probe_tender_start','number')}${input('Target (°F)','target','number')}
+        ${input('Planned rest (minutes)','planned_rest','number')}<label>Wrap<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Notes','notes')}
+        <label>Pit probe<select name="pit">${probes.map((x,i)=>`<option value="${i}" ${i===pitIndex?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label><fieldset><legend>Probes in this piece</legend>
+        ${probes.map((x,i)=>{const spot=p.probes.find(a=>a.device_id===x.device_id && a.channel===x.channel);return `<label><input type="checkbox" name="probe" value="${i}" ${spot?'checked':''}>${esc(x.label)}</label><input name="spot${i}" aria-label="Spot for ${esc(x.label)}" placeholder="Spot (flat, point…)" value="${esc(spot?.spot||'')}">`;}).join('')}</fieldset>
+        <p role="alert"></p><button>Save piece</button> <button type="button">Cancel</button></form>`;
+      document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+      const form=dialog.querySelector('form');form.elements.namedItem('name').required=true;
+      form.elements.cut.onchange=()=>{form.elements.planned_rest.value=({brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:''})[form.elements.cut.value]};
+      form.querySelector('[type=button]').onclick=()=>dialog.close();
+      form.onsubmit=async e=>{e.preventDefault();const data=new FormData(form),piece={...p};
+        for(const k of ['name','cut','notes','wrap_plan','target','probe_tender_start','weight_lb','thickness_in','planned_rest'])piece[k]=data.get(k)||null;
+        piece.probes=data.getAll('probe').map(i=>({...probes[i],spot:data.get('spot'+i)}));
+        const pieces=p.id?R.pieces.map(x=>x.id===p.id?piece:x):[...R.pieces,piece];
+        const res=await R.post('/api/pieces',{pieces,pit:probes[data.get('pit')]});
+        if(res.status>=400){form.querySelector('[role=alert]').textContent=(await res.json()).error;return;}
+        dialog.close();await pollRemote();
+      };
     }
 
     function limits(n) {
@@ -311,7 +453,7 @@
         </div></details>`;
     }
     function phoneSettings() {
-      if (R) return `<details data-d="phone"><summary>Phone alerts: ${R.pushover ? 'Pushover + ntfy' : 'ntfy only'}</summary><p class="bm-note" style="margin-top:8px">Phone alerts are sent by the server, so they keep working when this page is closed. ${R.pushover ? 'Pushover is connected and rings through silent mode.' : 'Add PUSHOVER_USER and PUSHOVER_TOKEN in Cloudflare to make alarms ring through silent mode.'} ${R.ntfyTopic ? 'ntfy topic: ' + esc(R.ntfyTopic) : ''}</p></details>`;
+      if(R)return `<details data-d="phone"><summary>Phone alerts</summary>${[['Pushover',R.pushover],['ntfy',R.ntfyTopic]].map(([name,on])=>`<p>${name}: ${on?'on':'not set up'} <button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'}>Test ${name}</button></p>`).join('')}<output aria-live="polite"></output></details>`;
       const p = S.pushover || {}; const on = p.user && p.token;
       return `<details data-d="phone"><summary>Phone alerts: ${on ? 'Pushover + ntfy' : 'ntfy only'}</summary>
         <p class="bm-note" style="margin-top:8px">Pushover can ring through silent mode and Sleep focus. Paste your user key and app token from pushover.net. Free alerts also go to the ntfy app, topic: ${esc(TOPIC)}</p>
@@ -319,6 +461,19 @@
       </details>`;
     }
 
+    function alarmsPanel(){
+      const c=S.ch[1];const field=k=>`<input type="number" aria-label="${k} pit limit" data-n="1" data-k="${k}" value="${c[k]??''}" style="width:5em">`;
+      const healthField=k=>`<input type="number" data-health="${k}" aria-label="${k} threshold" value="${S.health?.[k]??''}" style="width:4em">`;
+      const duration=k=>`<input type="number" min="1" data-duration="${k}" aria-label="${k} minutes" value="${S[k]}" style="width:4em">`;
+      return `<details data-d="alarms"><summary>Alarms</summary>
+        <p>Alarm if the pit stays under ${field('low')}° or over ${field('high')}° for ${duration('sustainMin')} minutes.</p>
+        <p>Alarm right away if the pit drops under ${field('hardLow')}° or goes over ${field('hardHigh')}°.</p>
+        ${R?`<p>Warn if no signal arrives for ${healthField('lostWarn')} minutes.</p><p>Warn if battery is below ${healthField('battery')}% or Wi-Fi is below ${healthField('wifi')} dBm for ${healthField('weakMin')} minutes.</p><p>Alarm if the thermometer service fails ${healthField('apiFailures')} checks in a row.</p>`:''}
+        <p>Alarm if there is no signal for ${duration('staleMin')} minutes.</p>
+        <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.</label>
+        ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
+        ${phoneSettings()}</details>`;
+    }
     function detail(n) {
       const c = S.ch[n], now = Date.now();
       let side = '';
@@ -330,7 +485,7 @@
           <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
-          <dt>Time in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl>
+          <dt>Pit in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '% of the last hour'}</dd></dl><p>How much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
         const m = meatInfo(n);
@@ -342,14 +497,28 @@
           <dt>Probing alarm</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
           <p class="bm-note">Unwrapped, the stall runs on the long side: nothing slows the surface evaporation, and a cold night adds time. Keep the lid shut and skip spritzing to shorten it.</p>`;
       }
+      const piece=assignedPiece(n);
+      if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
-          ${bigGraph(n)}</div>
-        <div class="bm-side">${side}${limits(n)}${phoneSettings()}</div>
+          ${bigGraph(n)}<div class="bm-zoom"><button data-yzoom=".8">Zoom Y in</button> <button data-yzoom="1.25">Zoom Y out</button> <button data-resetzoom>Reset zoom</button>
+        <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
+        <div class="bm-side">${side}${piece?'':limits(n)}</div>
       </section>`;
     }
 
+    let view='advanced';
+    if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
+    function simpleStatus(){
+      const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
+      const stale=!pit || Date.now()-(pit.times[R.pit.channel]||0)>=300000;
+      const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
+      const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
+      const last=st.events.filter(e=>/^Alarm:/.test(e.text)).sort((a,b)=>b.t-a.t)[0];
+      return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}</section>
+        ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
+    }
     function render() {
       const ae = document.activeElement;
       if (ae && root.contains(ae) && ae.tagName === 'INPUT') { tick(); return; }
@@ -357,13 +526,20 @@
       const age = Math.round((Date.now() - st.lastChange) / 1000);
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
+      root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header><h1>Smoker monitor</h1><span class="bm-clock" id="bmclock"></span>
+        <header><h1>Smoke Book</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
+        ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
+        ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title)+' <button id="cook-edit">Edit cook</button>' : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
+        ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
+        ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
+        ${R && view==='simple'?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
-        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
+        ${alarmsPanel()}
+        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><div id="bmfilters"></div><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
           <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
@@ -380,12 +556,37 @@
         const pick = () => { st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
         cd.addEventListener('click', pick); cd.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === cd) { e.preventDefault(); pick(); } });
       });
-      root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
+      root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.timeZoom=null;st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
       const ni = root.querySelector('#bmnote'), addNote = () => { const t = ni.value.trim(); if (!t) return; st.notes.push({ t: Date.now(), text: t }); if (R) R.post('/api/notes', { text: t }); else { try { localStorage.setItem(NOTES, JSON.stringify(st.notes)); } catch (e) {} note('Note: ' + t); } ni.value = ''; ni.blur(); render(); };
       root.querySelector('#bmaddnote').onclick = addNote; ni.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); });
       root.querySelector('#bmtest').onclick = testAll;
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
+      root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
+      root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
+      root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
+      root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
+      appearance.bind(root.querySelector('[data-appearance-choice]'));
+      root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
+      const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
+      if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
+        const list=root.querySelector('.bm-log ol');[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
+      });
+      const editCook=root.querySelector('#cook-edit');
+      if(editCook)editCook.onclick=async()=>{
+        const c=R.cook,title=prompt('Cook name',c.title);if(!title)return;
+        const local=c.eat_at?new Date(c.eat_at-new Date(c.eat_at).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+        const eat=prompt('Planned eating time (local date and time)',local);if(eat===null)return;
+        if(eat && !Number.isFinite(Date.parse(eat))){alert('Enter a valid date and time.');return;}
+        const notes=prompt('Cook notes',c.notes||'');if(notes===null)return;
+        const res=await R.post('/api/cook/edit',{id:c.id,title,eat_at:eat?Date.parse(eat):null,notes});if(res.status>=400)alert('Could not save cook details.');await pollRemote();
+      };
+      const action=root.querySelector('#cook-action');
+      if(action) action.onclick=async()=>{let res;
+        if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}
+        else {const title=prompt('Cook name','Untitled cook');if(title===null)return;const eat=prompt('Planned eating time (optional, for example 2026-11-26T18:00)');if(eat && !Number.isFinite(Date.parse(eat))){alert('Enter a valid date and time.');return;}res=await R.post('/api/cook/start',{title,eat_at:eat?Date.parse(eat):null});}
+        if(res.status>=400)alert('Could not save the cook.');await pollRemote();
+      };
       wireGraph(); tick();
     }
     function onEdit(e) {
@@ -467,7 +668,14 @@
           if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
         }
       });
-      if (S.flameout && S.ch[1].on && !next.ch1) { const fo = flameOut(); if (fo) next.fire = fo; }
+      if (S.flameout && S.ch[1].on) {
+        if (st.alarms.fire) {
+          if (keepFire(series(1,now-12*60e3).map(p=>p.v),S.ch[1])) next.fire=st.alarms.fire;
+        } else {
+          const warning=flameOut();
+          if(warning) next.fire=warning;
+        }
+      }
       st.warn = warn;
       Object.keys(next).forEach(k => { if (!st.alarms[k]) note('Alarm: ' + next[k]); });
       Object.keys(st.alarms).forEach(k => { if (!next[k]) { note('Cleared: ' + st.alarms[k]); push('Back in range', st.alarms[k].split(' (now')[0] + ' — cleared', 'clear'); delete st.acked[k]; } });
@@ -476,11 +684,19 @@
       const active = Object.keys(next).filter(k => !(st.acked[k] && st.acked[k] > now));
       if (active.length) {
         sirenOn(active.map(k => next[k]));
-        active.forEach(k => { if (!st.lastPush[k] || now - st.lastPush[k] > 5 * 60e3) { const first = fresh.includes(k) || !st.lastPush[k]; st.lastPush[k] = now; push('Smoker alarm', next[k], first ? 'alarm' : 'repeat'); } });
+        active.forEach(k => { if (!st.lastPush[k] || now - st.lastPush[k] > 5 * 60e3) { const first = fresh.includes(k) || !st.lastPush[k]; st.lastPush[k] = now; push('Alarm', next[k], first ? 'alarm' : 'repeat'); } });
       } else sirenOff();
       Object.keys(st.lastPush).forEach(k => { if (!next[k]) delete st.lastPush[k]; });
     }
     // Fire-out early warning: a pellet fire that is dying shows a steady, continued pit decline
+    function keepFire(values, limits) {
+      const latest = values.at(-1);
+      if (latest != null && (limits.low != null || limits.high != null) &&
+          latest >= (limits.low ?? -Infinity) && latest <= (limits.high ?? Infinity)) return false;
+      const tail = values.slice(-4);
+      const rising = tail.length === 4 && tail.every((v,i) => v != null && (!i || v > tail[i-1]));
+      return !rising;
+    }
     function flameOut() {
       const now = Date.now(), v = st.vals[1], c = S.ch[1]; if (v == null) return null;
       const s = series(1, now - 12 * 60e3); if (s.length < 8) return null;
@@ -505,24 +721,25 @@
       const ctx = st.audio, o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
       o.type = 'square'; o.frequency.value = 900; lfo.frequency.value = 2; lg.gain.value = 450; lfo.connect(lg).connect(o.frequency);
       g.gain.value = 0.9; o.connect(g).connect(ctx.destination); o.start(); lfo.start();
-      let on = false; const fl = setInterval(() => { on = !on; flash.style.opacity = on ? '0.8' : '0'; document.title = on ? 'ALARM' : 'Smoker alarm'; }, 400);
+      let on = false; const fl = setInterval(() => { on = !on; flash.style.opacity = on ? '0.8' : '0'; document.title = on ? 'Smoke Book · ALARM' : 'Smoke Book'; }, 400);
       st.siren = { o, lfo, fl };
     }
     function sirenOff() {
       if (banner && !Object.keys(st.alarms).length) { banner.remove(); banner = null; }
       if (!st.siren) return; try { st.siren.o.stop(); st.siren.lfo.stop(); } catch (e) {}
-      clearInterval(st.siren.fl); flash.style.opacity = '0'; document.title = 'Smoker Monitor'; st.siren = null;
+      clearInterval(st.siren.fl); flash.style.opacity = '0'; document.title = 'Smoke Book'; st.siren = null;
     }
     function testAll() {
       if (R) { ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']); R.post('/api/test', {}); setTimeout(() => { sirenOff(); if (banner) { banner.remove(); banner = null; } }, 4000); return; }
       ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']);
-      push('Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); note('Test alarm');
+      push('Test alarm', 'Smoke Book test. Phone alerts are working.', 'test'); note('Test alarm');
       setTimeout(() => { if (!Object.keys(st.alarms).length) { sirenOff(); if (banner) { banner.remove(); banner = null; } } }, 4000);
     }
 
     // ---------- phone push ----------
     // kind: alarm (first), repeat (every 5 min while active), clear, test, status, info
     function push(title, message, kind) {
+      title = 'Smoke Book · ' + title;
       const ntfyP = { alarm: 5, repeat: 5, test: 5, clear: 3, info: 3, status: 2 }[kind] || 3;
       const tag = { alarm: 'rotating_light', repeat: 'rotating_light', test: 'rotating_light', clear: 'white_check_mark', info: 'white_check_mark', status: 'fire' }[kind];
       fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: TOPIC, title, message, priority: ntfyP, tags: [tag] }) })
@@ -556,7 +773,7 @@
 
     // ---------- hide / show ----------
     let showBtn = null;
-    function hide() { root.hidden = true; sessionStorage.setItem(HIDE, '1'); showBtn = el('button', { id: 'bmshow', textContent: 'Show smoker monitor' }); showBtn.onclick = show; document.body.appendChild(showBtn); }
+    function hide() { root.hidden = true; sessionStorage.setItem(HIDE, '1'); showBtn = el('button', { id: 'bmshow', textContent: 'Show Smoke Book' }); showBtn.onclick = show; document.body.appendChild(showBtn); }
     function show() { root.hidden = false; sessionStorage.removeItem(HIDE); if (showBtn) { showBtn.remove(); showBtn = null; } render(); }
 
     // ---------- wake lock ----------
@@ -568,7 +785,7 @@
     // ---------- start ----------
     const go = () => { ensureAudio(); wake(); if (gate) gate.remove(); gate = null; if (!R) { note('Monitor started'); } if (!R) push('Monitor running', `Watching ${[1, 2, 3, 4].map(n => S.ch[n].name).join(', ')}.`, 'info'); poll(); };
     let gate = el('div', { id: 'bmstart' });
-    gate.innerHTML = '<div style="font:600 24px Avenir Next Condensed,Avenir Next,sans-serif">Smoker monitor</div><button id="bmgo">Turn on alarm sound</button><div style="color:#A39E86;max-width:420px">Phone alerts are already running. Click once so this device can sound the alarm too.</div>';
+    gate.innerHTML = '<div style="font:600 24px Avenir Next Condensed,Avenir Next,sans-serif">Smoke Book</div><button id="bmgo">Turn on alarm sound</button><div style="color:#A39E86;max-width:420px">Phone alerts are already running. Click once so this device can sound the alarm too.</div>';
     document.body.appendChild(gate);
     gate.querySelector('#bmgo').onclick = go;
     try { ensureAudio(); } catch (e) {}
@@ -587,7 +804,7 @@
       version: VERSION, st, S, poll, push, render,
       destroy() {
         st.timers.forEach(clearInterval); clearInterval(titleTimer); document.title = oldTitle; sirenOff(); if (banner) banner.remove();
-        [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
+        appearance.destroy(); [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
         document.removeEventListener('visibilitychange', vis); window.removeEventListener('beforeunload', unload);
         try { st.audio && st.audio.close(); } catch (e) {}
         try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id === ME) localStorage.removeItem(LEAD); } catch (e) {}
@@ -603,8 +820,8 @@
       if (leaderFree()) { if (otherNote) { otherNote.remove(); otherNote = null; } start(); }
       else if (!otherNote) {
         otherNote = document.createElement('div');
-        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
-        otherNote.textContent = 'Smoker monitor is running in another tab';
+        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
+        otherNote.textContent = 'Smoke Book is running in another tab';
         document.body.appendChild(otherNote);
       }
     }

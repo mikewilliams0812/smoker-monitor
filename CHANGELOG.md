@@ -1,12 +1,56 @@
 # Changelog
 
-All times US Central. First cook: brisket, Nov 25–26, 2026.
+## 7.0 — Phase 1
+
+- 2026-11-26 10:10 CST — A cook can be started with a past start time (up to 3 days back, from the connector or the API). Why: Phase 1 went live mid-cook, and the cook already on the smoker needed its earlier readings. Test: `node cloud/backdate.test.mjs` (separate process, it shares worker state otherwise).
+
+- 2026-11-26 09:57 CST — Allowed the server fire-out alarm to recover at a steady low setting while preserving the independent low-pit alarm.
+
+- 2026-11-26 09:49 CST — Applied forest, cream and burnt orange with brighter light-mode card surfaces and brand typography fallbacks.
+
+- 2026-11-26 09:48 CST — Added per-probe archive intervals and a shared 3,000-row cap with explicit truncation reporting.
+
+- 2026-11-26 09:47 CST — Excluded missing and stale probes from live piece temperatures and labeled probes without readings.
+
+- 2026-11-26 09:46 CST — Kept fire-out alarms active through isolated upticks until three consecutive rises or a reading inside the pit limits.
+
+- 2026-11-26 09:39 CST — Renamed the display to Smoke Book. The Mac launcher recognizes current and legacy tab titles.
+
+- 2026-11-26 09:33 CST — The main test command now includes the worker integration suite and a 2,000-row report limit assertion.
+
+- 2026-11-26 09:31 CST — Updated the architecture and setup guides for devices, cooks, estimates, alarms, appearance and connector tools.
+
+- 2026-11-26 09:30 CST — Aligned Advanced meat cards and alerts with piece assignments and included stall history in cook records.
+
+- 2026-11-26 09:28 CST — Added system, light and dark appearance choices across the dashboard, history and full log.
+
+- 2026-11-26 09:27 CST — Covered migration, lifecycle and retention in real SQLite and added editable cook details and health thresholds.
+
+- 2026-11-26 09:23 CST — Added eight connector tools and restricted SQL reports to a single read query and 2,000 rows.
+
+- 2026-11-26 09:22 CST — Added piece-first Simple view with a pit health light, last alarm and paused stale estimates.
+
+- 2026-11-26 09:21 CST — Added percentile scaling, outlier markers, pinch and drag time zoom, and manual temperature limits.
+
+- 2026-11-26 09:20 CST — Added persistent log filters to the dashboard and full log.
+
+- 2026-11-26 09:19 CST — Added pit range guidance, editable alarms and individual phone delivery tests. Fixed premature fire-out clearing.
+
+- 2026-11-26 09:18 CST — Added deterministic stall entry and exit, saved stall history, finish windows and pull-by times.
+
+- 2026-11-26 09:17 CST — Added per-piece probe assignments, lowest readings, spreads, editable rest defaults and multi-device history.
+
+- 2026-11-26 09:15 CST — Added cook history, permanent in-cook retention, automatic starts and a manual end prompt.
+
+- 2026-11-26 09:12 CST — Added cook-gated device and service health alerts, stale banners and reading ages.
+
+All times US Central.
 
 ## 6.0 — Nov 26, morning: cloud website
 - New: the Cloudflare Worker (`cloud/`) checks the Signals every minute through the official ThermoWorks API, saves readings in D1, runs the alarms in the cloud and sends phone alerts. The website works on phone and computer with the Mac asleep.
 - New: a `/log` page with every note and event, plus the temperatures at that moment.
 - New: a Claude connector (`/mcp/<token>`). Claude can read the temps and add notes that show on the graph.
-- New: `/api/import` to bring a cook recorded by the extension into the cloud. The first cook was imported (581 readings, 8 notes).
+- New: `/api/import` to bring a cook recorded by the extension into the cloud.
 - New: a lid-open guess, logged when the pit drops 25°+ in one minute.
 - The dashboard is shared: `shared/monitor.js` runs in both the extension and the website.
 - The ntfy topic is now per install instead of hardcoded.
