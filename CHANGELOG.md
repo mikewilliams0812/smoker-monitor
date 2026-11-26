@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:22 CST — Added piece-first Simple view with a pit health light, last alarm and paused stale estimates.
+
 - 2026-11-26 09:21 CST — Added percentile scaling, outlier markers, pinch and drag time zoom, and manual temperature limits.
 
 - 2026-11-26 09:20 CST — Added persistent log filters to the dashboard and full log.
@@ -16,13 +18,13 @@
 
 - 2026-11-26 09:12 CST — Added cook-gated device and service health alerts, stale banners and reading ages.
 
-All times US Central. First cook: brisket, Nov 25–26, 2026.
+All times US Central.
 
 ## 6.0 — Nov 26, morning: cloud website
 - New: the Cloudflare Worker (`cloud/`) checks the Signals every minute through the official ThermoWorks API, saves readings in D1, runs the alarms in the cloud and sends phone alerts. The website works on phone and computer with the Mac asleep.
 - New: a `/log` page with every note and event, plus the temperatures at that moment.
 - New: a Claude connector (`/mcp/<token>`). Claude can read the temps and add notes that show on the graph.
-- New: `/api/import` to bring a cook recorded by the extension into the cloud. The first cook was imported (581 readings, 8 notes).
+- New: `/api/import` to bring a cook recorded by the extension into the cloud.
 - New: a lid-open guess, logged when the pit drops 25°+ in one minute.
 - The dashboard is shared: `shared/monitor.js` runs in both the extension and the website.
 - The ntfy topic is now per install instead of hardcoded.

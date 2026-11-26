@@ -99,6 +99,16 @@ function visibleScale(values){
   position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
   font:400 15px/1.45 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #bm *{box-sizing:border-box}
+#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#1b1e16;background:#e8d7ab}
+#bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
+#bm .bm-piece{background:#292e23;border:1px solid #49513d;border-top:3px solid #c99a60;border-radius:14px;padding:20px}
+#bm .bm-piece h2{font-size:clamp(23px,4vw,38px);margin:0}#bm .bm-piece p:empty{display:none}
+#bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
+#bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}
+#bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:#d5c6a8}
+#bm select,#bm input,#bm button{max-width:100%}#bmfilters{display:flex;flex-wrap:wrap;gap:5px}
+dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(440px,94vw);overflow:auto;border-radius:14px;border:1px solid #5c634f;background:#272c20;color:#eee6d5;font:16px system-ui}
+dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
 #bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
 #bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 #bm h1{margin:0;font:600 26px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
@@ -453,6 +463,17 @@ function visibleScale(values){
       </section>`;
     }
 
+    let view='advanced';
+    if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
+    function simpleStatus(){
+      const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
+      const stale=!pit || Date.now()-(pit.times[R.pit.channel]||0)>=300000;
+      const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
+      const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
+      const last=st.events.slice().reverse().find(e=>/^Alarm:/.test(e.text));
+      return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}</section>
+        ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
+    }
     function render() {
       const ae = document.activeElement;
       if (ae && root.contains(ae) && ae.tagName === 'INPUT') { tick(); return; }
@@ -460,14 +481,16 @@ function visibleScale(values){
       const age = Math.round((Date.now() - st.lastChange) / 1000);
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
+      root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header><h1>Smoker monitor</h1><span class="bm-clock" id="bmclock"></span>
+        <header><h1>Smoker monitor</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title) : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
+        ${R && view==='simple'?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
         ${alarmsPanel()}
@@ -497,6 +520,7 @@ function visibleScale(values){
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
+      root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
         const list=root.querySelector('.bm-log ol');[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
