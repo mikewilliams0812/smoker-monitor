@@ -272,6 +272,13 @@ export default {
         if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
+        if (p === '/api/import') { // bring in a cook logged by the Chrome extension
+          let n = 0;
+          for (const r of (body.rows || []).slice(0, 5000)) { const t = Date.parse(r[0]); if (!t) continue; await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4,alarms) VALUES (?,?,?,?,?,?)').bind(t, r[1] ?? null, r[2] ?? null, r[3] ?? null, r[4] ?? null, r[5] || '').run(); n++; }
+          for (const m of (body.notes || []).slice(0, 500)) if (m && m.t && m.text) await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(+m.t, String(m.text).slice(0, 500), 'import').run();
+          for (const e of (body.events || []).slice(0, 1000)) if (e && e.t && e.text) await logEvent(env, e.text, +e.t);
+          return json({ ok: true, rows: n });
+        }
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
