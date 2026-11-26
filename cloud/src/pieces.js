@@ -50,6 +50,10 @@ async function savePieces(env,cook,input,pit){
       p.wrap_at_temp===undefined?old.wrap_at_temp??null:num('wrap_at_temp'),text('rub'),text('spritz'),text('injection'),text('pit_setting')];
     statements.push(env.DB.prepare('INSERT INTO pieces(id,cook_id,name,cut,weight_lb,thickness_in,target,probe_tender_start,wrap_plan,notes,planned_rest,wrap_at_temp,rub,spritz,injection,pit_setting) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,cut=excluded.cut,weight_lb=excluded.weight_lb,thickness_in=excluded.thickness_in,target=excluded.target,probe_tender_start=excluded.probe_tender_start,wrap_plan=excluded.wrap_plan,notes=excluded.notes,planned_rest=excluded.planned_rest,wrap_at_temp=excluded.wrap_at_temp,rub=excluded.rub,spritz=excluded.spritz,injection=excluded.injection,pit_setting=excluded.pit_setting WHERE pieces.cook_id=excluded.cook_id').bind(id,cook.id,...fields));
     statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(id));
+    // on_at: when this piece went on the smoker. Probes can move from one piece to the next in the same cook,
+    // so a piece's readings only count from here. New pieces default to now; existing ones keep theirs.
+    const onAt=p.on_at==null||p.on_at===''?(old.id==null?Date.now():undefined):typeof p.on_at==='number'?p.on_at:parseTime(p.on_at);
+    if(onAt!==undefined){if(!Number.isFinite(onAt)||onAt>Date.now()+60000)throw Error('Enter a valid time the piece went on.');statements.push(env.DB.prepare('UPDATE pieces SET on_at=? WHERE id=?').bind(onAt,id));}
     for(const probe of probes)statements.push(env.DB.prepare('INSERT INTO piece_probes VALUES(?,?,?,?)').bind(id,probe.device_id,probe.channel,String(probe.spot||'Probe '+probe.channel).slice(0,60)));
   }
   for(const p of existing.filter(p=>!ids.has(p.id)))statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(p.id),env.DB.prepare('DELETE FROM pieces WHERE id=? AND cook_id=?').bind(p.id,cook.id));

@@ -152,6 +152,8 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 
 **Tests.** `node cloud/phase2.test.mjs` (separate process): detector shapes, throttling, note-skip, answer note time, open questions off the graph, profile edits surviving a re-migration, pull-by math, pulled/served, the summary, and migration of a database that already holds a Phase 1 cook.
 
+**Reusing probes in one cook.** `pieces.on_at` marks when a piece went on (new pieces default to now). A piece's stall, rate, reached-target and peak only look at readings from `on_at` to `pulled_at`, so a probe moved from the brisket to the belly starts fresh. Pulled pieces show "Off the smoker".
+
 ## Smoker setting (setpoint)
 
 `cloud/src/setpoints.js` (built after `phase2.js`). Table `setpoints(id, ts, temp, source, cook_id)`, created with `CREATE TABLE IF NOT EXISTS`; nothing else changes.

@@ -115,6 +115,9 @@ assert.equal(refused.result.isError,true);assert.match(refused.result.content[0]
 // New pieces take their defaults from the profile; strategy fields are kept when a later save omits them.
 const t=Date.now();db.prepare("INSERT OR REPLACE INTO kv(k,v) VALUES('deviceHealth',?)").run(JSON.stringify({devices:[{id:'rack',name:'Signals',signals:true,vals:{1:250,2:160,3:170,4:166},times:{1:t,2:t,3:t,4:t}}]}));
 let pieces=await tool('set_pieces',{pieces:[{id:11,name:'Brisket',cut:'brisket',rub:'SPG',probes:[{device_id:'rack',channel:3,spot:'Flat A'}]},{name:'Belly',cut:'pork belly',probes:[]}]});
+assert.ok(Math.abs(pieces.find(p=>p.name==='Belly').on_at-Date.now())<5000,'a new piece goes on now');
+assert.equal(pieces.find(p=>p.id===11).on_at,null,'an existing piece keeps its start');
+assert.equal((await raw('set_pieces',{pieces:[{name:'X',cut:'other',on_at:new Date(Date.now()+3600e3).toISOString(),probes:[]}]})).isError,true);
 assert.equal(pieces.find(p=>p.name==='Belly').planned_rest,30);assert.equal(pieces.find(p=>p.name==='Belly').target,200);
 pieces=await tool('set_pieces',{pieces:pieces.map(({id,name,cut,probes})=>({id,name,cut,probes:probes.map(({device_id,channel,spot})=>({device_id,channel,spot}))}))});
 assert.equal(pieces.find(p=>p.id===11).rub,'SPG');
