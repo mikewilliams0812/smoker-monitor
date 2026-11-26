@@ -166,3 +166,11 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 - Tests: `node cloud/setpoints.test.mjs` (separate process).
 
 The Mac launcher recognizes both the current **Smoke Book** tab title and the previous **Smoker Monitor** title, including their alarm states.
+
+## More than one thermometer
+
+- `readDevices` makes one `/devices` call a minute for every device the API key allows, so extra thermometers cost no extra API calls. A key created with Devices left empty covers every device on the account, including ones added later.
+- `primaryDevice` (cloud/src/pieces.js) is the smoker's thermometer: `DEVICE_ID`, else the id saved in KV `primaryDevice`, else the first Signals (then saved). It feeds `readings` (pit + CH 2–4) and the Smoker tab.
+- `otherDevices` adds `others` to /api/state: each other device seen in the last day, with `label` ("Oven" for a second Signals with a duplicate name), current values and 12 hours of `samples` (up to ~360 points per probe).
+- The dashboard shows a Smoker / Oven tab row when `others` is not empty (`ovenView`, `devGraph` in shared/monitor.js). Pieces can use any device's probes; estimates and alerts already work per device.
+- Tests: `node cloud/devices.test.mjs` (separate process).
