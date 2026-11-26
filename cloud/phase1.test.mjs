@@ -28,3 +28,7 @@ assert.equal(cycle.ts-cycle.hot,600000);
 for(let i=0;i<=30;i++)cycle=ctx.pitCycle(cycle,{ts:(i+12)*60000,value:119},true,(i+12)*60000);
 assert.equal(cycle.ts-cycle.cold,1800000);
 assert.equal(ctx.pitCycle(cycle,null,true,cycle.ts+300000).cold,undefined);
+vm.runInContext(src('pieces.js'),ctx);
+const two=ctx.pieceTemperature([{device_id:'a',channel:1,spot:'flat'},{device_id:'b',channel:1,spot:'point'}],
+  [{id:'a',times:{1:100},vals:{1:155}},{id:'b',times:{1:100},vals:{1:167}}],100);
+assert.equal(two.low.spot,'flat');assert.equal(two.spread,12);assert.equal(two.stale,false);

@@ -3,7 +3,7 @@
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
 //  - Cloud mode (window.SMOKER_REMOTE set): runs on the Cloudflare website; readings, alarms and phone alerts come from the server.
 (() => {
-  const VERSION = 6.0;
+  const VERSION = 7.0;
   const R = window.SMOKER_REMOTE || null; // cloud mode
   const TOPIC = (() => { try { let t = localStorage.getItem('bm_topic'); if (!t) { t = 'smoker-' + Math.random().toString(36).slice(2, 12); localStorage.setItem('bm_topic', t); } return t; } catch (e) { return 'smoker-monitor'; } })();
   const LS = 'bm_settings_v2', LOGK = 'bm_log_v1', HIDE = 'bm_hidden', SEL = 'bm_sel', RANGE = 'bm_range', STALL = 'bm_stall', LEAD = 'bm_leader', NOTES = 'bm_notes', EVK = 'bm_events';
@@ -300,6 +300,39 @@
       </section>`;
     }
 
+    function pieceCard(p) {
+      const low=p.low,high=p.high;
+      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.spots.length>1 && high?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':''}</p>
+        ${p.stale?'<p>Last reading · '+(low?Math.max(0,Math.floor((Date.now()-low.ts)/60000))+' min ago':'waiting for a probe')+'</p>':''}
+        <button data-piece="${p.id}">Piece options</button></article>`;
+    }
+    function editPiece(id) {
+      const p=R.pieces.find(x=>x.id===id)||{name:'',cut:'brisket',planned_rest:120,target:203,probe_tender_start:195,probes:[]};
+      const dialog=document.createElement('dialog');
+      const opts=(xs,val)=>xs.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('');
+      const input=(label,key,type='text')=>`<label>${label}<input type="${type}" name="${key}" value="${esc(String(p[key]??''))}" ${type==='number'?'min="0" step="any"':''}></label>`;
+      const probes=R.devices.flatMap(d=>Object.keys(d.vals).map(n=>({device_id:d.id,channel:+n,label:d.name+' · CH '+n})));
+      const pitIndex=probes.findIndex(x=>x.device_id===R.pit?.device_id && x.channel===R.pit?.channel);
+      dialog.innerHTML=`<form><h2>Piece options</h2>${input('Piece name','name')}<label>Cut<select name="cut">${opts(['brisket','pork butt','pork belly','ribs','chicken','other'],p.cut)}</select></label>
+        ${input('Weight (lb)','weight_lb','number')}${input('Thickness (in)','thickness_in','number')}${input('Start probing (°F)','probe_tender_start','number')}${input('Target (°F)','target','number')}
+        ${input('Planned rest (minutes)','planned_rest','number')}<label>Wrap<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Notes','notes')}
+        <label>Pit probe<select name="pit">${probes.map((x,i)=>`<option value="${i}" ${i===pitIndex?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label><fieldset><legend>Probes in this piece</legend>
+        ${probes.map((x,i)=>{const spot=p.probes.find(a=>a.device_id===x.device_id && a.channel===x.channel);return `<label><input type="checkbox" name="probe" value="${i}" ${spot?'checked':''}>${esc(x.label)}</label><input name="spot${i}" aria-label="Spot for ${esc(x.label)}" placeholder="Spot (flat, point…)" value="${esc(spot?.spot||'')}">`;}).join('')}</fieldset>
+        <p role="alert"></p><button>Save piece</button> <button type="button">Cancel</button></form>`;
+      document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+      const form=dialog.querySelector('form');form.elements.name.required=true;
+      form.elements.cut.onchange=()=>{form.elements.planned_rest.value=({brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:''})[form.elements.cut.value]};
+      form.querySelector('[type=button]').onclick=()=>dialog.close();
+      form.onsubmit=async e=>{e.preventDefault();const data=new FormData(form),piece={...p};
+        for(const k of ['name','cut','notes','wrap_plan','target','probe_tender_start','weight_lb','thickness_in','planned_rest'])piece[k]=data.get(k)||null;
+        piece.probes=data.getAll('probe').map(i=>({...probes[i],spot:data.get('spot'+i)}));
+        const pieces=p.id?R.pieces.map(x=>x.id===p.id?piece:x):[...R.pieces,piece];
+        const res=await R.post('/api/pieces',{pieces,pit:probes[data.get('pit')]});
+        if(res.status>=400){form.querySelector('[role=alert]').textContent=(await res.json()).error;return;}
+        dialog.close();await pollRemote();
+      };
+    }
+
     function limits(n) {
       const c = S.ch[n];
       const meat = c.role === 'meat';
@@ -364,6 +397,7 @@
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title) : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
+        ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
@@ -389,6 +423,7 @@
       root.querySelector('#bmtest').onclick = testAll;
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
+      root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
       const action=root.querySelector('#cook-action');
       if(action) action.onclick=async()=>{let res;
         if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}

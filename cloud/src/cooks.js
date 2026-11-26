@@ -37,5 +37,5 @@ async function cookArchive(env,id) {
   if (!cook) return null;
   const range=[cook.started_at,cook.ended_at??Date.now()];
   const load=async table=>(await env.DB.prepare('SELECT * FROM '+table+' WHERE ts BETWEEN ? AND ? ORDER BY ts').bind(...range).all()).results;
-  return {cook,rows:await load('readings'),notes:await load('notes'),events:await load('events')};
+  return {cook,pieces:await getPieces(env,id),samples:await load('samples'),rows:await load('readings'),notes:await load('notes'),events:await load('events')};
 }

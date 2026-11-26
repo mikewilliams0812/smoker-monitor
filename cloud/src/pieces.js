@@ -1,0 +1,61 @@
+const REST = {brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:null};
+const PIECE_SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS pieces(id INTEGER PRIMARY KEY,cook_id INTEGER NOT NULL,name TEXT NOT NULL,cut TEXT NOT NULL,weight_lb REAL,thickness_in REAL,target REAL NOT NULL DEFAULT 203,probe_tender_start REAL NOT NULL DEFAULT 195,wrap_plan TEXT,notes TEXT,planned_rest INTEGER)',
+  'CREATE TABLE IF NOT EXISTS piece_probes(piece_id INTEGER NOT NULL,device_id TEXT NOT NULL,channel INTEGER NOT NULL,spot TEXT,PRIMARY KEY(piece_id,device_id,channel))',
+  'CREATE TABLE IF NOT EXISTS samples(device_id TEXT NOT NULL,channel INTEGER NOT NULL,ts INTEGER NOT NULL,value REAL,PRIMARY KEY(device_id,channel,ts))',
+  'CREATE INDEX IF NOT EXISTS samples_time ON samples(ts)'
+];
+async function getPieces(env,cookId){
+  if(!cookId)return [];
+  const rows=(await env.DB.prepare('SELECT * FROM pieces WHERE cook_id=? ORDER BY id').bind(cookId).all()).results;
+  const probes=(await env.DB.prepare('SELECT pp.* FROM piece_probes pp JOIN pieces p ON p.id=pp.piece_id WHERE p.cook_id=?').bind(cookId).all()).results;
+  return rows.map(p=>({...p,probes:probes.filter(x=>x.piece_id===p.id)}));
+}
+function pieceTemperature(probes,devices,now){
+  const spots=probes.map(p=>{const d=devices.find(x=>x.id===p.device_id);
+    return {...p,value:d?.vals[p.channel]??null,ts:d?.times[p.channel]||0};});
+  const sorted=spots.filter(s=>s.value!=null).sort((a,b)=>a.value-b.value);
+  const low=sorted[0],high=sorted.at(-1);
+  return {spots,low,high,spread:low?high.value-low.value:null,stale:!spots.length||spots.some(s=>s.value==null||now-s.ts>=300000)};
+}
+async function savePieces(env,cook,input,pit){
+  if(!cook || !Array.isArray(input) || input.length>40) throw Error('Start a cook and enter up to 40 pieces.');
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  const primary=await pitProbe(env,devices);
+  const selected=pit||primary;
+  const validProbe=p=>p && Number.isInteger(p.channel) && devices.some(d=>d.id===p.device_id && Object.hasOwn(d.vals,p.channel));
+  if(pit && !validProbe(pit))throw Error('Choose an available pit probe.');
+  const used=new Set(selected?[JSON.stringify([selected.device_id,selected.channel])]:[]);
+  const existing=await getPieces(env,cook.id);
+  const statements=[], ids=new Set();
+  for(const p of input){
+    const cut=p.cut||'other',name=String(p.name||'').trim();
+    if(!name || !Object.hasOwn(REST,cut))throw Error('Enter a piece name and valid cut.');
+    if(!['none','foil boat','foil','paper'].includes(p.wrap_plan||'none'))throw Error('Choose a wrap plan.');
+    const num=(key,def)=>{const value=p[key]===undefined?def:p[key];if(value==null||value==='')return null;
+      if(!Number.isFinite(+value)||+value<0)throw Error('Enter a valid '+key+'.');return +value};
+    const probes=p.probes||[];
+    for(const probe of probes){const key=JSON.stringify([probe.device_id,probe.channel]);if(!validProbe(probe)||used.has(key))throw Error('Assign each probe to one place.');used.add(key);}
+    const id=p.id??Math.floor(Math.random()*Number.MAX_SAFE_INTEGER);
+    if(ids.has(id)||(p.id!=null&&!existing.some(row=>row.id===id)))throw Error('Unknown or duplicate piece.');
+    ids.add(id);
+    const fields=[name.slice(0,100),cut,num('weight_lb'),num('thickness_in'),num('target',203),num('probe_tender_start',195),p.wrap_plan||'none',String(p.notes||'').slice(0,2000),num('planned_rest',REST[cut])];
+    statements.push(env.DB.prepare('INSERT INTO pieces(id,cook_id,name,cut,weight_lb,thickness_in,target,probe_tender_start,wrap_plan,notes,planned_rest) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,cut=excluded.cut,weight_lb=excluded.weight_lb,thickness_in=excluded.thickness_in,target=excluded.target,probe_tender_start=excluded.probe_tender_start,wrap_plan=excluded.wrap_plan,notes=excluded.notes,planned_rest=excluded.planned_rest WHERE pieces.cook_id=excluded.cook_id').bind(id,cook.id,...fields));
+    statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(id));
+    for(const probe of probes)statements.push(env.DB.prepare('INSERT INTO piece_probes VALUES(?,?,?,?)').bind(id,probe.device_id,probe.channel,String(probe.spot||'Probe '+probe.channel).slice(0,60)));
+  }
+  for(const p of existing.filter(p=>!ids.has(p.id)))statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(p.id),env.DB.prepare('DELETE FROM pieces WHERE id=? AND cook_id=?').bind(p.id,cook.id));
+  if(pit)statements.push(env.DB.prepare('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)').bind('pitProbe',JSON.stringify(pit)));
+  if(statements.length)await env.DB.batch(statements);
+  return getPieces(env,cook.id);
+}
+async function pitProbe(env,devices){
+  const set=await kvGet(env,'pitProbe',null);
+  const d=devices.find(x=>x.id===env.DEVICE_ID)||devices.find(x=>x.signals);
+  return set || (d?{device_id:d.id,channel:1}:null);
+}
+async function saveSamples(env,devices){
+  const list=[];
+  for(const d of devices)for(const [n,t] of Object.entries(d.times))if(t)list.push(env.DB.prepare('INSERT OR IGNORE INTO samples VALUES(?,?,?,?)').bind(d.id,+n,t,d.vals[n]??null));
+  if(list.length)await env.DB.batch(list);
+}

@@ -10,7 +10,9 @@ async function load(){
  const data=await fetch('/api/cooks/'+encodeURIComponent(id)).then(r=>r.json());if(!data.cook)return;
  document.querySelector('h2').textContent=data.cook.title;document.querySelector('section').hidden=false;
  const select=document.querySelector('select');for(let n=1;n<=4;n++)select.add(new Option('Channel '+n,'c'+n));
- function draw(){const rows=data.rows.filter(r=>r[select.value]!=null);if(!rows.length){graph.textContent='No readings for this probe.';return}
+ const traces=new Map();for(const sample of data.samples){const k=JSON.stringify([sample.device_id,sample.channel]);if(!traces.has(k))traces.set(k,[]);traces.get(k).push({ts:sample.ts,[k]:sample.value})}
+ for(const [k] of traces){const [id,ch]=JSON.parse(k);const piece=data.pieces.find(p=>p.probes.some(x=>x.device_id===id&&x.channel===ch));select.add(new Option((piece?.name||id)+' · CH '+ch,k))}
+ function draw(){const rows=(traces.get(select.value)||data.rows).filter(r=>r[select.value]!=null);if(!rows.length){graph.textContent='No readings for this probe.';return}
  let lo=Infinity,hi=-Infinity;for(const r of rows){lo=Math.min(lo,r[select.value]);hi=Math.max(hi,r[select.value])}
  const pts=rows.map(r=>[10+780*(r.ts-rows[0].ts)/Math.max(1,rows.at(-1).ts-rows[0].ts),190-160*(r[select.value]-lo)/Math.max(1,hi-lo)].join(',')).join(' ');
  graph.innerHTML='<svg viewBox="0 0 800 220" role="img" aria-label="Temperature through the cook"><polyline fill="none" stroke="#e9b073" stroke-width="3" points="'+pts+'"/></svg>';graph.append(document.createTextNode(lo+'° to '+hi+'° · '+new Date(rows[0].ts).toLocaleString()+' – '+new Date(rows.at(-1).ts).toLocaleString()))}
