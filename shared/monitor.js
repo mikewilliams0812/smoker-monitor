@@ -161,7 +161,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
-#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
 #bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
@@ -244,7 +244,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       return out;
     }
     // A probe can move to a new piece mid-cook: its earlier readings belong to the old piece.
-    function since(n) { const p = n !== 1 && typeof assignedPiece === 'function' ? assignedPiece(n) : null; return p?.on_at || 0; }
+    function since(n) { const p = typeof assignedPiece === 'function' ? assignedPiece(n) : null; return p?.on_at || 0; }
     function avg(n, mins) { const xs = series(n, Date.now() - mins * 60e3).map(p => p.v); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
     function rate(n, mins) { // °F per hour over the window, null if not enough data
       const s = series(n, Math.max(since(n), Date.now() - mins * 60e3)); if (s.length < 2) return null;
@@ -302,6 +302,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       return out;
     }
     function pitInfo() {
+      if (VIEW) return { cls: '', chip: VIEW.label + ' temp' };
       const c = S.ch[1], v = st.vals[1];
       if (st.alarms.ch1) return { cls: 'bm-alarm', chip: 'Alarm' };
       if (st.warn.ch1) return { cls: 'bm-warn', chip: st.warn.ch1.startsWith('Running hot') ? 'Running hot' : 'Running cool' };
@@ -414,7 +415,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function pieceColor(p){const i=(R?.pieces||[]).findIndex(x=>x.id===p.id);return PIECE_COLORS[(i<0?0:i)%PIECE_COLORS.length];}
     function channelColor(n){const p=assignedPiece(n);return p?pieceColor(p):null;}
     function assignedPiece(n){
-      if(!R || n===1)return null;
+      if(!R || (n===1&&!VIEW))return null;
       return R.pieces?.find(p=>p.probes.some(x=>x.device_id===R.primaryId && x.channel===n));
     }
     function card(n) {
@@ -431,7 +432,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if(piece&&piece.stale)chip='Last reading';
       const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
-        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"><span class="bm-ch">CH ${n}</span></div>
+        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">CH ${n}</span></div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>${tag}
         <div class="bm-line2">${esc(line2)}</div>
@@ -441,41 +442,67 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     }
 
     // ---------- other thermometers (for example a second Signals in the oven) ----------
-    function devTab(){return R?.others?.some(d=>d.id===st.devTab)?st.devTab:'smoker';}
+    function devTab(){return st.devTab==='all'&&R?.others?.length?'all':R?.others?.some(d=>d.id===st.devTab)?st.devTab:'smoker';}
     function devPiece(d,n){return R.pieces?.find(p=>p.probes.some(x=>x.device_id===d.id&&x.channel===n));}
     function devRate(h){const now=Date.now(),w=h.filter(x=>x[0]>=now-30*60e3);if(w.length<5)return null;const dt=(w[w.length-1][0]-w[0][0])/3600e3;return dt>0.15?(w[w.length-1][1]-w[0][1])/dt:null;}
     function devColor(d,n){const p=devPiece(d,n);return p?pieceColor(p):d.signals&&n===1?'#C9672F':['#A39E86','#8FA3B0','#B7A38A','#9DB39A'][n%4];}
     function devName(d,n){const p=devPiece(d,n),spot=p?.probes.find(x=>x.device_id===d.id&&x.channel===n)?.spot;
       return p?p.name+(spot&&spot!==p.name?' · '+spot:''):d.signals&&n===1?d.label+' temp':'CH '+n;}
-    function ovenView(d){
-      const chans=Object.keys(d.vals).map(Number).sort((a,b)=>a-b);
-      const cards=chans.map(n=>{
-        const p=devPiece(d,n),v=d.vals[n],air=!p&&d.signals&&n===1,h=d.hist?.[n]||[],r=p?devRate(h):null;
-        const age=d.times[n]?Math.max(0,Math.floor((Date.now()-d.times[n])/60000)):null;
-        const chip=air?'':p?(p.pulled_at?'Moved to '+d.label+' at '+tstr(p.pulled_at):p.estimate?.state||'Waiting for readings'):v==null?'No probe':'Not assigned to a piece';
-        const line2=p?[r!=null?`${r>=0?'+':''}${r.toFixed(0)}°/hr`:'',p.estimate?.window?`done ~${tstr(p.estimate.window[0])}–${tstr(p.estimate.window[1])}`:'',p.target?`target ${Math.round(p.target)}°`:''].filter(Boolean).join('  ·  '):'';
-        return `<section class="bm-card ${p?'bm-haspiece':''}" ${p?`style="--pc:${pieceColor(p)}"`:''} data-devcard="${n}">
-          <div class="bm-top"><b>${esc(devName(d,n))}</b><span class="bm-ch">CH ${n}</span></div>
-          <div class="bm-temp">${f1(v)}<small>°F</small></div>
-          ${chip?`<span class="bm-chip">${esc(chip)}</span>`:''}${p?`<div class="bm-tag">● ${esc(p.name)}</div>`:''}
-          <div class="bm-line2">${esc(line2)}</div>
-          ${age!=null?`<small>${age} min old</small>`:''}
-        </section>`;});
-      const bat=d.battery!=null?` · battery ${Math.round(d.battery)}%`:'';
-      return `<section class="bm-oven" aria-label="${esc(d.label)}"><p class="bm-legend" style="margin:0 0 8px"><b style="color:var(--text)">${esc(d.label)}</b> · ${esc(d.id)}${bat}</p><div class="bm-ovencards">${cards.join('')}</div>${devGraph(d,chans)}</section>`;
+    // Another thermometer's tab is drawn by the very same cards, graph and panels as the smoker:
+    // its readings, probe names and pieces are swapped in for the moment the page is drawn.
+    const devState={};
+    function devCtx(d){
+      const vals={},hist={},ch={};
+      for(const n of [1,2,3,4]){
+        vals[n]=d.vals[n]??null; hist[n]=(d.hist?.[n]||[]).map(([t,v])=>({t,v}));
+        const p=devPiece(d,n), pit=!p&&d.signals&&n===1;
+        ch[n]={...S.ch[n],name:devName(d,n),role:pit?'pit':'meat',on:true,low:null,high:null,hardLow:null,hardHigh:p?.probe_tender_start??null,target:p?.target??null};
+      }
+      return {vals,hist,ch};
     }
-    function devGraph(d,chans){
-      const now=Date.now(),lines=chans.map(n=>({n,h:(d.hist?.[n]||[]).filter(x=>x[1]!=null)})).filter(l=>l.h.length>1);
-      if(!lines.length)return '<svg viewBox="0 0 900 300" aria-hidden="true"><text x="450" y="150" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text></svg>';
-      const t0=Math.min(...lines.map(l=>l.h[0][0])),t1=Math.max(now,t0+60e3),vs=lines.flatMap(l=>l.h.map(x=>x[1]));
-      const lo=Math.floor((Math.min(...vs)-5)/10)*10,hi=Math.ceil((Math.max(...vs)+5)/10)*10;
-      const W=900,H=300,L=10,Rm=52,T=14,B=28,iw=W-L-Rm,ih=H-T-B,x=t=>L+(t-t0)/(t1-t0)*iw,y=v=>T+ih-(v-lo)/(hi-lo||1)*ih;
-      const step=Math.max(10,Math.ceil((hi-lo)/5/10)*10);let grid='';
-      for(let v=lo;v<=hi;v+=step)grid+=`<line x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".18"/><text x="${L+iw+6}" y="${(y(v)+4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
-      for(let i=0;i<=4;i++){const t=t0+(t1-t0)*i/4;grid+=`<text x="${x(t).toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#A39E86" font-size="12">${esc(tstr(t))}</text>`;}
-      const paths=lines.map(l=>`<polyline fill="none" stroke="${devColor(d,l.n)}" stroke-width="${!devPiece(d,l.n)&&d.signals&&l.n===1?2.2:1.8}" points="${l.h.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
-      const legend=lines.map(l=>`<span><span style="color:${devColor(d,l.n)}">●</span> ${esc(devName(d,l.n))}</span>`).join('');
-      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.label)} temperatures">${grid}${paths}</svg><p class="bm-legend">${legend}</p>`;
+    function asDevice(d,fn){
+      const ds=devState[d.id]||(devState[d.id]={sel:2,stall:{}}), c=devCtx(d);
+      const save=[st.vals,st.hist,st.stall,st.alarms,st.warn,st.sel,S.ch,R.primaryId,R.pit,R.log,R.setpoints,R.alarms,R.warn,R.staleDevices];
+      st.vals=c.vals;st.hist=c.hist;st.stall=ds.stall;st.alarms={};st.warn={};st.sel=ds.sel;S.ch=c.ch;
+      R.primaryId=d.id;R.pit={device_id:d.id,channel:1};R.log=[];R.setpoints=[];R.alarms={};R.warn={};R.staleDevices=(save[13]||[]).filter(x=>x.id===d.id);VIEW=d;
+      try{return fn();}finally{[st.vals,st.hist,st.stall,st.alarms,st.warn,st.sel,S.ch,R.primaryId,R.pit,R.log,R.setpoints,R.alarms,R.warn,R.staleDevices]=save;VIEW=null;}
+    }
+    function wifiWord(w){return w==null?'':w>=-67?'Wi-Fi strong':w>=-78?'Wi-Fi OK':'Wi-Fi weak';}
+    function devHead(){
+      const d=R?.devices?.find(x=>x.id===R.primaryId); if(!d)return '';
+      const label=VIEW?VIEW.label:(R.primaryLabel||'Smoker');
+      const bits=[d.name,d.battery!=null?`battery ${Math.round(d.battery)}%`:'battery not reported',wifiWord(d.wifi)].filter(Boolean);
+      return `<p class="bm-devhead"><b>${esc(label)}</b> · ${bits.map(esc).join(' · ')}</p>`;
+    }
+    // Every probe on every multi-probe thermometer on one graph, colored by piece. Not the default view.
+    function allGraph(){
+      const now=Date.now(), spans={'1h':3600e3,'3h':3*3600e3,'12h':12*3600e3,'all':72*3600e3};
+      const t0=now-spans[st.range], lines=[];
+      const main={id:R.primaryId,label:R.primaryLabel||'Smoker',signals:true};
+      for(const n of [1,2,3,4]){const pc=n===1?null:assignedPiece(n);
+        lines.push({name:(n===1?main.label+' temp':pc?pc.name+(()=>{const sp=pc.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==pc.name?' · '+sp:''})():S.ch[n].name),
+          color:n===1?'#C9672F':pc?pieceColor(pc):'#A39E86',dash:n===1,pts:series(n,Math.max(t0,since(n))).map(p=>[p.t,p.v])});}
+      for(const d of R.others||[])for(const n of [1,2,3,4]){const h=(d.hist?.[n]||[]).filter(x=>x[0]>=t0);if(h.length<2)continue;
+        const pc=devPiece(d,n);lines.push({name:(pc?'':d.label+' · ')+devName(d,n),color:pc?pieceColor(pc):n===1?'#D9A066':'#8FA3B0',dash:!pc&&n===1,pts:h});}
+      const ls=lines.filter(l=>l.pts.length>1);
+      if(!ls.length)return '<section class="bm-allprobes"><p>Collecting readings — the graph fills in over the next few minutes.</p></section>';
+      const ts=ls.flatMap(l=>l.pts.map(p=>p[0])),vs=ls.flatMap(l=>l.pts.map(p=>p[1]));
+      const a=Math.min(...ts),b=Math.max(now,a+60e3),lo=Math.floor((Math.min(...vs)-5)/10)*10,hi=Math.ceil((Math.max(...vs)+5)/10)*10;
+      const W=900,H=360,L=10,Rm=52,T=14,B=28,iw=W-L-Rm,ih=H-T-B,x=t=>L+(t-a)/(b-a)*iw,y=v=>T+ih-(v-lo)/(hi-lo||1)*ih;
+      const step=Math.max(10,Math.ceil((hi-lo)/6/10)*10);let g='';
+      for(let v=lo;v<=hi;v+=step)g+=`<line x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".18"/><text x="${L+iw+6}" y="${(y(v)+4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
+      for(let i=0;i<=4;i++){const t=a+(b-a)*i/4;g+=`<text x="${x(t).toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#A39E86" font-size="12">${esc(tstr(t))}</text>`;}
+      const paths=ls.map(l=>`<polyline fill="none" stroke="${l.color}" stroke-width="${l.dash?2:1.8}"${l.dash?' stroke-dasharray="6 4"':''} points="${l.pts.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"><title>${esc(l.name)}</title></polyline>`).join('');
+      return `<section class="bm-allprobes"><div><div class="bm-dhead"><h2>All probes</h2><span class="bm-ch">every thermometer on one graph</span>
+        <div class="bm-ranges">${['1h','3h','12h','all'].map(r=>`<button data-range="${r}" aria-pressed="${st.range===r}">${r==='all'?'Whole cook':r.replace('h',' hr')}</button>`).join('')}</div></div>
+        <svg class="bm-allsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="All probes">${g}${paths}</svg>
+        <p class="bm-legend">${ls.map(l=>`<span><span style="color:${l.color}">${l.dash?'┅':'●'}</span> ${esc(l.name)} <b>${f1(l.pts.at(-1)[1])}°</b></span>`).join('')}</p></div></section>`;
+    }
+    function spotChecks(){
+      const list=R?.spotChecks||[]; if(!list.length)return '';
+      return `<section class="bm-finished" aria-label="Spot-check thermometers"><b>Spot checks</b> ${list.map(d=>{const n=Object.keys(d.vals)[0],t=d.times[n];
+        return `<span>${esc(d.label)} · <b>${f1(d.vals[n])}°</b>${t?' · '+esc(tstr(t)):''}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''} <button data-rename="${esc(d.id)}" aria-label="Rename ${esc(d.label)}">Rename</button></span>`;}).join('')}
+        <small>These only reach the cloud while the ThermoWorks app on your phone is nearby, so they come and go.</small></section>`;
     }
 
     function pieceCard(p) {
@@ -619,7 +646,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function detail(n) {
       const c = S.ch[n], now = Date.now();
       let side = '';
-      if (c.role === 'pit') {
+      if (c.role === 'pit' && VIEW) {
+        const s = series(1, now - 3600e3).map(p => p.v);
+        side = `<h3>Last hour</h3><dl>
+          <dt>Now</dt><dd>${f1(st.vals[1])}°</dd>
+          <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
+          <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
+          <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd></dl>
+          <p class="bm-note">CH 1 is the air probe on this thermometer. Put it on a piece under Pieces to use it as a meat probe instead.</p>`;
+      } else if (c.role === 'pit') {
         const s = series(1, now - 3600e3).map(p => p.v);
         const out = s.length ? s.filter(v => v < c.low || v > c.high).length / s.length : null;
         side = `<h3>Last hour</h3><dl>
@@ -651,7 +686,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       </section>`;
     }
 
-    let view='advanced';
+    let view='advanced', VIEW=null; // VIEW: the other thermometer being drawn, while its tab is open
+
     if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
     function simpleStatus(){
       const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
@@ -659,7 +695,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
       const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
       const last=st.events.filter(e=>/^Alarm:/.test(e.text)).sort((a,b)=>b.t-a.t)[0];
-      return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}${smokerSetting()?' · set '+Math.round(smokerSetting().temp)+'°':''}</section>
+      return `<section class="bm-pitlight"><span style="color:${color}">●</span> ${VIEW?esc(VIEW.label):'Pit'} · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}${smokerSetting()?' · set '+Math.round(smokerSetting().temp)+'°':''}</section>
         ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
     }
     function render() {
@@ -680,10 +716,11 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${R?.cook&&R.pieces?.some(p=>p.pulled_at)?`<section class="bm-finished" aria-label="Finished pieces"><b>Finished</b> ${R.pieces.filter(p=>p.pulled_at).map(p=>`<span><span style="color:${pieceColor(p)}">●</span> ${esc(p.name)} · off ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''} <button data-finished="${p.id}">Graph</button></span>`).join('')}</section>`:''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
-        ${R?.others?.length?`<nav class="bm-devtabs" aria-label="Thermometer">${[['smoker','Smoker'],...R.others.map(d=>[d.id,d.label])].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>`:''}
-        ${devTab()!=='smoker'?ovenView(R.others.find(d=>d.id===devTab())):`${R && view==='simple'?simpleStatus():''}
+        ${spotChecks()}
+        ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:R?`<div class="bm-devrow"><button class="bm-rename" data-rename="${esc(R.primaryId||'')}">Rename</button></div>`:''}
+        ${devTab()==='all'?allGraph():(()=>{const main=()=>`${R?devHead():''}${R && view==='simple' && !(VIEW && assignedPiece(1))?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
-        ${detail(st.sel)}`}
+        ${detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
         ${alarmsPanel()}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><div id="bmfilters"></div><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
@@ -699,7 +736,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('input[data-flame]').forEach(i => i.addEventListener('change', e => { S.flameout = e.target.checked; save(); note('Fire-out warning ' + (S.flameout ? 'on' : 'off')); e.target.blur(); evaluate(); render(); }));
       root.querySelectorAll('input.bm-nm').forEach(i => { i.addEventListener('click', e => e.stopPropagation()); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
       root.querySelectorAll('[data-card]').forEach(cd => {
-        const pick = () => { st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
+        const pick = () => { const dt = devTab(); if (dt !== 'smoker' && dt !== 'all') { (devState[dt] ||= { sel: 2, stall: {} }).sel = +cd.dataset.card; render(); return; } st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
         cd.addEventListener('click', pick); cd.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === cd) { e.preventDefault(); pick(); } });
       });
       root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.timeZoom=null;st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
@@ -733,6 +770,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       appearance.bind(root.querySelector('[data-appearance-choice]'));
+      root.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.rename;if(!id)return;const d=R.devices?.find(x=>x.id===id);
+        const cur=id===R.primaryId?(R.primaryLabel||'Smoker'):([...(R.others||[]),...(R.spotChecks||[])].find(x=>x.id===id)?.label||d?.name||'');
+        const name=prompt('Name for this thermometer (for example Smoker or Oven). Leave blank for the default.',cur);if(name===null)return;
+        const res=await R.post('/api/device-label',{id,label:name});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-devtab]').forEach(b=>b.onclick=()=>{st.devTab=b.dataset.devtab;try{localStorage.setItem('device_tab',st.devTab)}catch{}render();});
       root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();

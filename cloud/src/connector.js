@@ -19,6 +19,7 @@ const EXTRA_TOOLS=[
   ['mark_pulled','Record that a piece came off the smoker. Adds a note with the time and its lowest temperature. time (ISO or HH:MM AM/PM local) for a piece pulled earlier; call it before moving its probes to another piece.',{piece_id:integerArg,time:stringArg},['piece_id']],
   ['mark_served','Record that the food was just served (ends the rest). Adds a note.',{}],
   ['mark_wrapped','Record that a piece was just wrapped. Adds a note with the time and temperature.',{piece_id:integerArg,method:{enum:['foil boat','foil','paper']}},['piece_id']],
+  ['rename_thermometer','Rename a thermometer tab on the dashboard (for example "Smoker", "Oven"). device_id from get_status devices. An empty label goes back to the default name.',{device_id:stringArg,label:stringArg},['device_id','label']],
   ['set_smoker_temp','Record what the smoker (Traeger) is set to. Use whenever the cook says they set or changed the smoker temperature. It draws on the pit graph as the setting line and adds a pin, and feeds the per-setting stats. time is when it was changed (ISO or HH:MM AM/PM local), default now. add_note false skips the pin when a note already says it.',{temp:{type:'number'},time:stringArg,add_note:{type:'boolean',default:true}},['temp']],
   ['delete_smoker_temp','Remove a wrong smoker setting change by id (from get_smoker_stats or get_status).',{id:integerArg},['id']],
   ['get_smoker_stats','How the pit actually runs at each smoker setting: average, typical (median), usual range (10th–90th percentile), peaks, swing (standard deviation), how far off the setting it runs, how often it stays within 15° of the setting, and how long it takes to get there. The first 20 minutes after each change are left out so the climb or drop does not count. Default: the active cook. cook_id for another cook, or all_cooks true to compare across the last 20 cooks.',{cook_id:integerArg,all_cooks:{type:'boolean'}}],
@@ -72,6 +73,7 @@ async function phaseTool(env,name,a){
     case 'mark_pulled':return markPulled(env,cook,a.piece_id,a.time?parseTime(a.time):null);
     case 'mark_served':return markServed(env,cook);
     case 'mark_wrapped':return markWrapped(env,cook,a.piece_id,a.method??null);
+    case 'rename_thermometer':return setDeviceLabel(env,a.device_id,a.label);
     case 'set_smoker_temp':{let ts=Date.now();if(a.time){ts=parseTime(a.time);}return setSmokerTemp(env,a.temp,ts,'claude',a.add_note!==false);}
     case 'delete_smoker_temp':return deleteSetpoint(env,a.id);
     case 'get_smoker_stats':{

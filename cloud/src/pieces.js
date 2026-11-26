@@ -81,23 +81,41 @@ async function pitProbe(env,devices){
   const d=await primaryDevice(env,devices);
   return set || (d?{device_id:d.id,channel:1}:null);
 }
-// Every other thermometer that reported in the last day, with its recent readings, for its own tab.
-// A second Signals is labeled "Oven" unless it has its own name in ThermoWorks; its CH 1 is the oven temp.
-// The page refreshes in small steps, so each refresh sends the last 12 hours, thinned to about 360 points per probe.
+// Every other thermometer that reported in the last day. Multi-probe ones (a second Signals) get their own tab,
+// with 12 hours of readings; single spot-check ones (BlueDOT, which only reaches the cloud through the phone app)
+// are listed separately. Names come from KV deviceLabels, which the cook can edit.
+function isSpotCheck(d){return !d.signals&&Object.keys(d.vals||{}).length<=1;}
+async function deviceLabels(env){return kvGet(env,'deviceLabels',{});}
+async function setDeviceLabel(env,id,label){
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  if(!devices.some(d=>d.id===id))throw Error('That thermometer was not found.');
+  const name=String(label??'').trim().slice(0,30);
+  const labels=await deviceLabels(env);
+  if(name)labels[id]=name;else delete labels[id];
+  await kvSet(env,'deviceLabels',labels);
+  return {ok:true,id,label:name||null};
+}
+function defaultLabel(d,list,primary,primaryId){
+  if(d.id===primaryId)return 'Smoker';
+  const sig=list.filter(x=>x.signals&&x.id!==primaryId);
+  if(d.signals&&sig.length===1&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name)))return 'Oven';
+  return d.name||'Thermometer';
+}
 async function otherDevices(env,devices,primaryId){
-  const primary=devices.find(d=>d.id===primaryId), now=Date.now();
+  const primary=devices.find(d=>d.id===primaryId), now=Date.now(), labels=await deviceLabels(env);
   const list=devices.filter(d=>d.id!==primaryId&&d.ts>now-864e5);
-  const out=[];
+  const tabs=[],spot=[];
   for(const d of list){
+    const label=labels[d.id]||defaultLabel(d,list,primary,primaryId);
+    if(isSpotCheck(d)){spot.push({id:d.id,label,vals:d.vals,times:d.times,ts:d.ts,battery:d.battery});continue;}
     const from=now-12*3600e3;
     const rows=(await env.DB.prepare('SELECT channel,ts,value FROM samples WHERE device_id=? AND ts>? AND value IS NOT NULL ORDER BY ts').bind(d.id,from).all()).results;
     const hist={};
     for(const r of rows)(hist[r.channel]??=[]).push([r.ts,Math.round(r.value*10)/10]);
-    for(const k in hist){const h=hist[k];if(h.length>360){const step=h.length/360;hist[k]=Array.from({length:360},(_,i)=>h[Math.floor(i*step)]).concat([h[h.length-1]]);}}
-    const dup=list.filter(x=>x.signals).length===1&&d.signals&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name));
-    out.push({id:d.id,label:dup?'Oven':d.name,signals:d.signals,vals:d.vals,times:d.times,ts:d.ts,battery:d.battery,wifi:d.wifi,hist});
+    for(const k in hist){const h=hist[k];if(h.length>720){const step=h.length/720;hist[k]=Array.from({length:720},(_,i)=>h[Math.floor(i*step)]).concat([h[h.length-1]]);}}
+    tabs.push({id:d.id,label,signals:d.signals,vals:d.vals,times:d.times,ts:d.ts,battery:d.battery,wifi:d.wifi,hist});
   }
-  return out;
+  return {tabs,spot,primaryLabel:labels[primaryId]||'Smoker'};
 }
 async function saveSamples(env,devices){
   const list=[];
