@@ -37,17 +37,21 @@ async function readDevices(env) {
   return status;
 }
 
+function healthLimits(settings){
+  return {battery:20,wifi:-80,weakMin:5,lostWarn:5,apiFailures:5,...settings.health};
+}
 function healthRules(cook, devices, ids, service, memory, settings, now) {
+  const limits=healthLimits(settings);
   const alarms = {}, warnings = {}, stale = [], recovered = [];
   if (memory.cook !== cook?.id) { memory.timers = {}; memory.lost = {}; memory.cook = cook?.id; }
   if (!cook) return {alarms,warnings,stale,recovered};
   const timers = memory.timers ||= {}, lost = memory.lost ||= {};
-  if (service.failures >= 5) alarms.service = 'The ThermoWorks service has failed five checks in a row.';
+  if (service.failures >= limits.apiFailures) alarms.service = 'The ThermoWorks service has failed '+limits.apiFailures+' checks in a row.';
   for (const id of ids) {
     const d = devices.find(x => x.id === id);
     const since = d?.ts || cook.started_at, age = (now - since) / 60000;
     const name = d?.name || 'Thermometer', key = 'signal/' + id;
-    if (age >= 5) {
+    if (age >= Math.min(limits.lostWarn,settings.staleMin)) {
       stale.push({id,name,since});
       lost[id] ??= since;
       if (!service.failures) (age >= settings.staleMin ? alarms : warnings)[key] = 'No signal from ' + name + ' since ' + tstr(since) + '.';
@@ -56,13 +60,13 @@ function healthRules(cook, devices, ids, service, memory, settings, now) {
       delete lost[id];
     }
     for (const [kind,weak,message] of [
-      ['battery',d?.battery != null && d.battery < 20,' has less than 20% battery.'],
-      ['wifi',d?.wifi != null && d.wifi < -80,' has weak Wi-Fi.']
+      ['battery',d?.battery != null && d.battery < limits.battery,' has less than '+limits.battery+'% battery.'],
+      ['wifi',d?.wifi != null && d.wifi < limits.wifi,' has weak Wi-Fi.']
     ]) {
       const k = kind + '/' + id;
       if (weak && age < 5 && !service.failures) {
         timers[k] ??= now;
-        if (now-timers[k]>=300000) warnings[k]=name+message;
+        if (now-timers[k]>=limits.weakMin*60000) warnings[k]=name+message;
       } else delete timers[k];
     }
   }

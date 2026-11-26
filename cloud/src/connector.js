@@ -23,7 +23,7 @@ function readQuery(sql) {
   const words=tokens.filter(t=>!/^\s+$/.test(t));
   const deny=/^(?:insert|update|delete|replace|create|alter|drop|attach|detach|pragma|vacuum|begin|commit|rollback|savepoint|release|reindex|analyze|returning|recursive|kv|main|temp|sqlite_.+|pragma_.+|d1_.+|_cf_.+)$/i;
   const allowedCalls=/^(?:as|in|over|from|where|on|and|or|not|select|join|having|exists|count|min|max|avg|sum|total|round|abs|coalesce|nullif|strftime|datetime|date|time|unixepoch|length|lower|upper|substr|cast|row_number|lag|lead)$/i;
-  if(words.some((t,i)=>deny.test(t)||(/^[a-z_]/i.test(t)&&words[i+1]==='('&&!allowedCalls.test(t))))throw Error('Only read-only cook data and common reporting functions are available.');
+  if(words.some((t,i)=>deny.test(t.replace(/^'|'$/g,''))||(/^[a-z_]/i.test(t)&&words[i+1]==='('&&!allowedCalls.test(t))))throw Error('Only read-only cook data and common reporting functions are available.');
   return 'SELECT * FROM ('+query+') LIMIT 2000';
 }
 async function phaseTool(env,name,a){
@@ -37,7 +37,7 @@ async function phaseTool(env,name,a){
     case 'get_settings':{
       const settings=await getSettings(env);
       return {channels:settings.ch,sustainMin:settings.sustainMin,staleMin:settings.staleMin,flameout:settings.flameout,
-        pieces:await getPieces(env,cook?.id),phone:{pushover:!!(env.PUSHOVER_USER&&env.PUSHOVER_TOKEN),ntfy:!!env.NTFY_TOPIC}};
+        health:healthLimits(settings),pieces:await getPieces(env,cook?.id),phone:{pushover:!!(env.PUSHOVER_USER&&env.PUSHOVER_TOKEN),ntfy:!!env.NTFY_TOPIC}};
     }
     case 'get_estimates':{
       const stateNow=await state(env,Date.now());

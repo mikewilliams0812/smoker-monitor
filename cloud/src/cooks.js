@@ -9,8 +9,9 @@ async function startCook(env,title,eat,automatic=false) {
 }
 async function endCook(env,id,rating,outcome) {
   if (rating!=null && (!Number.isInteger(rating)||rating<1||rating>5)) throw Error('Choose a rating from 1 to 5.');
-  await env.DB.prepare('UPDATE cooks SET ended_at=?,rating=?,outcome=? WHERE id=? AND ended_at IS NULL')
+  const changed=await env.DB.prepare('UPDATE cooks SET ended_at=?,rating=?,outcome=? WHERE id=? AND ended_at IS NULL')
     .bind(Date.now(),rating??null,String(outcome||'').slice(0,2000),id).run();
+  if(!changed.meta.changes)return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
   await kvSet(env,'pitCycle',{blocked:true});
   await kvSet(env,'endPrompt',false);
   return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();

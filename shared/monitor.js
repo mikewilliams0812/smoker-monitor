@@ -226,6 +226,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const r = rate(n, 30), r60 = rate(n, 60);
       const climb = Math.max((r60 != null ? r60 : r) || 0, 8);            // post-stall climb, floor 8°/h
       const out = { phase: '', chip: '', eta: null, rate: r };
+      if (R?.staleDevices?.some(d=>R.devices.find(x=>x.signals)?.id===d.id)) {out.chip='Last reading';out.phase='Estimate paused until fresh readings arrive.';return out;}
       if (v == null) { out.chip = 'No reading'; return out; }
       if (v < 90) { out.chip = 'Warming up'; out.phase = 'Cold meat climbs fast at first, then slows. A finish estimate shows once it passes 90°.'; return out; }
       if (v >= tgt) { out.chip = 'At finish temp'; out.phase = 'At finish temp. Probe for tenderness: it should slide in like butter.'; return out; }
@@ -359,7 +360,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>
         <div class="bm-line2">${esc(line2)}</div>
-        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-R.latestTs)/60000))} min old</small>` : ''}
+        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.signals)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
         ${mini(n)}
       </section>`;
     }
@@ -387,7 +388,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${probes.map((x,i)=>{const spot=p.probes.find(a=>a.device_id===x.device_id && a.channel===x.channel);return `<label><input type="checkbox" name="probe" value="${i}" ${spot?'checked':''}>${esc(x.label)}</label><input name="spot${i}" aria-label="Spot for ${esc(x.label)}" placeholder="Spot (flat, point…)" value="${esc(spot?.spot||'')}">`;}).join('')}</fieldset>
         <p role="alert"></p><button>Save piece</button> <button type="button">Cancel</button></form>`;
       document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
-      const form=dialog.querySelector('form');form.elements.name.required=true;
+      const form=dialog.querySelector('form');form.elements.namedItem('name').required=true;
       form.elements.cut.onchange=()=>{form.elements.planned_rest.value=({brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:''})[form.elements.cut.value]};
       form.querySelector('[type=button]').onclick=()=>dialog.close();
       form.onsubmit=async e=>{e.preventDefault();const data=new FormData(form),piece={...p};
@@ -422,10 +423,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 
     function alarmsPanel(){
       const c=S.ch[1];const field=k=>`<input type="number" aria-label="${k} pit limit" data-n="1" data-k="${k}" value="${c[k]??''}" style="width:5em">`;
+      const healthField=k=>`<input type="number" data-health="${k}" aria-label="${k} threshold" value="${S.health?.[k]??''}" style="width:4em">`;
       const duration=k=>`<input type="number" min="1" data-duration="${k}" aria-label="${k} minutes" value="${S[k]}" style="width:4em">`;
       return `<details data-d="alarms"><summary>Alarms</summary>
         <p>Alarm if the pit stays under ${field('low')}° or over ${field('high')}° for ${duration('sustainMin')} minutes.</p>
         <p>Alarm right away if the pit drops under ${field('hardLow')}° or goes over ${field('hardHigh')}°.</p>
+        ${R?`<p>Warn if no signal arrives for ${healthField('lostWarn')} minutes.</p><p>Warn if battery is below ${healthField('battery')}% or Wi-Fi is below ${healthField('wifi')} dBm for ${healthField('weakMin')} minutes.</p><p>Alarm if the thermometer service fails ${healthField('apiFailures')} checks in a row.</p>`:''}
         <p>Alarm if there is no signal for ${duration('staleMin')} minutes.</p>
         <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.</label>
         ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
@@ -470,7 +473,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const stale=!pit || Date.now()-(pit.times[R.pit.channel]||0)>=300000;
       const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
       const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
-      const last=st.events.slice().reverse().find(e=>/^Alarm:/.test(e.text));
+      const last=st.events.filter(e=>/^Alarm:/.test(e.text)).sort((a,b)=>b.t-a.t)[0];
       return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}</section>
         ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
     }
@@ -487,7 +490,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
-        ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title) : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
+        ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title)+' <button id="cook-edit">Edit cook</button>' : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${R && view==='simple'?simpleStatus():''}
@@ -518,6 +521,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
+      root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
@@ -525,6 +529,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
         const list=root.querySelector('.bm-log ol');[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
       });
+      const editCook=root.querySelector('#cook-edit');
+      if(editCook)editCook.onclick=async()=>{
+        const c=R.cook,title=prompt('Cook name',c.title);if(!title)return;
+        const local=c.eat_at?new Date(c.eat_at-new Date(c.eat_at).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+        const eat=prompt('Planned eating time (local date and time)',local);if(eat===null)return;
+        if(eat && !Number.isFinite(Date.parse(eat))){alert('Enter a valid date and time.');return;}
+        const notes=prompt('Cook notes',c.notes||'');if(notes===null)return;
+        const res=await R.post('/api/cook/edit',{id:c.id,title,eat_at:eat?Date.parse(eat):null,notes});if(res.status>=400)alert('Could not save cook details.');await pollRemote();
+      };
       const action=root.querySelector('#cook-action');
       if(action) action.onclick=async()=>{let res;
         if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}

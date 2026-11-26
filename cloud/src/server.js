@@ -189,7 +189,7 @@ async function tick(env) {
 // ---------- API ----------
 async function state(env, since) {
   await ensureSchema(env);
-  const S = await getSettings(env);
+  const S = await getSettings(env); S.health=healthLimits(S);
   const { results: rows } = await env.DB.prepare('SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 5000').bind(since).all();
   const { results: notes } = await env.DB.prepare('SELECT id, ts, text, source FROM notes WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
   const { results: events } = await env.DB.prepare('SELECT id, ts, text FROM events WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
@@ -217,6 +217,11 @@ function cleanSettings(body, S) {
     ['hardLow', 'low', 'high', 'hardHigh', 'target'].forEach(k => { if (k in c) o[k] = c[k] == null || c[k] === '' || isNaN(+c[k]) ? null : +c[k]; }); });
   if (body && typeof body.flameout === 'boolean') S.flameout = body.flameout;
   ['sustainMin', 'staleMin'].forEach(k => { if (body && +body[k] > 0) S[k] = +body[k]; });
+  if(body?.health){const limits=healthLimits(S);
+    for(const [k,lo,hi] of [['battery',1,100],['wifi',-120,-1],['weakMin',1,120],['lostWarn',1,120],['apiFailures',1,60]]){
+      const n=body.health[k];if(Number.isInteger(n)&&n>=lo&&n<=hi)limits[k]=n;
+    }S.health=limits;
+  }
   return S;
 }
 
@@ -310,6 +315,12 @@ export default {
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
         if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
         if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at));
+        if(p==='/api/cook/edit'){
+          const eat=body.eat_at;
+          if(!String(body.title||'').trim() || eat!=null&&!Number.isFinite(eat))return json({error:'Choose a name and valid eating time.'},400);
+          await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=? AND ended_at IS NULL').bind(String(body.title).trim().slice(0,120),eat??null,String(body.notes||'').slice(0,2000),body.id).run();
+          return json(await activeCook(env));
+        }
         if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension

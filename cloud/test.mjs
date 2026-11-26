@@ -1,4 +1,5 @@
 import "./phase1.test.mjs";
+import assert from "node:assert/strict";
 import Database from 'better-sqlite3';
 import { JSDOM } from 'jsdom';
 const db = new Database(':memory:');
@@ -51,4 +52,16 @@ console.log('cards', [...d.querySelectorAll('#bm .bm-card')].map(c => c.querySel
 console.log('banner', d.getElementById('bmalarm')?.textContent.slice(0, 120));
 console.log('log li', d.querySelectorAll('#bm .bm-log li').length, 'pins', d.querySelectorAll('svg.bm-big circle[r="9"]').length, 'fulllog link', !!d.querySelector('a.bm-btn'));
 const lh = await (await call('/log')).text(); console.log('log page', lh.length, (await call('/icon.svg')).status, (await call('/manifest.webmanifest')).status);
+assert.ok(st.rows.length>=29);
+assert.ok(d.querySelector('#bm'),'Dashboard mounted');
+d.querySelector('[data-view-choice=advanced]').click();
+assert.equal(d.querySelector('#bm').dataset.view,'advanced');
+d.querySelector('[data-yzoom]').click();
+d.querySelector('[data-resetzoom]').click();
+const search=d.querySelector('#bmfilters input');
+search.value='unmatched entry';search.dispatchEvent(new dom.window.Event('input'));
+assert.equal(JSON.parse(dom.window.localStorage.getItem('cook_log_filters')).query,'unmatched entry');
+d.querySelector('[data-view-choice=simple]').click();
+assert.ok(d.querySelector('.bm-pitlight'));
+dom.window.close();
 process.exit(0);
