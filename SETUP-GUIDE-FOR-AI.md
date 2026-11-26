@@ -42,7 +42,7 @@ You are helping someone set up **Smoker Monitor**, a free alarm and dashboard sy
 2. Click **Settings** in the left menu, then **Account Settings**, then the **Integrations** tab.
 3. Click **Create API key**.
    - Name: `Smoker Monitor`
-   - Devices: pick their **Signals**
+   - Devices: pick their **Signals** and each additional supported thermometer that appears under the same account
 4. Click **Create key**. The key starts with `twk_` and is **shown only once**. Have them keep the page open, or paste the key into a password manager or a note right away. They'll paste it in step B2.
 
 ### B2. Deploy with one click
@@ -146,13 +146,13 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 - Alarms if it stays **under 225°F or over 290°F for 10 minutes**. Pellet grills swing ±30° all the time, so short swings are ignored.
 - Alarms **right away under 180°F or over 325°F**.
 - Warns early if the fire looks like it's going out: a fast, continuing drop.
-- If the thermometer stops reporting for 10 minutes, that's an alarm too.
+- During a recorded cook, five minutes with no new reading shows a warning. At ten minutes the server sends a phone alarm. Preheat pit-temperature and fire-out alerts still work before a cook starts.
 
 **Meat probes:**
 
 - A "start probing" alert at **195°F**.
 - Finish target **203°F**. The real test is tenderness: the probe slides in like butter.
-- The finish estimate assumes a 2–6 hour stall, typical for unwrapped brisket around 150–170°F.
+- The cloud dashboard uses each piece’s coolest probe. The stall range depends on the cut. A stale assigned probe pauses the finish estimate.
 
 **Safety:** USDA says to cook between 225°F and 300°F, keep meat that's being held above 140°F, and cook brisket to at least 145°F.
 
@@ -167,3 +167,21 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 | Claude says the connector failed | Check that the URL ends in `/mcp/` plus exactly the `MCP_TOKEN` value. |
 
 Code and updates: https://github.com/mikewilliams0812/smoker-monitor
+
+## Using the cloud dashboard for a cook
+
+1. Choose **Start cook**. Enter the name and an optional eating date and time. If the pit stays above 150°F for ten minutes first, an **Untitled cook** starts automatically.
+2. Choose **Edit cook** to rename an automatic cook, change the eating time or save cook notes.
+3. Choose **Add a piece**. Select the cut, the pit probe and each probe in that piece. Name the spots, such as *flat* and *point*. A channel number belongs to a specific thermometer.
+4. Check **Planned rest**. The defaults are 120 minutes for brisket, 60 for pork butt, 30 for pork belly and 15 for ribs or chicken. Other cuts start blank. Clear the field to omit the pull-by time.
+5. Choose **Simple** for the pieces and pit health. Choose **Advanced** for the channel cards, graph, notes and editable alarms. **Appearance** offers System, Light and Dark independently of the view.
+6. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
+7. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. Open **Cook history** to review the graph later.
+
+### Adding another thermometer
+
+1. Confirm the second device and its readings are visible in the ThermoWorks Cloud account. A Bluetooth-only device needs a supported route into that account.
+2. Under the account’s **Integrations**, grant the read-only API key access to both devices. If the service requires a replacement key, the owner enters it directly into the existing Worker secret.
+3. Open **Piece options** after the next scheduled reading. Select the device and channel together. The same channel number on another thermometer is a separate probe.
+
+The server creates the extra database tables automatically. Recorded cook readings are kept indefinitely. Outside-cook readings are eligible for cleanup after 60 days. View, appearance and log filter choices are saved in the browser.
