@@ -259,6 +259,11 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         s.start = t;
       }
       if (s.start && !s.end && ((r30 != null && r30 >= 6 && v > STALL_LO) || v >= STALL_HI + 8)) s.end = now;
+      if (!s.start && v >= STALL_LO && r30 != null && r30 >= 6) {
+        // Opened on a new device or address mid-cook: find a stall that already happened in the history.
+        const band = series(n, now - 12 * 3600e3).filter(p => p.v >= STALL_LO - 5 && p.v <= STALL_HI);
+        if (band.length > 1 && band[band.length - 1].t - band[0].t >= 3600e3) { s.start = band[0].t; s.end = band[band.length - 1].t; }
+      }
       try { localStorage.setItem(STALL, JSON.stringify(st.stall)); } catch (e) {}
     }
     function meatInfo(n) {
