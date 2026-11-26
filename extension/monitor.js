@@ -406,7 +406,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function pieceCard(p) {
       const low=p.low,high=p.high;
       const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
-      return `<article class="bm-piece"><h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+      return `<article class="bm-piece"><h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low && p.readingCount>1?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
         ${missing}
         ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>

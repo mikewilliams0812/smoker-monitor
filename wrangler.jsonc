@@ -10,5 +10,7 @@
   "vars": {
     "TIMEZONE": "America/Chicago"
   },
+  // Keep variables set in the Cloudflare dashboard (like NTFY_TOPIC) when deploying from git
+  "keep_vars": true,
   "observability": { "enabled": true }
 }

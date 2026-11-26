@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 10:40 CST — A piece with one probe no longer says "Round is coolest." Added `keep_vars: true` to wrangler.jsonc. Why: the "coolest" line only means something with two or more probes, and keep_vars stops a future git deploy from wiping variables set in the dashboard (like NTFY_TOPIC).
+
 - 2026-11-26 10:20 CST — Applied the approved brand kit: primary badge logo in the header and as the app icon (/logo.svg, /icon.svg), approved palette (Burnt Orange #D44708, Warm Cream #FFE8BA, Bright White #FFFDF7 cards, Deep Forest theme color), and loaded the brand fonts (Fraunces, League Spartan, Barlow) from Google Fonts. Why: replaces the placeholder flame icon and provisional colors with Mike's approved kit.
 
 - 2026-11-26 10:10 CST — A cook can be started with a past start time (up to 3 days back, from the connector or the API). Why: Phase 1 went live mid-cook, and the cook already on the smoker needed its earlier readings. Test: `node cloud/backdate.test.mjs` (separate process, it shares worker state otherwise).
