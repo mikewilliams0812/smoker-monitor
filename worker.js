@@ -699,7 +699,7 @@ const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,
 const readyDatabases=new WeakMap();
 async function ensureSchema(env) {
   if(!readyDatabases.has(env.DB)){
-    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).then(()=>migratePhase2(env)).catch(error=>{readyDatabases.delete(env.DB);throw error;});
+    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).then(()=>migratePhase2(env).catch(e=>console.log('Phase 2 migration failed; alarms keep running',e))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
     readyDatabases.set(env.DB,ready);
   }
   await readyDatabases.get(env.DB);
@@ -868,7 +868,8 @@ async function tick(env) {
   await checkCook(env,{ts:d?.times[pit?.channel],value:d?.vals[pit?.channel]});
   await updateEstimates(env,await activeCook(env),devices);
   const alarms = await evaluate(env, S);
-  await askQuestions(env,await activeCook(env),S,d?.id,!!(alarms.ch1||alarms.fire));
+  // Questions are a nice-to-have: never let them stop the alarm bookkeeping below.
+  try { await askQuestions(env,await activeCook(env),S,d?.id,!!(alarms.ch1||alarms.fire)); } catch (e) { console.log('Questions failed', e); }
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
   const lastStatus = await kvGet(env, 'lastStatus', 0);
