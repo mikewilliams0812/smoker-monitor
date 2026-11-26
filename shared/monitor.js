@@ -442,17 +442,17 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 
     // ---------- other thermometers (for example a second Signals in the oven) ----------
     function devTab(){return R?.others?.some(d=>d.id===st.devTab)?st.devTab:'smoker';}
-    function devPiece(d,n){return R.pieces?.find(p=>!p.pulled_at&&p.probes.some(x=>x.device_id===d.id&&x.channel===n));}
+    function devPiece(d,n){return R.pieces?.find(p=>p.probes.some(x=>x.device_id===d.id&&x.channel===n));}
     function devRate(h){const now=Date.now(),w=h.filter(x=>x[0]>=now-30*60e3);if(w.length<5)return null;const dt=(w[w.length-1][0]-w[0][0])/3600e3;return dt>0.15?(w[w.length-1][1]-w[0][1])/dt:null;}
     function devColor(d,n){const p=devPiece(d,n);return p?pieceColor(p):d.signals&&n===1?'#C9672F':['#A39E86','#8FA3B0','#B7A38A','#9DB39A'][n%4];}
     function devName(d,n){const p=devPiece(d,n),spot=p?.probes.find(x=>x.device_id===d.id&&x.channel===n)?.spot;
-      return d.signals&&n===1?d.label+' temp':p?p.name+(spot&&spot!==p.name?' · '+spot:''):'CH '+n;}
+      return p?p.name+(spot&&spot!==p.name?' · '+spot:''):d.signals&&n===1?d.label+' temp':'CH '+n;}
     function ovenView(d){
       const chans=Object.keys(d.vals).map(Number).sort((a,b)=>a-b);
       const cards=chans.map(n=>{
-        const p=devPiece(d,n),v=d.vals[n],air=d.signals&&n===1,h=d.hist?.[n]||[],r=p?devRate(h):null;
+        const p=devPiece(d,n),v=d.vals[n],air=!p&&d.signals&&n===1,h=d.hist?.[n]||[],r=p?devRate(h):null;
         const age=d.times[n]?Math.max(0,Math.floor((Date.now()-d.times[n])/60000)):null;
-        const chip=air?'':p?(p.estimate?.state||'Waiting for readings'):v==null?'No probe':'Not assigned to a piece';
+        const chip=air?'':p?(p.pulled_at?'Moved to '+d.label+' at '+tstr(p.pulled_at):p.estimate?.state||'Waiting for readings'):v==null?'No probe':'Not assigned to a piece';
         const line2=p?[r!=null?`${r>=0?'+':''}${r.toFixed(0)}°/hr`:'',p.estimate?.window?`done ~${tstr(p.estimate.window[0])}–${tstr(p.estimate.window[1])}`:'',p.target?`target ${Math.round(p.target)}°`:''].filter(Boolean).join('  ·  '):'';
         return `<section class="bm-card ${p?'bm-haspiece':''}" ${p?`style="--pc:${pieceColor(p)}"`:''} data-devcard="${n}">
           <div class="bm-top"><b>${esc(devName(d,n))}</b><span class="bm-ch">CH ${n}</span></div>
@@ -473,7 +473,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const step=Math.max(10,Math.ceil((hi-lo)/5/10)*10);let grid='';
       for(let v=lo;v<=hi;v+=step)grid+=`<line x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".18"/><text x="${L+iw+6}" y="${(y(v)+4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
       for(let i=0;i<=4;i++){const t=t0+(t1-t0)*i/4;grid+=`<text x="${x(t).toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#A39E86" font-size="12">${esc(tstr(t))}</text>`;}
-      const paths=lines.map(l=>`<polyline fill="none" stroke="${devColor(d,l.n)}" stroke-width="${d.signals&&l.n===1?2.2:1.8}" points="${l.h.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
+      const paths=lines.map(l=>`<polyline fill="none" stroke="${devColor(d,l.n)}" stroke-width="${!devPiece(d,l.n)&&d.signals&&l.n===1?2.2:1.8}" points="${l.h.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
       const legend=lines.map(l=>`<span><span style="color:${devColor(d,l.n)}">●</span> ${esc(devName(d,l.n))}</span>`).join('');
       return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.label)} temperatures">${grid}${paths}</svg><p class="bm-legend">${legend}</p>`;
     }
@@ -493,7 +493,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     }
     function finishedDialog(id){
       const p=R.pieces.find(x=>x.id===id);if(!p)return;
-      const probes=(p.probes.length?p.probes:p.past_probes||[]).filter(x=>x.device_id===R.primaryId);
+      const probes=[...p.probes,...(p.past_probes||[])].filter(x=>x.device_id===R.primaryId);
       const from=p.on_at||R.cook.started_at, to=p.pulled_at||Date.now();
       const cols=['#ECE6D6','#C9672F','#7FB3C8','#8E9A5A'];
       const lines=probes.map((x,i)=>({x,col:cols[i%cols.length],pts:series(x.channel,from).filter(q=>q.t<=to)}));

@@ -266,9 +266,11 @@ async function buildSummary(env,cook){
     let reached=null,peak=null;
     const from=Math.max(cook.started_at,p.on_at??0), to=Math.min(end,p.pulled_at??end);
     if(p.on_at)lines.push(`On the smoker: ${tstr(p.on_at)}`);
-    for(const probe of p.probes.length?p.probes:p.past_probes||[]){
-      const r=await env.DB.prepare('SELECT MIN(ts) AS ts FROM samples WHERE device_id=? AND channel=? AND ts BETWEEN ? AND ? AND value>=?').bind(probe.device_id,probe.channel,from,to,p.target).first();
+    for(const probe of [...p.probes,...(p.past_probes||[])]){
+      // A probe with no readings in this window (for example one added later in the oven) says nothing here.
       const m=await env.DB.prepare('SELECT MAX(value) AS v FROM samples WHERE device_id=? AND channel=? AND ts BETWEEN ? AND ?').bind(probe.device_id,probe.channel,from,to).first();
+      if(m?.v==null)continue;
+      const r=await env.DB.prepare('SELECT MIN(ts) AS ts FROM samples WHERE device_id=? AND channel=? AND ts BETWEEN ? AND ? AND value>=?').bind(probe.device_id,probe.channel,from,to,p.target).first();
       if(r?.ts==null)reached=undefined;else if(reached!==undefined)reached=Math.max(reached??0,r.ts);
       if(m?.v!=null)peak=peak==null?m.v:Math.min(peak,m.v);
     }

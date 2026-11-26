@@ -42,5 +42,18 @@ now+=60000;await tick();
 const st2=await (await call('/api/state')).json();
 const b=st2.pieces.find(p=>p.name==='Brisket');
 assert.equal(Math.round(b.low.value),140,'piece reads the oven probe');
+// A piece pulled off the smoker can move to the oven: its oven probe (even CH 1) reads for it.
+await tool('set_pieces',{pieces:[{name:'Brisket',cut:'brisket',target:203,probes:[{device_id:'7c:9e:oven',channel:2,spot:'Flat'}]},{name:'Round',cut:'other',target:203,probes:[{device_id:'7c:9e:smoker',channel:3,spot:'Round'}]}]});
+now+=60000;await tick();
+const rid=(await (await call('/api/state')).json()).pieces.find(p=>p.name==='Round').id;
+assert.equal((await tool('mark_pulled',{piece_id:rid})).ok,true);
+await tool('set_pieces',{pieces:[{name:'Brisket',cut:'brisket',target:203,probes:[{device_id:'7c:9e:oven',channel:2,spot:'Flat'}]},{id:rid,name:'Round',cut:'other',target:203,probes:[{device_id:'7c:9e:oven',channel:1,spot:'Round'}]}]});
+now+=60000;await tick();
+const st3=await (await call('/api/state')).json(), round=st3.pieces.find(p=>p.name==='Round');
+assert.ok(round.pulled_at,'still marked off the smoker');
+assert.equal(Math.round(round.low.value),225,'reads oven CH 1');
+assert.deepEqual(round.past_probes.map(x=>x.channel),[3],'smoker probe kept in its history');
+const ended=await tool('end_cook',{rating:4});
+assert.match(ended.summary,/ROUND/);
 Date.now=realNow;
 console.log('Devices passed.');
