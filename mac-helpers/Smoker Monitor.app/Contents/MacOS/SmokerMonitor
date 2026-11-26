@@ -1,0 +1,42 @@
+#!/bin/bash
+# Opens the smoker monitor in Chrome. Reuses the open tab so alarms never double up.
+URL="https://cloud.thermoworks.com/home"
+/usr/bin/osascript <<'OSA' || /usr/bin/open -a "Google Chrome" "https://cloud.thermoworks.com/home"
+set theURL to "https://cloud.thermoworks.com/home"
+tell application "Google Chrome"
+  activate
+  set found to false
+  repeat with w in windows
+    set i to 0
+    repeat with t in tabs of w
+      set i to i + 1
+      if (title of t) is "Smoker Monitor" or (title of t) is "ALARM" or (title of t) is "Smoker alarm" then
+        set active tab index of w to i
+        set index of w to 1
+        set found to true
+        exit repeat
+      end if
+    end repeat
+    if found then exit repeat
+  end repeat
+  if not found then
+  repeat with w in windows
+    set i to 0
+    repeat with t in tabs of w
+      set i to i + 1
+      if (URL of t) starts with "https://cloud.thermoworks.com" then
+        set active tab index of w to i
+        set index of w to 1
+        set found to true
+        exit repeat
+      end if
+    end repeat
+    if found then exit repeat
+  end repeat
+  end if
+  if not found then
+    if (count of windows) = 0 then make new window
+    tell front window to make new tab with properties {URL:theURL}
+  end if
+end tell
+OSA

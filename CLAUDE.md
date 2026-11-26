@@ -1,0 +1,9 @@
+# Notes for Claude working in this repo
+
+- Read ARCHITECTURE.md first. It maps every piece and where it lives.
+- `worker.js` is generated. Edit `cloud/src/*` or `shared/monitor.js`, then run `node cloud/build.mjs`.
+- Keep `extension/monitor.js` identical to `shared/monitor.js` (copy after every change).
+- Test offline before pushing: `cd cloud && npm i better-sqlite3 jsdom && node test.mjs`.
+- Never put keys, tokens or personal data in this repo. It is public.
+- Log every change in CHANGELOG.md, with a line on why.
+- The owner deploys secrets himself in Cloudflare. Don't type keys into any field.

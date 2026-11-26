@@ -1,0 +1,37 @@
+# Changelog
+
+All times US Central. First cook: brisket, Nov 25–26, 2026.
+
+## 6.0 — Nov 26, morning: cloud website
+- New: the Cloudflare Worker (`cloud/`) checks the Signals every minute through the official ThermoWorks API, saves readings in D1, runs the alarms in the cloud and sends phone alerts. The website works on phone and computer with the Mac asleep.
+- New: a `/log` page with every note and event, plus the temperatures at that moment.
+- New: a Claude connector (`/mcp/<token>`). Claude can read the temps and add notes that show on the graph.
+- New: `/api/import` to bring a cook recorded by the extension into the cloud. The first cook was imported (581 readings, 8 notes).
+- New: a lid-open guess, logged when the pit drops 25°+ in one minute.
+- The dashboard is shared: `shared/monitor.js` runs in both the extension and the website.
+- The ntfy topic is now per install instead of hardcoded.
+- Setup guide for someone else's AI (`SETUP-GUIDE-FOR-AI.md`) and a "Deploy to Cloudflare" button.
+
+## 5.2 — Nov 26, 1 AM
+- Notes show as numbered pins on the graph. Hover a pin to read it.
+- Cook log under the graph: notes, alarms, cleared alarms and monitor events, saved across refreshes.
+
+## 5.1 — Nov 26, 12:50 AM
+- Cold probes show "Warming up" instead of "Not in meat yet" (meat straight from the fridge reads ~36°).
+- The finish estimate uses the faster of the last 30 minutes and the last 2 hours, so a pellet crash or lid-open doesn't throw it off.
+
+## 5.0 — Nov 25, 11:50 PM: ideas from other smoker builds
+- Fire-going-out warning (from Traeger and PiFire).
+- 3° settle-back margin on instant alarms (from HeaterMeter).
+- Time-stamped notes on the graph and in the CSV (from FireBoard and PiFire).
+- The tab title reads "Smoker Monitor", so the Mac app finds the right tab.
+
+## 4.0 — Nov 25, ~11:40 PM: redesign
+- Four equal, clickable probe cards with editable names, °/hr, stall tracking and a finish-time window.
+- Bigger graph with hover readout and 1h, 3h, 12h and whole-cook ranges.
+- Chrome extension and the "Smoker Monitor.app" launcher.
+
+## 1.0–3.0 — Nov 25, ~10:30–11:00 PM: first night
+- Monitor on top of cloud.thermoworks.com, with sound, screen flash and ntfy phone alerts.
+- Pit alarms changed from instant to "outside the range for 10 minutes" after the swings kept tripping them.
+- Minute-by-minute log and CSV download.

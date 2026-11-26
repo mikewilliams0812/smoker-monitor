@@ -1,0 +1,53 @@
+import Database from 'better-sqlite3';
+import { JSDOM } from 'jsdom';
+const db = new Database(':memory:');
+const D1 = { prepare(q) { const st = { args: [], bind(...a) { st.args = a; return st; },
+  async first() { const r = db.prepare(q); return r.reader ? r.get(...st.args) ?? null : null; },
+  async all() { return { results: db.prepare(q).all(...st.args) }; },
+  async run() { const r = db.prepare(q); if (r.reader) { r.all(...st.args); return { meta: {} }; } const i = r.run(...st.args); return { meta: { last_row_id: Number(i.lastInsertRowid) } }; } }; return st; },
+  async batch(list) { for (const s of list) await s.run(); } };
+let now = Date.now(); let pit = 250, meat = 140; const pushes = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, opt = {}) => {
+  url = String(url);
+  if (url.startsWith('https://api.cloud.thermoworks.com')) {
+    const ch = [pit, meat, meat + 10, meat - 5].map((v, i) => ({ id: 'c' + i, number: i + 1, enabled: true, probeFailed: false, value: v, units: 'F', lastTelemetrySaved: new Date(now).toISOString() }));
+    return new Response(JSON.stringify({ generatedAt: new Date().toISOString(), devices: [{ id: 'aa', type: 'BlueDOT', channels: [ch[0]] }, { id: 'bb', type: 'Signals', label: 'Signals', channels: ch }] }), { headers: { ETag: 'W/"' + now + '"' } });
+  }
+  if (url.includes('pushover') || url.includes('ntfy')) { pushes.push(url.includes('pushover') ? 'pushover:' + opt.body.get('title') + ':' + opt.body.get('priority') : 'ntfy:' + JSON.parse(opt.body).title); return new Response(JSON.stringify({ status: 1, receipt: 'r' + pushes.length })); }
+  throw new Error('unexpected fetch ' + url);
+};
+const env = { DB: D1, TW_API_KEY: 'twk_test', PUSHOVER_USER: 'u', PUSHOVER_TOKEN: 't', NTFY_TOPIC: 'x', MCP_TOKEN: 'secret123' };
+const W = (await import(process.env.W || '../worker.js')).default;
+const ctx = { waitUntil: p => p };
+// simulate 20 minutes: steady, then pit falls (fire out)
+const realNow = Date.now; let fake = Date.now() - 30 * 60e3; Date.now = () => fake;
+for (let i = 0; i < 30; i++) { fake += 60e3; now = fake; if (i > 18) pit -= 12; meat += 0.3; await W.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 0)); }
+// wait for promises
+await new Promise(r => setTimeout(r, 50));
+const call = async (path, init) => W.fetch(new Request('https://smoker.test' + path, init), env, ctx);
+const st = await (await call('/api/state')).json();
+console.log('rows', st.rows.length, 'latest', JSON.stringify(st.latest), 'alarms', JSON.stringify(st.alarms));
+console.log('events', st.events.map(e => e.text).join(' || '));
+console.log('pushes', pushes.join(', '));
+// MCP
+const mcp = async (body) => (await call('/mcp/secret123', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+console.log('init', JSON.stringify((await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).result.serverInfo));
+console.log('tools', (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).result.tools.map(t => t.name).join(','));
+console.log('note', (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'add_note', arguments: { text: 'Opened lid to spritz', time: '7:15' } } })).result.content[0].text);
+console.log('status', (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_status', arguments: {} } })).result.content[0].text.slice(0, 300));
+console.log('log', (await mcp({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_log', arguments: { hours: 48 } } })).result.content[0].text.slice(0, 400));
+console.log('wrong token', (await call('/mcp/nope', { method: 'POST', body: '{}' })).status);
+console.log('notif', (await call('/mcp/secret123', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status);
+// web page render
+Date.now = realNow;
+const html = await (await call('/')).text();
+const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://smoker.test/', pretendToBeVisual: true,
+  beforeParse(w) { w.fetch = async (u, init) => { const r = await call(new URL(u, 'https://smoker.test/').pathname + new URL(u, 'https://smoker.test/').search, init); return { status: r.status, json: () => r.json() }; }; w.AudioContext = class { constructor() { this.state = 'running'; this.destination = {}; } createOscillator() { return { frequency: { value: 0 }, connect: x => x, start() {}, stop() {}, type: '' }; } createGain() { return { gain: { value: 0 }, connect: x => x }; } resume() {} close() {} }; Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } }); w.navigator.wakeLock = { request: async () => ({ addEventListener() {} }) }; w.prompt = () => ''; } });
+await new Promise(r => setTimeout(r, 800));
+const d = dom.window.document;
+console.log('cards', [...d.querySelectorAll('#bm .bm-card')].map(c => c.querySelector('input').value + '=' + c.querySelector('.bm-temp').textContent).join(' | '));
+console.log('banner', d.getElementById('bmalarm')?.textContent.slice(0, 120));
+console.log('log li', d.querySelectorAll('#bm .bm-log li').length, 'pins', d.querySelectorAll('svg.bm-big circle[r="9"]').length, 'fulllog link', !!d.querySelector('a.bm-btn'));
+const lh = await (await call('/log')).text(); console.log('log page', lh.length, (await call('/icon.svg')).status, (await call('/manifest.webmanifest')).status);
+process.exit(0);

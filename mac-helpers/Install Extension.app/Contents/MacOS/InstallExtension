@@ -1,0 +1,17 @@
+#!/bin/bash
+# Opens Chrome's extensions page and shows the extension folder in Finder, side by side.
+HERE="$(cd "$(dirname "$0")/../../../.." && pwd)"
+EXT="$HERE/extension"
+/usr/bin/osascript <<OSA
+tell application "Google Chrome"
+  activate
+  set w to make new window
+  set URL of active tab of w to "chrome://extensions"
+  set bounds of w to {0, 25, 1100, 900}
+end tell
+tell application "Finder"
+  activate
+  reveal POSIX file "$EXT"
+  set bounds of front window to {1110, 25, 1700, 600}
+end tell
+OSA
