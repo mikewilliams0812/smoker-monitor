@@ -1,0 +1,10 @@
+# Secrets for the Smoker Monitor Worker. Paste your own values when Cloudflare asks.
+# Required: ThermoWorks Cloud API key (starts with twk_). Create it at cloud.thermoworks.com > Account > Integrations.
+TW_API_KEY=
+# Recommended: Pushover keys so alarms ring through silent mode (pushover.net)
+PUSHOVER_USER=
+PUSHOVER_TOKEN=
+# Optional: a long random word; your Claude connector URL becomes https://<your-worker>/mcp/<MCP_TOKEN>
+MCP_TOKEN=
+# Optional: a PIN needed to change settings or add notes from the website
+ADMIN_PIN=

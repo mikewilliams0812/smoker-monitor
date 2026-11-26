@@ -1,0 +1,616 @@
+// Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
+// Two modes:
+//  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
+//  - Cloud mode (window.SMOKER_REMOTE set): runs on the Cloudflare website; readings, alarms and phone alerts come from the server.
+(() => {
+  const VERSION = 6.0;
+  const R = window.SMOKER_REMOTE || null; // cloud mode
+  const TOPIC = (() => { try { let t = localStorage.getItem('bm_topic'); if (!t) { t = 'smoker-' + Math.random().toString(36).slice(2, 12); localStorage.setItem('bm_topic', t); } return t; } catch (e) { return 'smoker-monitor'; } })();
+  const LS = 'bm_settings_v2', LOGK = 'bm_log_v1', HIDE = 'bm_hidden', SEL = 'bm_sel', RANGE = 'bm_range', STALL = 'bm_stall', LEAD = 'bm_leader', NOTES = 'bm_notes', EVK = 'bm_events';
+  const STALL_LO = 150, STALL_HI = 170;   // typical brisket stall band (°F)
+  const STALL_MIN_H = 2, STALL_MAX_H = 6; // typical stall length (hours)
+
+  const defaults = {
+    ch: {
+      1: { name: 'Pit', role: 'pit', on: true, hardLow: 180, low: 225, high: 290, hardHigh: 325, target: null },
+      2: { name: 'Meat 1', role: 'meat', on: true, hardLow: null, low: null, high: null, hardHigh: 195, target: 203 },
+      3: { name: 'Meat 2', role: 'meat', on: true, hardLow: null, low: null, high: null, hardHigh: 195, target: 203 },
+      4: { name: 'Meat 3', role: 'meat', on: true, hardLow: null, low: null, high: null, hardHigh: 195, target: 203 },
+    },
+    sustainMin: 10, staleMin: 10, flameout: true, pushover: { user: '', token: '' }, v4: true,
+  };
+
+  const ME = Math.random().toString(36).slice(2);
+  const leaderFree = () => { if (R) return true; try { const l = JSON.parse(localStorage.getItem(LEAD)); return !l || l.id === ME || Date.now() - l.t > 20000; } catch (e) { return true; } };
+  const beat = () => { if (R) return; try { localStorage.setItem(LEAD, JSON.stringify({ id: ME, t: Date.now() })); } catch (e) {} };
+  let otherNote = null;
+
+  function loadSettings() {
+    if (R) return R.settings;
+    let S; try { S = JSON.parse(localStorage.getItem(LS)); } catch (e) {}
+    if (!S || !S.ch) return JSON.parse(JSON.stringify(defaults));
+    if (!S.v4) { // one-time upgrade from v3: roles, finish targets, probe 4 becomes the flat
+      [1, 2, 3, 4].forEach(n => { S.ch[n] = Object.assign({}, defaults.ch[n], S.ch[n]); S.ch[n].role = defaults.ch[n].role; if (S.ch[n].target == null) S.ch[n].target = defaults.ch[n].target; });
+      
+      S.pushover = S.pushover || { user: '', token: '' }; S.v4 = true;
+    }
+    return S;
+  }
+
+  function start() {
+    if (window.__BM && window.__BM.destroy) window.__BM.destroy();
+    if (document.getElementById('bm')) return;
+    const S = loadSettings();
+    const save = () => { if (R) { R.post('/api/settings', S); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
+    save();
+
+    const st = {
+      vals: { 1: null, 2: null, 3: null, 4: null }, lastChange: Date.now(), lastSig: '',
+      alarms: {}, acked: {}, lastPush: {}, lastStatusPush: Date.now(), since: {}, warn: {},
+      audio: null, siren: null, timers: [], wake: null, events: R ? R.events : (() => { try { return JSON.parse(localStorage.getItem(EVK)) || []; } catch (e) { return []; } })(),
+      hist: { 1: [], 2: [], 3: [], 4: [] },
+      sel: +(localStorage.getItem(SEL) || 1), range: localStorage.getItem(RANGE) || '3h',
+      stall: (() => { try { return JSON.parse(localStorage.getItem(STALL)) || {}; } catch (e) { return {}; } })(),
+      pts: [], hard: {},
+      notes: R ? R.notes : (() => { try { return JSON.parse(localStorage.getItem(NOTES)) || []; } catch (e) { return []; } })(),
+    };
+    if (![1, 2, 3, 4].includes(st.sel)) st.sel = 1;
+    if (S.flameout == null) S.flameout = true;
+    try {
+      const cut = Date.now() - 3 * 3600e3;
+      loadLog().forEach(r => { const t = Date.parse(r[0]); if (t >= cut) [1, 2, 3, 4].forEach(n => { if (r[n] != null) st.hist[n].push({ t, v: r[n] }); }); });
+    } catch (e) {}
+
+    // ---------- styles ----------
+    const css = `
+#bm{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--maroon:#8E2A24;
+  position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
+  font:400 15px/1.45 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#bm *{box-sizing:border-box}
+#bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
+#bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#bm h1{margin:0;font:600 26px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-clock{color:var(--muted);font-variant-numeric:tabular-nums}
+#bm .bm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+#bm button{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+#bm button:hover,#bm a.bm-btn:hover{border-color:var(--muted)}
+#bm a.bm-btn{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
+#bm button:focus-visible,#bm input:focus-visible,#bm .bm-card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+#bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
+#bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
+#bm .bm-card:hover{border-color:#566048}
+#bm .bm-card.bm-sel{border-color:var(--ember);background:#2A2A1D;box-shadow:inset 0 -3px 0 var(--ember)}
+#bm .bm-card.bm-warn .bm-chip{color:var(--brass);border-color:rgba(201,161,59,.5)}
+#bm .bm-card.bm-alarm{border-color:#D2553A;background:#3A1F17}
+#bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next",sans-serif;padding:0;width:100%;min-width:0}
+#bm input.bm-nm:hover,#bm input.bm-nm:focus{border-bottom-color:var(--muted);outline:none}
+#bm .bm-temp{font:600 64px/1 "Avenir Next Condensed","DIN Condensed","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
+#bm .bm-temp small{font-size:.42em;color:var(--muted);vertical-align:.95em;margin-left:2px}
+#bm .bm-chip{display:inline-block;font-size:13px;color:var(--olive);border:1px solid rgba(142,154,90,.45);border-radius:999px;padding:2px 10px;margin-top:2px}
+#bm .bm-line2{color:var(--muted);font-size:13px;margin-top:6px;min-height:19px}
+#bm svg.bm-mini{display:block;width:100%;height:42px;margin-top:8px}
+#bm .bm-detail{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+@media (max-width:1000px){#bm .bm-detail{grid-template-columns:1fr}}
+#bm .bm-dhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-ranges{margin-left:auto;display:flex;gap:4px}
+#bm .bm-ranges button{padding:6px 10px;font-size:13px;background:transparent}
+#bm .bm-ranges button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}
+#bm .bm-graph{position:relative}
+#bm svg.bm-big{display:block;width:100%;height:320px}
+#bm .bm-tip{position:absolute;pointer-events:none;background:#14170F;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
+#bm .bm-side h3{margin:0 0 8px;font:600 15px "Avenir Next",sans-serif;color:var(--muted)}
+#bm dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:14px}
+#bm dt{color:var(--muted)} #bm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#bm .bm-note{font-size:13px;color:var(--muted);line-height:1.5;border-left:2px solid var(--line);padding-left:10px;margin:0 0 16px}
+#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Avenir Next",sans-serif;margin:0 0 4px}
+#bm details{margin-top:4px;color:var(--muted);font-size:13px}
+#bm summary{cursor:pointer;list-style:none;padding:4px 0}
+#bm summary::-webkit-details-marker{display:none}
+#bm summary::before{content:"+ "} #bm details[open] summary::before{content:"\\2013 "}
+#bm .bm-lims{display:grid;grid-template-columns:1fr auto auto;gap:8px 8px;align-items:center;margin-top:8px}
+#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Avenir Next",sans-serif}
+#bm input.bm-key{width:100%}
+#bm .bm-notebar{display:flex;gap:8px;align-items:center;flex:1 1 320px;max-width:460px}
+#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Avenir Next",sans-serif}
+#bm footer{display:flex;gap:26px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+#bm footer .bm-bad{color:var(--brass)}
+#bm .bm-tip.bm-tipnote{white-space:normal;width:300px;transform:translate(-50%,0);line-height:1.4;padding:9px 11px}
+#bm .bm-tip.bm-tipnote b{color:var(--brass)} #bm .bm-tip.bm-tipnote span{color:var(--muted);font-size:12px}
+#bm .bm-log{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+#bm .bm-log h2{margin:0 0 10px;font:600 20px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-log ol{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto}
+#bm .bm-log li{display:grid;grid-template-columns:86px 78px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+#bm .bm-log li:first-child{border-top:0}
+#bm .bm-log time{color:var(--muted);font-variant-numeric:tabular-nums}
+#bm .bm-kind{font-size:12px;border-radius:999px;padding:1px 8px;justify-self:start;border:1px solid var(--line);color:var(--muted)}
+#bm .bm-kind.k-Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)}
+#bm .bm-kind.k-Alarm{color:#F2B8A8;border-color:#8E2A24}
+#bm .bm-kind.k-Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
+#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Avenir Next","Helvetica Neue",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#bmalarm button{margin-left:auto;font:700 18px "Avenir Next",sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
+#bmflash{position:fixed;inset:0;z-index:2147483645;pointer-events:none;background:#C4362B;opacity:0;transition:opacity .15s}
+#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Avenir Next","Helvetica Neue",sans-serif;text-align:center;padding:24px}
+#bmstart button{font:700 22px "Avenir Next",sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
+#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
+`;
+    const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
+    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoker Monitor') document.title = 'Smoker Monitor'; }, 2000); document.title = 'Smoker Monitor';
+    const flash = el('div', { id: 'bmflash' }); document.body.appendChild(flash);
+    let banner = null;
+
+    function el(tag, attrs) { const e = document.createElement(tag); Object.assign(e, attrs || {}); return e; }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const f1 = v => (v == null ? '—' : v.toFixed(1));
+    const numOrNull = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+    const tstr = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const dur = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+    function loadLog() { if (R) return R.log; try { return JSON.parse(localStorage.getItem(LOGK)) || []; } catch (e) { return []; } }
+
+    // series for a channel from t0 → now: minute log for older data, 15-second memory for recent
+    function series(n, t0) {
+      const h = st.hist[n]; const firstMem = h.length ? h[0].t : Infinity; const out = [];
+      if (t0 < firstMem) loadLog().forEach(r => { const t = Date.parse(r[0]); if (t >= t0 && t < firstMem && r[n] != null) out.push({ t, v: r[n] }); });
+      h.forEach(p => { if (p.t >= t0) out.push(p); });
+      return out;
+    }
+    function avg(n, mins) { const xs = series(n, Date.now() - mins * 60e3).map(p => p.v); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
+    function rate(n, mins) { // °F per hour over the window, null if not enough data
+      const s = series(n, Date.now() - mins * 60e3); if (s.length < 2) return null;
+      const a = s[0], b = s[s.length - 1]; if (b.t - a.t < mins * 60e3 * 0.7) return null;
+      return (b.v - a.v) / ((b.t - a.t) / 3600e3);
+    }
+
+    // ---------- stall tracking + finish estimate (meat channels) ----------
+    function trackStall(n) {
+      const c = S.ch[n], v = st.vals[n]; if (c.role !== 'meat' || v == null) return;
+      const s = st.stall[n] || (st.stall[n] = {}); const r30 = rate(n, 30), now = Date.now();
+      if (v < 120 && (s.start || s.end)) { delete s.start; delete s.end; } // probe moved to a new piece
+      if (!s.start && v >= STALL_LO - 5 && v < STALL_HI + 10 && r30 != null && r30 < 4) {
+        // backdate to when the temperature first flattened near this level
+        const ser = series(n, now - 8 * 3600e3); let t = now;
+        for (let i = ser.length - 1; i >= 0 && Math.abs(ser[i].v - v) <= 4; i--) t = ser[i].t;
+        s.start = t;
+      }
+      if (s.start && !s.end && ((r30 != null && r30 >= 6 && v > STALL_LO) || v >= STALL_HI + 8)) s.end = now;
+      try { localStorage.setItem(STALL, JSON.stringify(st.stall)); } catch (e) {}
+    }
+    function meatInfo(n) {
+      const c = S.ch[n], v = st.vals[n], tgt = c.target || 203, s = st.stall[n] || {}, now = Date.now();
+      const r = rate(n, 30), r60 = rate(n, 60);
+      const climb = Math.max((r60 != null ? r60 : r) || 0, 8);            // post-stall climb, floor 8°/h
+      const out = { phase: '', chip: '', eta: null, rate: r };
+      if (v == null) { out.chip = 'No reading'; return out; }
+      if (v < 90) { out.chip = 'Warming up'; out.phase = 'Cold meat climbs fast at first, then slows. A finish estimate shows once it passes 90°.'; return out; }
+      if (v >= tgt) { out.chip = 'At finish temp'; out.phase = 'At finish temp. Probe for tenderness: it should slide in like butter.'; return out; }
+      if (c.hardHigh != null && v >= c.hardHigh) { out.chip = 'Start probing'; }
+      const post = (from) => (tgt - Math.max(from, STALL_HI)) / climb;    // hours from stall exit to finish
+      let lo, hi;
+      if (s.start && !s.end) {
+        const e = (now - s.start) / 3600e3;
+        out.chip = out.chip || `In the stall ${dur(now - s.start)}`;
+        out.phase = `Stalled since ${tstr(s.start)}. Unwrapped brisket usually sits here 2 to 6 hours.`;
+        lo = Math.max(0.25, STALL_MIN_H - e) + post(v); hi = Math.max(1, STALL_MAX_H - e) + post(v);
+      } else if (s.end || v > STALL_HI) {
+        out.chip = out.chip || 'Past the stall';
+        out.phase = s.end ? `Broke out of the stall at ${tstr(s.end)} after ${dur(s.end - s.start)}.` : 'Above the usual stall range.';
+        const rr = Math.max(r || 0, 3); lo = (tgt - v) / rr * 0.8; hi = (tgt - v) / rr * 1.25;
+      } else {
+        out.chip = out.chip || (v < STALL_LO - 15 ? 'Climbing' : 'Nearing the stall');
+        out.phase = `The stall usually starts around ${STALL_LO}°.`;
+        const r120 = rate(n, 120), rb = Math.max(r || 0, r120 || 0); const rr = rb > 2 ? rb : null; // a lid-open or fire dip shouldn't wreck the estimate
+        if (rr) { const to = (STALL_LO - v) / rr; lo = to + STALL_MIN_H + post(STALL_HI) * 0.85; hi = to + STALL_MAX_H + post(STALL_HI) * 1.2; }
+      }
+      if (lo != null) out.eta = [now + lo * 3600e3, now + hi * 3600e3];
+      return out;
+    }
+    function pitInfo() {
+      const c = S.ch[1], v = st.vals[1];
+      if (st.alarms.ch1) return { cls: 'bm-alarm', chip: 'Alarm' };
+      if (st.warn.ch1) return { cls: 'bm-warn', chip: st.warn.ch1.startsWith('Running hot') ? 'Running hot' : 'Running cool' };
+      if (v == null) return { cls: 'bm-warn', chip: 'No reading' };
+      return { cls: '', chip: `In range ${c.low}–${c.high}°` };
+    }
+
+    // ---------- drawing ----------
+    function mini(n) {
+      const s = series(n, Date.now() - 3 * 3600e3); if (s.length < 2) return '<svg class="bm-mini"></svg>';
+      const W = 300, H = 42, t0 = s[0].t, t1 = s[s.length - 1].t || t0 + 1, vs = s.map(p => p.v);
+      const lo = Math.min(...vs) - 2, hi = Math.max(...vs) + 2;
+      const pts = s.map(p => `${((p.t - t0) / Math.max(1, t1 - t0) * W).toFixed(1)},${(H - (p.v - lo) / (hi - lo) * H).toFixed(1)}`).join(' ');
+      const col = n === st.sel ? '#C9672F' : '#A39E86';
+      return `<svg class="bm-mini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${col}" stroke-width="1.6" points="${pts}"/></svg>`;
+    }
+    function bigGraph(n) {
+      const c = S.ch[n], now = Date.now();
+      const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
+      let t0 = now - spans[st.range];
+      const s = series(n, t0);
+      if (st.range === 'all' && s.length) t0 = s[0].t;
+      if (s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
+      const guides = c.role === 'pit' ? [c.low, c.high, c.hardLow, c.hardHigh].filter(x => x != null) : [STALL_LO, STALL_HI, c.target || 203];
+      const vs = s.map(p => p.v);
+      let lo = Math.min(...vs, ...guides.slice(0, 2)), hi = Math.max(...vs, ...guides.slice(0, 3));
+      if (c.role !== 'pit') lo = Math.min(lo, 40);
+      const step = (hi - lo) > 150 ? 50 : 25; lo = Math.floor((lo - 5) / step) * step; hi = Math.ceil((hi + 5) / step) * step;
+      const x = t => L + (t - t0) / Math.max(1, now - t0) * iw, y = v => T + ih - (v - lo) / (hi - lo) * ih;
+      let g = '';
+      for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#394030" stroke-width="1"/><text x="${W - 8}" y="${y(v) + 4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
+      const hr = 3600e3, tickEvery = (now - t0) > 8 * hr ? 2 * hr : (now - t0) > 2 * hr ? hr : 15 * 60e3;
+      for (let t = Math.ceil(t0 / tickEvery) * tickEvery; t <= now; t += tickEvery) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + ih}" stroke="#2F3527" stroke-width="1"/><text x="${x(t)}" y="${H - 8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
+      let bands = '';
+      if (c.role === 'pit' && c.low != null && c.high != null) bands += `<rect x="${L}" width="${iw}" y="${y(c.high)}" height="${y(c.low) - y(c.high)}" fill="#8E9A5A" opacity=".13"/><text x="${L + 6}" y="${y(c.high) + 15}" fill="#8E9A5A" font-size="12">safe range ${c.low}–${c.high}°</text>`;
+      if (c.role === 'meat') {
+        bands += `<rect x="${L}" width="${iw}" y="${y(STALL_HI)}" height="${y(STALL_LO) - y(STALL_HI)}" fill="#C9A13B" opacity=".12"/><text x="${L + 6}" y="${y(STALL_HI) + 15}" fill="#C9A13B" font-size="12">usual stall ${STALL_LO}–${STALL_HI}°</text>`;
+        const tg = c.target || 203; bands += `<line x1="${L}" x2="${L + iw}" y1="${y(tg)}" y2="${y(tg)}" stroke="#C9672F" stroke-dasharray="6 6"/><text x="${L + 6}" y="${y(tg) - 6}" fill="#C9672F" font-size="12">finish ${tg}°</text>`;
+      }
+      let marks = '';
+      st.marks = [];
+      st.notes.slice().sort((a, b) => a.t - b.t).forEach((m, i) => { if (m.t < t0 || m.t > now) return; const mx = x(m.t); st.marks.push({ x: mx, n: i + 1, t: m.t, text: m.text }); marks += `<g><line x1="${mx}" x2="${mx}" y1="${T + 10}" y2="${T + ih}" stroke="#C9A13B" stroke-dasharray="3 4" stroke-opacity=".7"/><circle cx="${mx}" cy="${T + 9}" r="9" fill="#C9A13B"/><text x="${mx}" y="${T + 13}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text></g>`; });
+      let line = '', area = '';
+      st.pts = s.map(p => ({ x: x(p.t), y: y(p.v), t: p.t, v: p.v }));
+      if (s.length > 1) {
+        const d = st.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
+        area = `<path d="${d}L${st.pts[st.pts.length - 1].x.toFixed(1)},${T + ih}L${st.pts[0].x.toFixed(1)},${T + ih}Z" fill="url(#bmgrad)"/>`;
+        line = `<path d="${d}" fill="none" stroke="#ECE6D6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        const l = st.pts[st.pts.length - 1]; line += `<circle cx="${l.x}" cy="${l.y}" r="5" fill="#C9672F" stroke="#1B1E16" stroke-width="2"/>`;
+      }
+      const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
+      return `<div class="bm-graph"><svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
+        <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
+        ${g}${bands}${area}${line}${marks}${empty}
+        <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
+      </svg><div class="bm-tip" id="bmtip"></div></div>`;
+    }
+    function wireGraph() {
+      const svg = root.querySelector('svg.bm-big'), tip = root.querySelector('#bmtip'); if (!svg) return;
+      const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
+      svg.addEventListener('mousemove', e => {
+        if (!st.pts.length) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
+        let best = st.pts[0]; for (const p of st.pts) if (Math.abs(p.x - vx) < Math.abs(best.x - vx)) best = p;
+        cx.setAttribute('x1', best.x); cx.setAttribute('x2', best.x); cx.setAttribute('visibility', 'visible');
+        cd.setAttribute('cx', best.x); cd.setAttribute('cy', best.y); cd.setAttribute('visibility', 'visible');
+        const mk = (st.marks || []).reduce((b, m) => Math.abs(m.x - vx) < 10 && (!b || Math.abs(m.x - vx) < Math.abs(b.x - vx)) ? m : b, null);
+        tip.style.display = 'block'; tip.style.left = (best.x / 900 * r.width) + 'px'; tip.style.top = (best.y / 320 * r.height) + 'px';
+        if (mk) { tip.classList.add('bm-tipnote'); tip.style.left = (mk.x / 900 * r.width) + 'px'; tip.style.top = '30px'; tip.innerHTML = `<b>${mk.n}. ${esc(tstr(mk.t))}</b><br>${esc(mk.text)}<br><span>${best.v.toFixed(1)}° at ${esc(tstr(best.t))}</span>`; }
+        else { tip.classList.remove('bm-tipnote'); tip.textContent = `${best.v.toFixed(1)}°  at ${tstr(best.t)}`; }
+      });
+      svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
+    }
+
+    function card(n) {
+      const c = S.ch[n], v = st.vals[n];
+      let cls = '', chip = '', line2 = '';
+      if (c.role === 'pit') { const p = pitInfo(); cls = p.cls; chip = p.chip; const a = avg(1, 10); line2 = a == null ? '' : `10-min average ${a.toFixed(0)}°`; }
+      else { const m = meatInfo(n); chip = m.chip; if (st.alarms['ch' + n]) cls = 'bm-alarm'; line2 = [m.rate != null ? `${m.rate >= 0 ? '+' : ''}${m.rate.toFixed(0)}°/hr` : '', m.eta ? `done ~${tstr(m.eta[0])}–${tstr(m.eta[1])}` : ''].filter(Boolean).join('  ·  '); }
+      if (st.alarms['ch' + n]) cls = 'bm-alarm';
+      if (!c.on) chip = 'Alerts off';
+      return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''}" data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
+        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"><span class="bm-ch">CH ${n}</span></div>
+        <div class="bm-temp">${f1(v)}<small>°F</small></div>
+        <span class="bm-chip">${esc(chip)}</span>
+        <div class="bm-line2">${esc(line2)}</div>
+        ${mini(n)}
+      </section>`;
+    }
+
+    function limits(n) {
+      const c = S.ch[n];
+      const meat = c.role === 'meat';
+      return `<details data-d="lim"><summary>Alert limits for ${esc(c.name)}</summary><div class="bm-lims">
+          <label style="grid-column:1/-1"><input type="checkbox" data-n="${n}" data-k="on" ${c.on ? 'checked' : ''}> Alerts on</label>
+          <span>Alarm right away</span><span>below <input type="number" data-n="${n}" data-k="hardLow" value="${c.hardLow ?? ''}"></span><span>above <input type="number" data-n="${n}" data-k="hardHigh" value="${c.hardHigh ?? ''}"></span>
+          ${meat ? '' : `<label style="grid-column:1/-1"><input type="checkbox" data-flame="1" ${S.flameout ? 'checked' : ''}> Warn early if the fire looks like it is going out</label>`}
+          ${meat ? '' : `<span>Alarm after ${S.sustainMin} min</span><span>below <input type="number" data-n="${n}" data-k="low" value="${c.low ?? ''}"></span><span>above <input type="number" data-n="${n}" data-k="high" value="${c.high ?? ''}"></span>`}
+          ${meat ? `<span>Finish temp for estimate</span><span></span><span><input type="number" data-n="${n}" data-k="target" value="${c.target ?? 203}"></span>` : ''}
+        </div></details>`;
+    }
+    function phoneSettings() {
+      if (R) return `<details data-d="phone"><summary>Phone alerts: ${R.pushover ? 'Pushover + ntfy' : 'ntfy only'}</summary><p class="bm-note" style="margin-top:8px">Phone alerts are sent by the server, so they keep working when this page is closed. ${R.pushover ? 'Pushover is connected and rings through silent mode.' : 'Add PUSHOVER_USER and PUSHOVER_TOKEN in Cloudflare to make alarms ring through silent mode.'} ${R.ntfyTopic ? 'ntfy topic: ' + esc(R.ntfyTopic) : ''}</p></details>`;
+      const p = S.pushover || {}; const on = p.user && p.token;
+      return `<details data-d="phone"><summary>Phone alerts: ${on ? 'Pushover + ntfy' : 'ntfy only'}</summary>
+        <p class="bm-note" style="margin-top:8px">Pushover can ring through silent mode and Sleep focus. Paste your user key and app token from pushover.net. Free alerts also go to the ntfy app, topic: ${esc(TOPIC)}</p>
+        <div style="display:grid;gap:8px"><input class="bm-key" data-p="user" placeholder="Pushover user key" value="${esc(p.user || '')}"><input class="bm-key" data-p="token" placeholder="Pushover app token" value="${esc(p.token || '')}"></div>
+      </details>`;
+    }
+
+    function detail(n) {
+      const c = S.ch[n], now = Date.now();
+      let side = '';
+      if (c.role === 'pit') {
+        const s = series(1, now - 3600e3).map(p => p.v);
+        const out = s.length ? s.filter(v => v < c.low || v > c.high).length / s.length : null;
+        side = `<h3>Last hour</h3><dl>
+          <dt>Now</dt><dd>${f1(st.vals[1])}°</dd>
+          <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
+          <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
+          <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
+          <dt>Time in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl>
+          <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
+      } else {
+        const m = meatInfo(n);
+        side = `<h3>Finish estimate</h3>
+          <p class="bm-eta">${m.eta ? `${tstr(m.eta[0])} – ${tstr(m.eta[1])}` : (m.chip === 'At finish temp' ? 'Ready to probe' : 'Needs ~30 min of readings')}</p>
+          <p class="bm-note">${esc(m.phase)} The estimate assumes ${STALL_MIN_H}–${STALL_MAX_H} hours in the stall and narrows once it breaks. Probe-tender is the real test, around 200–205°.</p>
+          <dl><dt>Rising</dt><dd>${m.rate == null ? '—' : (m.rate >= 0 ? '+' : '') + m.rate.toFixed(1) + '°/hr'}</dd>
+          <dt>Stall</dt><dd>${(st.stall[n] || {}).start ? (st.stall[n].end ? dur(st.stall[n].end - st.stall[n].start) + ', done' : 'in it, ' + dur(now - st.stall[n].start)) : 'not yet'}</dd>
+          <dt>Probing alarm</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
+          <p class="bm-note">Unwrapped, the stall runs on the long side: nothing slows the surface evaporation, and a cold night adds time. Keep the lid shut and skip spritzing to shorten it.</p>`;
+      }
+      return `<section class="bm-detail" aria-live="polite">
+        <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
+          <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
+          ${bigGraph(n)}</div>
+        <div class="bm-side">${side}${limits(n)}${phoneSettings()}</div>
+      </section>`;
+    }
+
+    function render() {
+      const ae = document.activeElement;
+      if (ae && root.contains(ae) && ae.tagName === 'INPUT') { tick(); return; }
+      const open = [...root.querySelectorAll('details[open]')].map(d => d.dataset.d); const logScroll = root.querySelector('.bm-log ol')?.scrollTop || 0;
+      const age = Math.round((Date.now() - st.lastChange) / 1000);
+      const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
+      const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
+      root.innerHTML = `<div class="bm-wrap">
+        <header><h1>Smoker monitor</h1><span class="bm-clock" id="bmclock"></span>
+          <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
+          <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
+        <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
+        ${detail(st.sel)}
+        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
+        <footer>
+          <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
+          <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
+          <span class="${st.wake ? '' : 'bm-bad'}">${st.wake ? 'Screen stays awake' : 'Screen may sleep: click anywhere here'}</span>
+        </footer>
+        
+      </div>`;
+      open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]`); if (x) x.open = true; }); const lo = root.querySelector('.bm-log ol'); if (lo) lo.scrollTop = logScroll;
+      root.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('change', onEdit));
+      root.querySelectorAll('input[data-p]').forEach(i => i.addEventListener('change', onPhone));
+      root.querySelectorAll('input[data-flame]').forEach(i => i.addEventListener('change', e => { S.flameout = e.target.checked; save(); note('Fire-out warning ' + (S.flameout ? 'on' : 'off')); e.target.blur(); evaluate(); render(); }));
+      root.querySelectorAll('input.bm-nm').forEach(i => { i.addEventListener('click', e => e.stopPropagation()); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
+      root.querySelectorAll('[data-card]').forEach(cd => {
+        const pick = () => { st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
+        cd.addEventListener('click', pick); cd.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === cd) { e.preventDefault(); pick(); } });
+      });
+      root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
+      const ni = root.querySelector('#bmnote'), addNote = () => { const t = ni.value.trim(); if (!t) return; st.notes.push({ t: Date.now(), text: t }); if (R) R.post('/api/notes', { text: t }); else { try { localStorage.setItem(NOTES, JSON.stringify(st.notes)); } catch (e) {} note('Note: ' + t); } ni.value = ''; ni.blur(); render(); };
+      root.querySelector('#bmaddnote').onclick = addNote; ni.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); });
+      root.querySelector('#bmtest').onclick = testAll;
+      root.querySelector('#bmdl').onclick = downloadLog;
+      const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
+      wireGraph(); tick();
+    }
+    function onEdit(e) {
+      const n = e.target.dataset.n, k = e.target.dataset.k;
+      if (k === 'on') S.ch[n].on = e.target.checked;
+      else if (k === 'name') S.ch[n].name = e.target.value.trim() || S.ch[n].name;
+      else S.ch[n][k] = numOrNull(e.target.value);
+      save(); note(`${S.ch[n].name}: ${k === 'on' ? (S.ch[n].on ? 'alerts on' : 'alerts off') : k === 'name' ? 'renamed' : k + ' set to ' + e.target.value}`);
+      e.target.blur(); evaluate(); render();
+    }
+    function onPhone(e) { S.pushover = S.pushover || {}; S.pushover[e.target.dataset.p] = e.target.value.trim(); save(); note('Phone alert settings saved'); e.target.blur(); render(); }
+    function tick() { const c = document.getElementById('bmclock'); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    function note(m) { if (R) { R.post('/api/events', { text: m }); st.events.push({ t: Date.now(), text: m }); return; } st.events.push({ t: Date.now(), text: m }); if (st.events.length > 600) st.events.shift(); try { localStorage.setItem(EVK, JSON.stringify(st.events)); } catch (e) {} }
+    // Everything that happened, newest first: notes, monitor events, and alarm history rebuilt from the minute log
+    function cookLog() {
+      const out = [], notes = st.notes.slice().sort((a, b) => a.t - b.t);
+      notes.forEach((m, i) => out.push({ t: m.t, kind: 'Note', num: i + 1, text: m.text }));
+      const evs = st.events.filter(e => e && typeof e === 'object' && !/^Note: /.test(e.text));
+      evs.forEach(e => out.push({ t: e.t, kind: /^Alarm/.test(e.text) ? 'Alarm' : /^Cleared/.test(e.text) ? 'Cleared' : 'Monitor', text: e.text.replace(/^(Alarm|Cleared): /, '') }));
+      const first = evs.length ? evs[0].t : Infinity; let prev = '';
+      loadLog().forEach(r => { const t = Date.parse(r[0]); const a = r[5] || ''; if (t < first && a !== prev) { if (a) out.push({ t, kind: 'Alarm', text: a.split(' | ')[0] }); else if (prev) out.push({ t, kind: 'Cleared', text: 'Back in range' }); } prev = a; });
+      return out.sort((a, b) => b.t - a.t);
+    }
+
+    // ---------- reading ----------
+    function read() {
+      const row = [...document.querySelectorAll('tr, mat-row, [role=row]')].find(r => !root.contains(r) && /\bSignals\b/.test(r.innerText) && /CH\s*\d/.test(r.innerText));
+      if (!row) return null;
+      const txt = row.innerText.replace(/\s+/g, ' ');
+      const out = { 1: null, 2: null, 3: null, 4: null };
+      const re = /(-?\d+(?:\.\d+)?|[A-Z\-]{2,}(?: [A-Z]+)?)\s*CH\s*(\d)/g; let m;
+      while ((m = re.exec(txt))) { const v = parseFloat(m[1]); out[m[2]] = isNaN(v) ? null : v; }
+      return { out, sig: txt };
+    }
+    async function pollRemote() {
+      try { await R.refresh(); } catch (e) {}
+      const L = R.latest; st.lastChange = R.latestTs || st.lastChange;
+      [1, 2, 3, 4].forEach(n => { st.vals[n] = L ? L[n] : null; const h = st.hist[n]; h.length = 0; trackStall(n); });
+      st.alarms = Object.assign({}, R.alarms); st.warn = Object.assign({}, R.warn);
+      const quiet = R.silencedUntil && R.silencedUntil > Date.now();
+      if (Object.keys(st.alarms).length && !quiet) sirenOn(Object.values(st.alarms)); else { sirenOff(); if (banner && Object.keys(st.alarms).length) { banner.remove(); banner = null; } }
+      if (!root.hidden) render();
+    }
+    function poll() {
+      if (R) return pollRemote();
+      const r = read(), now = Date.now();
+      if (r) {
+        if (r.sig !== st.lastSig) { st.lastSig = r.sig; st.lastChange = now; }
+        [1, 2, 3, 4].forEach(n => {
+          const v = r.out[n]; st.vals[n] = v;
+          if (v != null) { const h = st.hist[n]; if (!h.length || now - h[h.length - 1].t > 14e3) h.push({ t: now, v }); while (h.length && now - h[0].t > 3 * 3600e3) h.shift(); }
+          trackStall(n);
+        });
+      }
+      evaluate(); if (!root.hidden) render(); statusPush();
+    }
+
+    // ---------- alarms ----------
+    function evaluate() {
+      if (R) return;
+      const now = Date.now(), next = {}, warn = {}, lim = S.sustainMin * 60e3;
+      const stale = (now - st.lastChange) / 60e3;
+      if (stale >= S.staleMin) next.stale = `No new readings for ${Math.round(stale)} min. Check the Signals Wi-Fi and battery.`;
+      [1, 2, 3, 4].forEach(n => {
+        const c = S.ch[n], k = 'ch' + n, v = st.vals[n];
+        if (!c.on) { delete st.since[k + 'hi']; delete st.since[k + 'lo']; return; }
+        if (v == null) { if ([c.low, c.high, c.hardLow, c.hardHigh].some(x => x != null)) next[k] = `${c.name}: no reading from the probe`; return; }
+        const H = 3, was = st.hard[k];
+        const hh = c.hardHigh != null && (v >= c.hardHigh || (was === 'hi' && v > c.hardHigh - H));
+        const hl = c.hardLow != null && (v <= c.hardLow || (was === 'lo' && v < c.hardLow + H));
+        st.hard[k] = hh ? 'hi' : hl ? 'lo' : null;
+        if (hh) next[k] = c.role === 'meat' ? `${c.name} is ${v.toFixed(0)}°. Time to start probing for tenderness.` : `${c.name} is ${v.toFixed(0)}°, over ${c.hardHigh}°`;
+        else if (hl) next[k] = `${c.name} is ${v.toFixed(0)}°, under ${c.hardLow}°`;
+        const hi = c.high != null && v >= c.high, lo = c.low != null && v <= c.low;
+        if (hi) st.since[k + 'hi'] = st.since[k + 'hi'] || now; else delete st.since[k + 'hi'];
+        if (lo) st.since[k + 'lo'] = st.since[k + 'lo'] || now; else delete st.since[k + 'lo'];
+        if (!next[k]) {
+          if (hi) { const m = (now - st.since[k + 'hi']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been over ${c.high}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running hot: over ${c.high}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
+          if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
+        }
+      });
+      if (S.flameout && S.ch[1].on && !next.ch1) { const fo = flameOut(); if (fo) next.fire = fo; }
+      st.warn = warn;
+      Object.keys(next).forEach(k => { if (!st.alarms[k]) note('Alarm: ' + next[k]); });
+      Object.keys(st.alarms).forEach(k => { if (!next[k]) { note('Cleared: ' + st.alarms[k]); push('Back in range', st.alarms[k].split(' (now')[0] + ' — cleared', 'clear'); delete st.acked[k]; } });
+      const fresh = Object.keys(next).filter(k => !st.alarms[k]);
+      st.alarms = next;
+      const active = Object.keys(next).filter(k => !(st.acked[k] && st.acked[k] > now));
+      if (active.length) {
+        sirenOn(active.map(k => next[k]));
+        active.forEach(k => { if (!st.lastPush[k] || now - st.lastPush[k] > 5 * 60e3) { const first = fresh.includes(k) || !st.lastPush[k]; st.lastPush[k] = now; push('Smoker alarm', next[k], first ? 'alarm' : 'repeat'); } });
+      } else sirenOff();
+      Object.keys(st.lastPush).forEach(k => { if (!next[k]) delete st.lastPush[k]; });
+    }
+    // Fire-out early warning: a pellet fire that is dying shows a steady, continued pit decline
+    function flameOut() {
+      const now = Date.now(), v = st.vals[1], c = S.ch[1]; if (v == null) return null;
+      const s = series(1, now - 12 * 60e3); if (s.length < 8) return null;
+      const ref = s.find(p => p.t >= now - 10 * 60e3); if (!ref || now - ref.t < 8 * 60e3) return null;
+      const drop = ref.v - v, last = s.slice(-6);
+      const falling = last.every((p, i) => !i || p.v <= last[i - 1].v + 1) && last[0].v - last[last.length - 1].v >= 3;
+      if (drop >= 30 && falling && v < (c.low ?? 225) + 15) return `Pit dropped ${drop.toFixed(0)}° in 10 min and is still falling (now ${v.toFixed(0)}°). The fire may be going out: check the firepot and pellets.`;
+      return null;
+    }
+    function silence() { if (R) { R.silencedUntil = Date.now() + 10 * 60e3; R.post('/api/silence', {}); sirenOff(); if (banner) { banner.remove(); banner = null; } render(); return; } const until = Date.now() + 10 * 60e3; Object.keys(st.alarms).forEach(k => st.acked[k] = until); note('Silenced for 10 min'); sirenOff(); render(); }
+
+    // ---------- sound + flash ----------
+    function ensureAudio() {
+      if (!st.audio) { st.audio = new (window.AudioContext || window.webkitAudioContext)(); const o = st.audio.createOscillator(), g = st.audio.createGain(); g.gain.value = 0.0001; o.frequency.value = 30; o.connect(g).connect(st.audio.destination); o.start(); }
+      if (st.audio.state !== 'running') st.audio.resume();
+    }
+    function sirenOn(msgs) {
+      if (!banner) { banner = el('div', { id: 'bmalarm' }); document.body.appendChild(banner); }
+      banner.innerHTML = `<span>${msgs.map(esc).join('<br>')}</span><button id="bmsil">Silence for 10 min</button>`;
+      banner.querySelector('#bmsil').onclick = silence;
+      if (st.siren) return; ensureAudio();
+      const ctx = st.audio, o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = 'square'; o.frequency.value = 900; lfo.frequency.value = 2; lg.gain.value = 450; lfo.connect(lg).connect(o.frequency);
+      g.gain.value = 0.9; o.connect(g).connect(ctx.destination); o.start(); lfo.start();
+      let on = false; const fl = setInterval(() => { on = !on; flash.style.opacity = on ? '0.8' : '0'; document.title = on ? 'ALARM' : 'Smoker alarm'; }, 400);
+      st.siren = { o, lfo, fl };
+    }
+    function sirenOff() {
+      if (banner && !Object.keys(st.alarms).length) { banner.remove(); banner = null; }
+      if (!st.siren) return; try { st.siren.o.stop(); st.siren.lfo.stop(); } catch (e) {}
+      clearInterval(st.siren.fl); flash.style.opacity = '0'; document.title = 'Smoker Monitor'; st.siren = null;
+    }
+    function testAll() {
+      if (R) { ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']); R.post('/api/test', {}); setTimeout(() => { sirenOff(); if (banner) { banner.remove(); banner = null; } }, 4000); return; }
+      ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']);
+      push('Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); note('Test alarm');
+      setTimeout(() => { if (!Object.keys(st.alarms).length) { sirenOff(); if (banner) { banner.remove(); banner = null; } } }, 4000);
+    }
+
+    // ---------- phone push ----------
+    // kind: alarm (first), repeat (every 5 min while active), clear, test, status, info
+    function push(title, message, kind) {
+      const ntfyP = { alarm: 5, repeat: 5, test: 5, clear: 3, info: 3, status: 2 }[kind] || 3;
+      const tag = { alarm: 'rotating_light', repeat: 'rotating_light', test: 'rotating_light', clear: 'white_check_mark', info: 'white_check_mark', status: 'fire' }[kind];
+      fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: TOPIC, title, message, priority: ntfyP, tags: [tag] }) })
+        .then(r => { if (!r.ok) note('ntfy push failed: ' + r.status); }).catch(e => note('ntfy push error: ' + e.message));
+      const p = S.pushover || {};
+      if (p.user && p.token && kind !== 'repeat') { // Pushover emergency alerts repeat on their own until acknowledged
+        const f = new FormData();
+        f.append('token', p.token); f.append('user', p.user); f.append('title', title); f.append('message', message);
+        const pr = { alarm: 2, test: 1, clear: 0, info: 0, status: -1 }[kind] ?? 0; f.append('priority', pr);
+        if (pr === 2) { f.append('retry', '60'); f.append('expire', '3600'); f.append('sound', 'siren'); }
+        if (pr === 1) f.append('sound', 'siren');
+        fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f })
+          .then(r => { if (!r.ok) note('Pushover push failed: ' + r.status); }).catch(e => note('Pushover error: ' + e.message));
+      }
+    }
+    function statusPush() {
+      if (R) return;
+      const now = Date.now(); if (now - st.lastStatusPush < 3600e3) return; st.lastStatusPush = now;
+      const parts = [1, 2, 3, 4].map(n => { const c = S.ch[n]; let s = `${c.name} ${f1(st.vals[n])}°`; if (c.role === 'meat') { const m = meatInfo(n); if (m.eta) s += ` (done ~${tstr(m.eta[0])}–${tstr(m.eta[1])})`; } return s; });
+      push('Hourly check-in', parts.join(', ') + '. Monitor running.', 'status');
+    }
+
+    // ---------- log ----------
+    function rec() { if (R) return; const a = loadLog(), v = st.vals; a.push([new Date().toISOString(), v[1], v[2], v[3], v[4], Object.values(st.alarms).join(' | ')]); while (a.length > 4300) a.shift(); try { localStorage.setItem(LOGK, JSON.stringify(a)); } catch (e) {} }
+    function downloadLog() {
+      const head = ['time', ...[1, 2, 3, 4].map(n => `CH${n} ${S.ch[n].name}`), 'alarms', 'notes'];
+      const rows = loadLog().map(r => { const t = Date.parse(r[0]); const nt = st.notes.filter(m => m.t >= t - 30e3 && m.t < t + 30e3).map(m => m.text).join(' | '); return [new Date(r[0]).toLocaleString().replace(',', ''), ...r.slice(1, 5).map(x => x ?? ''), `"${(r[5] || '').replace(/"/g, '""')}"`, `"${nt.replace(/"/g, '""')}"`]; });
+      const csv = [head.join(','), ...rows.map(r => r.join(','))].join('\n');
+      el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'smoker-log-' + new Date().toISOString().slice(0, 10) + '.csv' }).click();
+    }
+
+    // ---------- hide / show ----------
+    let showBtn = null;
+    function hide() { root.hidden = true; sessionStorage.setItem(HIDE, '1'); showBtn = el('button', { id: 'bmshow', textContent: 'Show smoker monitor' }); showBtn.onclick = show; document.body.appendChild(showBtn); }
+    function show() { root.hidden = false; sessionStorage.removeItem(HIDE); if (showBtn) { showBtn.remove(); showBtn = null; } render(); }
+
+    // ---------- wake lock ----------
+    async function wake() { if (st.wake) return; try { st.wake = await navigator.wakeLock.request('screen'); st.wake.addEventListener('release', () => { st.wake = null; }); } catch (e) { st.wake = null; } }
+    const vis = () => { if (document.visibilityState === 'visible') wake(); };
+    document.addEventListener('visibilitychange', vis);
+    root.addEventListener('click', () => { ensureAudio(); wake(); });
+
+    // ---------- start ----------
+    const go = () => { ensureAudio(); wake(); if (gate) gate.remove(); gate = null; if (!R) { note('Monitor started'); } if (!R) push('Monitor running', `Watching ${[1, 2, 3, 4].map(n => S.ch[n].name).join(', ')}.`, 'info'); poll(); };
+    let gate = el('div', { id: 'bmstart' });
+    gate.innerHTML = '<div style="font:600 24px Avenir Next Condensed,Avenir Next,sans-serif">Smoker monitor</div><button id="bmgo">Turn on alarm sound</button><div style="color:#A39E86;max-width:420px">Phone alerts are already running. Click once so this device can sound the alarm too.</div>';
+    document.body.appendChild(gate);
+    gate.querySelector('#bmgo').onclick = go;
+    try { ensureAudio(); } catch (e) {}
+    setTimeout(() => { if (gate && st.audio && st.audio.state === 'running') go(); }, 300);
+
+    beat(); st.timers.push(setInterval(beat, 5000));
+    st.timers.push(setInterval(poll, R ? 20000 : 15000));
+    st.timers.push(setInterval(rec, 60000));
+    st.timers.push(setInterval(() => { tick(); if (document.visibilityState === 'visible') wake(); if (st.audio && st.audio.state !== 'running') st.audio.resume(); }, 5000));
+    const unload = e => { e.preventDefault(); e.returnValue = ''; };
+    if (!R) window.addEventListener('beforeunload', unload);
+    if (sessionStorage.getItem(HIDE)) hide();
+    poll();
+
+    window.__BM = {
+      version: VERSION, st, S, poll, push, render,
+      destroy() {
+        st.timers.forEach(clearInterval); clearInterval(titleTimer); document.title = oldTitle; sirenOff(); if (banner) banner.remove();
+        [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
+        document.removeEventListener('visibilitychange', vis); window.removeEventListener('beforeunload', unload);
+        try { st.audio && st.audio.close(); } catch (e) {}
+        try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id === ME) localStorage.removeItem(LEAD); } catch (e) {}
+        delete window.__BM;
+      },
+    };
+  }
+
+  if (R) { R.start = start; return; }
+  const check = () => {
+    const onHome = location.host === 'cloud.thermoworks.com' && location.pathname.startsWith('/home');
+    if (onHome && !document.getElementById('bm')) {
+      if (leaderFree()) { if (otherNote) { otherNote.remove(); otherNote = null; } start(); }
+      else if (!otherNote) {
+        otherNote = document.createElement('div');
+        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
+        otherNote.textContent = 'Smoker monitor is running in another tab';
+        document.body.appendChild(otherNote);
+      }
+    }
+    if (!onHome && window.__BM) window.__BM.destroy();
+  };
+  if (window.__BMWATCH) clearInterval(window.__BMWATCH);
+  window.__BMWATCH = setInterval(check, 2000);
+  check();
+})();

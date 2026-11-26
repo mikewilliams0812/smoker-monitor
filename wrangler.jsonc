@@ -1,0 +1,14 @@
+{
+  // Cloudflare Worker settings. The "Deploy to Cloudflare" button reads this file.
+  "name": "smoker-monitor",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  // Check the thermometer every minute
+  "triggers": { "crons": ["* * * * *"] },
+  // Database for readings, notes and the cook log (created for you on first deploy)
+  "d1_databases": [{ "binding": "DB", "database_name": "smoker-db" }],
+  "vars": {
+    "TIMEZONE": "America/Chicago"
+  },
+  "observability": { "enabled": true }
+}

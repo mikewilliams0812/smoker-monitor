@@ -1,0 +1,14 @@
+{
+  "name": "smoker-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Overnight alarms, live dashboard and cook log for a ThermoWorks Signals smoker thermometer",
+  "scripts": {
+    "build": "node cloud/build.mjs",
+    "deploy": "node cloud/build.mjs && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Smoker Monitor",
+  "version": "6.0",
+  "description": "Overnight alarms for a ThermoWorks Signals: sound, screen flash and phone alerts, built on the ThermoWorks Cloud dashboard.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "Open smoker monitor", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "bg.js" },
+  "host_permissions": ["https://cloud.thermoworks.com/*"],
+  "content_scripts": [
+    { "matches": ["https://cloud.thermoworks.com/*"], "js": ["monitor.js"], "run_at": "document_idle" }
+  ]
+}

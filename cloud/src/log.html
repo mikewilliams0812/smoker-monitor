@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cook log · Smoker Monitor</title>
+<link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<style>
+:root{--bg:#1B1E16;--panel:#23281C;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:860px;margin:0 auto;padding:28px 20px 80px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h1{margin:0;font:600 28px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
+a{color:var(--brass)} .muted{color:var(--muted)}
+.filters{display:flex;gap:6px;margin-left:auto}
+.filters button{font:600 13px "Avenir Next",sans-serif;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--panel);border-color:var(--muted)}
+h2{font:600 18px "Avenir Next Condensed","Avenir Next",sans-serif;color:var(--muted);margin:26px 0 8px}
+ol{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+li{display:grid;grid-template-columns:82px 86px 1fr;gap:12px;padding:11px 16px;border-top:1px solid var(--line);align-items:baseline}
+li:first-child{border-top:0}
+time{color:var(--muted);font-variant-numeric:tabular-nums}
+.k{font-size:12px;border-radius:999px;padding:1px 8px;justify-self:start;border:1px solid var(--line);color:var(--muted)}
+.k.Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)} .k.Alarm{color:#F2B8A8;border-color:#8E2A24} .k.Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
+.temps{display:block;color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+@media (max-width:600px){li{grid-template-columns:70px 1fr}li>span:last-child{grid-column:1/-1}}
+</style></head><body><main>
+<header><h1>Cook log</h1><a href="/">Back to the dashboard</a>
+<div class="filters" role="group" aria-label="Show"><button data-f="all" aria-pressed="true">Everything</button><button data-f="Note" aria-pressed="false">Notes</button><button data-f="Alarm" aria-pressed="false">Alarms</button></div></header>
+<p class="muted" id="sub">Loading…</p><div id="out"></div></main>
+<script>
+let data = null, filter = 'all';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const day = t => new Date(t).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+function tempsAt(t) { let best = null; for (const r of data.rows) { const rt = Date.parse(r[0]); if (rt <= t + 60e3) best = r; else break; } if (!best) return ''; return [1, 2, 3, 4].map(n => `${data.settings.ch[n].name} ${best[n] == null ? '—' : Math.round(best[n]) + '°'}`).join(' · '); }
+function render() {
+  const notes = data.notes.slice().sort((a, b) => a.t - b.t).map((n, i) => ({ t: n.t, kind: 'Note', label: 'Note ' + (i + 1), text: n.text }));
+  const evs = data.events.filter(e => !/^Note: /.test(e.text)).map(e => { const k = /^Alarm/.test(e.text) ? 'Alarm' : /^Cleared/.test(e.text) ? 'Cleared' : 'Monitor'; return { t: e.t, kind: k, label: k, text: e.text.replace(/^(Alarm|Cleared): /, '') }; });
+  let all = [...notes, ...evs].sort((a, b) => b.t - a.t);
+  if (filter !== 'all') all = all.filter(e => e.kind === filter || (filter === 'Alarm' && e.kind === 'Cleared'));
+  document.getElementById('sub').textContent = `${notes.length} notes and ${evs.length} monitor events over the last 4 days. Each entry shows the temperatures at that moment.`;
+  let html = '', cur = '';
+  for (const e of all) { const d = day(e.t); if (d !== cur) { if (cur) html += '</ol>'; html += `<h2>${esc(d)}</h2><ol>`; cur = d; } html += `<li><time>${esc(tm(e.t))}</time><span class="k ${e.kind}">${esc(e.label)}</span><span>${esc(e.text)}<span class="temps">${esc(tempsAt(e.t))}</span></span></li>`; }
+  document.getElementById('out').innerHTML = all.length ? html + '</ol>' : '<p class="muted">Nothing logged yet.</p>';
+}
+async function load() { data = await fetch('/api/state?since=' + (Date.now() - 4 * 864e5), { cache: 'no-store' }).then(r => r.json()); render(); }
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); });
+load(); setInterval(load, 30000);
+</script></body></html>
