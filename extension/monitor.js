@@ -402,9 +402,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 
     function pieceCard(p) {
       const low=p.low,high=p.high;
-      const times=p.spots.map(x=>x.ts).filter(Boolean), oldest=times.length?Math.min(...times):0;
-      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.spots.length>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
-        ${p.stale?'<p>Last reading · '+(oldest?Math.max(0,Math.floor((Date.now()-oldest)/60000))+' min ago':'waiting for a probe')+'</p>':''}
+      const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
+      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+        ${missing}
+        ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
         ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
         ${p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}

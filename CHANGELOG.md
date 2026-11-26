@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:47 CST — Excluded missing and stale probes from live piece temperatures and labeled probes without readings.
+
 - 2026-11-26 09:46 CST — Kept fire-out alarms active through isolated upticks until three consecutive rises or a reading inside the pit limits.
 
 - 2026-11-26 09:39 CST — Renamed the display to Smoke Book. The Mac launcher recognizes current and legacy tab titles.

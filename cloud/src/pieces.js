@@ -14,9 +14,13 @@ async function getPieces(env,cookId){
 function pieceTemperature(probes,devices,now){
   const spots=probes.map(p=>{const d=devices.find(x=>x.id===p.device_id);
     return {...p,value:d?.vals[p.channel]??null,ts:d?.times[p.channel]||0};});
-  const sorted=spots.filter(s=>s.value!=null).sort((a,b)=>a.value-b.value);
+  const readings=spots.filter(s=>s.value!=null);
+  const fresh=readings.filter(s=>s.ts>0 && now-s.ts<300000);
+  const stale=fresh.length===0;
+  const sorted=(stale?readings:fresh).sort((a,b)=>a.value-b.value);
   const low=sorted[0],high=sorted.at(-1);
-  return {spots,low,high,spread:low?high.value-low.value:null,stale:!spots.length||spots.some(s=>s.value==null||now-s.ts>=300000)};
+  return {spots,low,high,spread:low?high.value-low.value:null,stale,
+    readingCount:sorted.length,readingTs:Math.max(0,...sorted.map(s=>s.ts))};
 }
 async function savePieces(env,cook,input,pit){
   if(!cook || !Array.isArray(input) || input.length>40) throw Error('Start a cook and enter up to 40 pieces.');

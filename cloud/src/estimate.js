@@ -50,7 +50,7 @@ async function updateEstimates(env,cook,devices){
     let history=signature===old.signature?old.history||[]:[];
     let s=signature===old.signature?old.stall||{}:{};
     if(p.low && !p.stale){
-      const ts=Math.max(...p.spots.map(x=>x.ts));
+      const ts=p.readingTs;
       if(ts>=cook.started_at && ts>(history.at(-1)?.ts||0)){
         if(ts-(history.at(-1)?.ts||ts)>120000)history=[];
         history=history.filter(x=>x.ts>=ts-7200000);history.push({ts,value:p.low.value});

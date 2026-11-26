@@ -152,7 +152,7 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 
 - A "start probing" alert at **195°F**.
 - Finish target **203°F**. The real test is tenderness: the probe slides in like butter.
-- The cloud dashboard uses each piece’s coolest probe. The stall range depends on the cut. A stale assigned probe pauses the finish estimate.
+- The cloud dashboard uses each piece’s coolest probe. The stall range depends on the cut. An unplugged probe is labeled on the piece. The remaining fresh probes continue to supply its estimate and alerts.
 
 **Safety:** USDA says to cook between 225°F and 300°F, keep meat that's being held above 140°F, and cook brisket to at least 145°F.
 

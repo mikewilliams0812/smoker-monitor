@@ -10,10 +10,10 @@ const DB={prepare(sql){
 },async batch(list){db.exec('BEGIN');try{for(const q of list)await q.run();db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}};
 const env={DB,TW_API_KEY:crypto.randomUUID(),MCP_TOKEN:crypto.randomUUID()};
 const realFetch=globalThis.fetch, realNow=Date.now, realRandom=Math.random;
-const start=Date.UTC(2026,0,1,12);let now=start,pit=160,status=200;
+const start=Date.UTC(2026,0,1,12);let now=start,pit=160,status=200,flat=155,point=167;
 Date.now=()=>now;
 const payload=(id,type,values)=>({id,type,channels:values.map((value,i)=>({number:i+1,value,units:'F',lastTelemetrySaved:new Date(now).toISOString()})),battery:85,wifiSignal:-64});
-globalThis.fetch=async()=>status===200?Response.json({devices:[payload('rack','Signals',[pit,155,161,170]),payload('spare','DOT',[167])]}):new Response(null,{status});
+globalThis.fetch=async()=>status===200?Response.json({devices:[payload('rack','Signals',[pit,flat,161,170]),payload('spare','DOT',[point])]}):new Response(null,{status});
 const call=async(path,body)=>W.fetch(new Request('https://example.invalid'+path,body?{method:'POST',body:JSON.stringify(body)}:{}),env,{});
 const json=async(path,body)=>{const r=await call(path,body);const result=await r.json();assert.equal(r.status,200,JSON.stringify(result));return result;};
 const tool=async(name,args={})=>(await json('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})).result;
@@ -33,6 +33,15 @@ try{
   Math.random=realRandom;
   const pieces=await json('/api/pieces',{pieces:[{name:'Brisket',cut:'brisket',probes:[{device_id:'rack',channel:2,spot:'flat'},{device_id:'spare',channel:1,spot:'point'}]}]});
   assert.equal(pieces[0].planned_rest,120);now+=60000;await tick();state=await json('/api/state');assert.equal(state.pieces[0].spread,12);assert.equal(state.pieces[0].low.spot,'flat');
+  flat=null;
+  for(let i=0;i<=30;i++){point=165+i;now+=60000;await tick();}
+  state=await json('/api/state');
+  const surviving=state.pieces[0];
+  assert.equal(surviving.stale,false);assert.equal(surviving.low.spot,'point');
+  assert.equal(surviving.spots.find(s=>s.spot==='flat').value,null);
+  assert.ok(surviving.estimate.window);assert.ok(state.alarms['piece/'+surviving.id+'/tender']);
+  point=203;now+=60000;await tick();
+  assert.ok((await json('/api/state')).alarms['piece/'+surviving.id+'/target']);
   status=304;
   for(let i=0;i<10;i++){now+=60000;await tick();}
   state=await json('/api/state');assert.equal(state.staleDevices.length,2);assert.equal(state.devices[0].battery,85);assert.ok(state.alarms['signal/rack']);assert.ok(state.pieces[0].stale);
