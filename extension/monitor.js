@@ -240,9 +240,11 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       h.forEach(p => { if (p.t >= t0) out.push(p); });
       return out;
     }
+    // A probe can move to a new piece mid-cook: its earlier readings belong to the old piece.
+    function since(n) { const p = n !== 1 && typeof assignedPiece === 'function' ? assignedPiece(n) : null; return p?.on_at || 0; }
     function avg(n, mins) { const xs = series(n, Date.now() - mins * 60e3).map(p => p.v); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
     function rate(n, mins) { // °F per hour over the window, null if not enough data
-      const s = series(n, Date.now() - mins * 60e3); if (s.length < 2) return null;
+      const s = series(n, Math.max(since(n), Date.now() - mins * 60e3)); if (s.length < 2) return null;
       const a = s[0], b = s[s.length - 1]; if (b.t - a.t < mins * 60e3 * 0.7) return null;
       return (b.v - a.v) / ((b.t - a.t) / 3600e3);
     }
@@ -254,14 +256,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (v < 120 && (s.start || s.end)) { delete s.start; delete s.end; } // probe moved to a new piece
       if (!s.start && v >= STALL_LO - 5 && v < STALL_HI + 10 && r30 != null && r30 < 4) {
         // backdate to when the temperature first flattened near this level
-        const ser = series(n, now - 8 * 3600e3); let t = now;
+        const ser = series(n, Math.max(since(n), now - 8 * 3600e3)); let t = now;
         for (let i = ser.length - 1; i >= 0 && Math.abs(ser[i].v - v) <= 4; i--) t = ser[i].t;
         s.start = t;
       }
       if (s.start && !s.end && ((r30 != null && r30 >= 6 && v > STALL_LO) || v >= STALL_HI + 8)) s.end = now;
       if (!s.start && v >= STALL_LO && r30 != null && r30 >= 6) {
         // Opened on a new device or address mid-cook: find a stall that already happened in the history.
-        const band = series(n, now - 12 * 3600e3).filter(p => p.v >= STALL_LO - 5 && p.v <= STALL_HI);
+        const band = series(n, Math.max(since(n), now - 12 * 3600e3)).filter(p => p.v >= STALL_LO - 5 && p.v <= STALL_HI);
         if (band.length > 1 && band[band.length - 1].t - band[0].t >= 3600e3) { s.start = band[0].t; s.end = band[band.length - 1].t; }
       }
       try { localStorage.setItem(STALL, JSON.stringify(st.stall)); } catch (e) {}
@@ -416,9 +418,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       let cls = '', chip = '', line2 = '';
       if (c.role === 'pit') { const p = pitInfo(); cls = p.cls; chip = p.chip; const a = avg(1, 10), sp = smokerSetting(); line2 = [sp ? `Set ${Math.round(sp.temp)}°` : '', a == null ? '' : `10-min average ${a.toFixed(0)}°`].filter(Boolean).join('  ·  '); }
       else { const m = meatInfo(n); chip = m.chip; if (st.alarms['ch' + n]) cls = 'bm-alarm'; line2 = [m.rate != null ? `${m.rate >= 0 ? '+' : ''}${m.rate.toFixed(0)}°/hr` : '', m.eta ? `done ~${tstr(m.eta[0])}–${tstr(m.eta[1])}` : ''].filter(Boolean).join('  ·  '); }
+      const piece=assignedPiece(n);
+      if (piece && c.role !== 'pit') { const e = piece.estimate || {}, r = rate(n, 30);
+        chip = e.state || 'Waiting for readings';
+        line2 = [r != null ? `${r >= 0 ? '+' : ''}${r.toFixed(0)}°/hr` : '', e.window ? `done ~${tstr(e.window[0])}–${tstr(e.window[1])}` : ''].filter(Boolean).join('  ·  '); }
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
       if (!c.on) chip = 'Alerts off';
-      const piece=assignedPiece(n);
       if(piece&&piece.stale)chip='Last reading';
       const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
