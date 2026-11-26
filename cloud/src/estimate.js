@@ -24,9 +24,10 @@ function stallStep(old,p,ts,value,r30){
 }
 function finishEstimate(p,cook,s,history,now){
   const temp=p.low?.value, fast=Math.max(trend(history,30)||0,trend(history,120)||0);
-  const state=p.pulled_at?'Off the smoker':temp==null?'Waiting for a reading':temp>=p.target?'Done':temp>=p.probe_tender_start?'Probe-tender zone':s.start&&!s.end?'In the stall':s.end?'Past the stall':temp<90?'Warming up':'Cooking';
+  const off=p.pulled_at&&!p.probes?.length; // pulled but moved to another thermometer (the oven) keeps cooking
+  const state=off?'Off the smoker':temp==null?'Waiting for a reading':temp>=p.target?'Done':temp>=p.probe_tender_start?'Probe-tender zone':s.start&&!s.end?'In the stall':s.end?'Past the stall':temp<90?'Warming up':'Cooking';
   const result={state,stall:s,pullBy:cook.eat_at!=null&&p.planned_rest!=null?cook.eat_at-p.planned_rest*60000:null};
-  if(p.pulled_at||p.stale||temp==null||state==='Done'||state==='Warming up')return result;
+  if(off||p.stale||temp==null||state==='Done'||state==='Warming up')return result;
   if(s.start&&!s.end){
     const typical=p.stallHours!==undefined?p.stallHours:STALL_HOURS[p.cut]; result.message="Stalls can't be predicted."+(typical?' Typical for '+p.cut+': '+typical.join('–')+' h.':'');
     if(!typical)return result;

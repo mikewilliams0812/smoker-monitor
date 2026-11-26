@@ -18,7 +18,8 @@ globalThis.fetch=async url=>{
   const smoker={id:'7c:9e:smoker',type:'Signals',label:'Signals',channels:chans([228,150,160,165])};
   const oven={id:'7c:9e:oven',type:'Signals',label:'Signals',channels:chans([225,140,150,null])};
   // The new Signals comes back first in the list once the key can see it.
-  return new Response(JSON.stringify({devices:both?[oven,smoker]:[smoker]}),{headers:{ETag:'W/"'+now+'"'}});
+  const dot={id:'00:a0:dot',type:'BlueDOT',label:'BlueDOT',battery:80,channels:chans([66])};
+  return new Response(JSON.stringify({devices:both?[oven,dot,smoker]:[smoker]}),{headers:{ETag:'W/"'+now+'"'}});
 };
 const realNow=Date.now;Date.now=()=>now;
 const tick=async()=>{let p;await W.scheduled({},env,{waitUntil:x=>p=x});await p;};
@@ -29,7 +30,8 @@ const call=async(path,body)=>W.fetch(new Request('https://example.invalid'+path,
 const st=await (await call('/api/state')).json();
 assert.equal(st.primaryId,'7c:9e:smoker','the smoker stays the main thermometer after a second Signals appears');
 assert.equal(st.latest[1],228,'pit stays the smoker CH 1, not the oven');
-assert.equal(st.others.length,1);
+assert.equal(st.others.length,1,'BlueDOT is not a tab');
+assert.equal(st.spotChecks.length,1);assert.equal(st.spotChecks[0].label,'BlueDOT');assert.equal(st.primaryLabel,'Smoker');
 const o=st.others[0];
 assert.equal(o.id,'7c:9e:oven');assert.equal(o.label,'Oven','a second Signals with the same name is called Oven');
 assert.equal(o.vals[1],225);assert.ok(o.hist[1].length>=15,'oven history comes from saved samples');
@@ -53,7 +55,16 @@ const st3=await (await call('/api/state')).json(), round=st3.pieces.find(p=>p.na
 assert.ok(round.pulled_at,'still marked off the smoker');
 assert.equal(Math.round(round.low.value),225,'reads oven CH 1');
 assert.deepEqual(round.past_probes.map(x=>x.channel),[3],'smoker probe kept in its history');
+assert.notEqual(round.estimate?.state,'Off the smoker','a pulled piece that moved to the oven keeps its live status');
 const ended=await tool('end_cook',{rating:4});
 assert.match(ended.summary,/ROUND/);
+// Tabs can be renamed, on the site and by Claude.
+assert.equal((await (await call('/api/device-label',{id:'7c:9e:oven',label:'Kitchen oven'})).json()).ok,true);
+assert.equal((await tool('rename_thermometer',{device_id:'7c:9e:smoker',label:'Traeger'})).ok,true);
+const st4=await (await call('/api/state')).json();
+assert.equal(st4.others[0].label,'Kitchen oven');assert.equal(st4.primaryLabel,'Traeger');
+assert.equal((await call('/api/device-label',{id:'nope',label:'x'})).status,400);
+const gs=await tool('get_status');
+assert.equal(gs.thermometers.find(t=>t.main).label,'Traeger');assert.equal(gs.thermometers.find(t=>t.spot_check).battery,80);
 Date.now=realNow;
 console.log('Devices passed.');
