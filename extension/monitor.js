@@ -170,6 +170,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-card.bm-warn .bm-chip{color:var(--brass);border-color:rgba(201,161,59,.5)}
 #bm .bm-card.bm-alarm{border-color:#D2553A;background:var(--alarmBg)}
 #bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#bm .bm-bell{position:absolute;top:10px;right:10px;padding:2px 6px;min-height:28px;font-size:15px;line-height:1;background:transparent;border-color:transparent}#bm .bm-bell[aria-pressed=false]{border-color:var(--brass);background:var(--panel2)}#bm .bm-card .bm-ch{margin-right:42px}#bm .bm-piece{position:relative}#bm .bm-piece h2{padding-right:40px}#bm .bm-alarmctl{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}#bm .bm-alarmsoff{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--panel2);border:2px solid var(--brass);border-radius:12px;padding:12px 16px}#bm .bm-alarmsoff b{color:var(--brass);font-size:16px}#bm .bm-alarmsoff button{margin-left:auto}
 #bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;padding:0;width:100%;min-width:0}
 #bm input.bm-nm:hover,#bm input.bm-nm:focus{border-bottom-color:var(--muted);outline:none}
@@ -431,11 +432,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         chip = e.state || 'Waiting for readings';
         line2 = [r != null ? `${r >= 0 ? '+' : ''}${r.toFixed(0)}°/hr` : '', e.window ? `done ~${tstr(e.window[0])}–${tstr(e.window[1])}` : ''].filter(Boolean).join('  ·  '); }
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
-      if (!c.on) chip = 'Alerts off';
+      const alertsOn = piece && R ? !R.pieceAlarmsOff?.[piece.id] : c.on;
+      if (!alertsOn) chip = 'Alerts off';
       if(piece&&piece.stale)chip='Last reading';
       const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
-        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">CH ${n}</span></div>
+        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">CH ${n}</span>${R && (piece || !VIEW) ? `<button class="bm-bell" data-bell="${n}" ${piece ? `data-bellpiece="${piece.id}"` : ''} aria-pressed="${alertsOn}" aria-label="${alertsOn ? 'Turn off alarms for' : 'Turn on alarms for'} ${esc(piece ? piece.name : c.name)}" title="${alertsOn ? 'Alarms on. Tap to turn off.' : 'Alarms off. Tap to turn on.'}">${alertsOn ? '🔔' : '🔕'}</button>` : ''}</div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>${tag}
         <div class="bm-line2">${esc(line2)}</div>
@@ -516,7 +518,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function pieceCard(p) {
       const low=p.low,high=p.high;
       const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
-      return `<article class="bm-piece"><h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low && p.readingCount>1?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+      const pOn=!R?.pieceAlarmsOff?.[p.id], pBell=R&&!p.pulled_at?`<button class="bm-bell" data-bell="0" data-bellpiece="${p.id}" aria-pressed="${pOn}" aria-label="${pOn?'Turn off alarms for':'Turn on alarms for'} ${esc(p.name)}" title="${pOn?'Alarms on. Tap to turn off.':'Alarms off. Tap to turn on.'}">${pOn?'🔔':'🔕'}</button>`:'';
+      return `<article class="bm-piece">${pBell}<h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low && p.readingCount>1?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
         ${missing}
         ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
@@ -524,7 +527,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${p.estimate?.plan?`<p>${esc(p.estimate.plan.line)}</p>${p.estimate.plan.advice?`<p><b>${esc(p.estimate.plan.advice)}</b></p>`:''}`:p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
         ${p.wrapped_at?`<p>Wrapped at ${esc(tstr(p.wrapped_at))}</p>`:''}${p.pulled_at?`<p>Pulled at ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' · '+Math.round(p.pulled_temp)+'°':''}</p>`:''}
         <p>${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped now</button> `}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled now</button>`}</p>
-        <button data-piece="${p.id}">Piece options</button></article>`;
+        ${pOn?'':'<p><b>Alarms off for this piece</b></p>'}<button data-piece="${p.id}">Piece options</button></article>`;
     }
     function finishedDialog(id){
       const p=R.pieces.find(x=>x.id===id);if(!p)return;
@@ -707,6 +710,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       return `<section class="bm-pitlight"><span style="color:${color}">●</span> ${VIEW?esc(VIEW.label):'Pit'} · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}${smokerSetting()?' · set '+Math.round(smokerSetting().temp)+'°':''}</section>
         ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
     }
+    function alarmsAllOff() { const a = R?.alarmsOff; return !!a && (a.until == null || a.until > Date.now()); }
     function render() {
       const ae = document.activeElement;
       if (ae && root.contains(ae) && ae.tagName === 'INPUT') { tick(); return; }
@@ -719,9 +723,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         <header>${R?'<img class="bm-logo" src="/logo.svg" alt="" width="94" height="68">':''}<h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
+        ${R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>🔕 All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : ''}
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>'+(R.questions?.length?'<button id="bmquestions" style="border-color:var(--brass);color:var(--brass)">Questions ('+R.questions.length+')</button>':'') : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a>
-          <span class="bm-right"><nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
+          <span class="bm-right">${R && !alarmsAllOff() ? `<label class="bm-alarmctl">🔔 Alarms on <select id="bmoffpick" aria-label="Turn all alarms off"><option value="">Turn all off…</option><option value="forever">Until I turn them back on</option><option value="30">For 30 min</option><option value="60">For 1 hour</option><option value="120">For 2 hours</option><option value="240">For 4 hours</option><option value="480">For 8 hours</option></select></label>` : ''}<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
         ${R?.cook&&R.pieces?.some(p=>p.pulled_at)?`<section class="bm-finished" aria-label="Finished pieces"><b>Finished</b> ${R.pieces.filter(p=>p.pulled_at).map(p=>`<span><span style="color:${pieceColor(p)}">●</span> ${esc(p.name)} · off ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''} <button data-finished="${p.id}">Graph</button></span>`).join('')}</section>`:''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
@@ -741,6 +746,17 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       </div>`;
       open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]`); if (x) x.open = true; }); const lo = root.querySelector('.bm-log ol'); if (lo) lo.scrollTop = logScroll;
       root.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('change', onEdit));
+      root.querySelectorAll('[data-bell]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation(); const n = +b.dataset.bell, pid = b.dataset.bellpiece, on = b.getAttribute('aria-pressed') !== 'true';
+        if (pid) { R.pieceAlarmsOff = R.pieceAlarmsOff || {}; if (on) delete R.pieceAlarmsOff[pid]; else R.pieceAlarmsOff[pid] = true; R.post('/api/alarms/piece', { id: Number(pid), on }); }
+        else { S.ch[n].on = on; save(); note(`${S.ch[n].name}: ${on ? 'alerts on' : 'alerts off'}`); }
+        render();
+      }));
+      const offPick = root.querySelector('#bmoffpick');
+      if (offPick) offPick.addEventListener('change', () => { const v = offPick.value; if (!v) return; const minutes = v === 'forever' ? null : +v;
+        R.alarmsOff = { at: Date.now(), until: minutes ? Date.now() + minutes * 60e3 : null }; sirenOff(); if (banner) { banner.remove(); banner = null; } render(); R.post('/api/alarms', { off: true, minutes }); });
+      const backOn = root.querySelector('#bmalarmson');
+      if (backOn) backOn.addEventListener('click', async () => { R.alarmsOff = null; render(); await R.post('/api/alarms', { off: false }); pollRemote(); });
       root.querySelectorAll('input[data-p]').forEach(i => i.addEventListener('change', onPhone));
       root.querySelectorAll('input[data-flame]').forEach(i => i.addEventListener('change', e => { S.flameout = e.target.checked; save(); note('Fire-out warning ' + (S.flameout ? 'on' : 'off')); e.target.blur(); evaluate(); render(); }));
       root.querySelectorAll('input.bm-nm').forEach(i => { i.addEventListener('click', e => e.stopPropagation()); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
@@ -853,7 +869,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const L = R.latest; st.lastChange = R.latestTs || st.lastChange;
       [1, 2, 3, 4].forEach(n => { st.vals[n] = L ? L[n] : null; const h = st.hist[n]; h.length = 0; trackStall(n); });
       st.alarms = Object.assign({}, R.alarms); st.warn = Object.assign({}, R.warn);
-      const quiet = R.silencedUntil && R.silencedUntil > Date.now();
+      const quiet = alarmsAllOff() || (R.silencedUntil && R.silencedUntil > Date.now());
       if (Object.keys(st.alarms).length && !quiet) sirenOn(Object.values(st.alarms)); else { sirenOff(); if (banner && Object.keys(st.alarms).length) { banner.remove(); banner = null; } }
       if (!root.hidden) render();
     }

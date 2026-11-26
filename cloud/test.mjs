@@ -72,5 +72,18 @@ for (const mode of ['dark','light']) {
   assert.equal(d.querySelector('#bm').dataset.appearance,mode);
   assert.equal(dom.window.localStorage.getItem('smoker_appearance'),mode);
 }
+// Alarm switch: a bell on each card, and a clear banner when every alarm is off.
+const bell=d.querySelector('[data-bell="1"]');assert.ok(bell,'pit card has an alarm bell');assert.equal(bell.getAttribute('aria-pressed'),'true');
+const pick=d.querySelector('#bmoffpick');assert.ok(pick,'turn-all-off control is shown');
+pick.value='forever';pick.dispatchEvent(new dom.window.Event('change'));
+await new Promise(r=>setTimeout(r,100));
+assert.match(d.querySelector('.bm-alarmsoff')?.textContent||'',/All alarms are off.*until you turn them back on/s,'off banner says how long');
+assert.equal(d.querySelector('#bmoffpick'),null,'the off picker is replaced by the banner');
+d.querySelector('#bmalarmson').click();
+await new Promise(r=>setTimeout(r,300));
+assert.equal(d.querySelector('.bm-alarmsoff'),null,'banner goes away when alarms are back on');
+d.querySelector('[data-bell="2"]').click();
+assert.equal(d.querySelector('[data-bell="2"]').getAttribute('aria-pressed'),'false','a channel bell turns that channel off');
+assert.match(d.querySelector('[data-card="2"] .bm-chip').textContent,/Alerts off/);
 dom.window.close();
 process.exit(0);

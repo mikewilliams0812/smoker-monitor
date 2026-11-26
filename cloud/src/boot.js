@@ -15,7 +15,7 @@
       this.latest = r.latest; this.latestTs = r.latest ? r.latest.ts : 0;
       this.primaryId=r.primaryId; this.pieces=r.pieces; this.devices=r.devices; this.pit=r.pit; this.cook = r.cook; this.endPrompt=r.endPrompt; this.questions=r.questions||[]; this.setpoints=r.setpoints||[]; this.setpointStats=r.setpointStats||null; this.others=r.others||[]; this.cutProfiles=r.cutProfiles||{};
       this.staleDevices = r.staleDevices || [];
-      this.alarms = r.alarms || {}; this.warn = r.warn || {}; this.silencedUntil = r.silencedUntil || 0;
+      this.alarms = r.alarms || {}; this.warn = r.warn || {}; this.silencedUntil = r.silencedUntil || 0; this.alarmsOff = r.alarmsOff || null; this.pieceAlarmsOff = r.pieceAlarmsOff || {};
       this.pushover = r.pushover; this.ntfyTopic = r.ntfyTopic;
       const s = r.status; this.statusText = s && s.error ? 'Server: ' + s.error : (s && s.at && Date.now() - s.at > 5 * 60e3 ? 'Server last checked ' + Math.round((Date.now() - s.at) / 60e3) + ' min ago' : '');
     },
