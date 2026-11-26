@@ -2,6 +2,7 @@
 
 ## 8.0 — Phase 2
 
+- 2026-11-26 11:00 CST — Connector tool `edit_cook` (title, eating time, notes). Why: the eating time drives pull-by, and Claude could start and end a cook but not set it.
 - 2026-11-26 11:30 CST — "What happened here?" questions. The monitor notices lid opens, probe jumps, pit spikes and sags, and probe dropouts during a cook, and asks in plain words (piece and probe named). Quick answers, "Not sure" or your own words become a note at that moment; Dismiss adds nothing. Questions stay off the graph until answered and never ring the phone. Why: the overnight log had moments nobody could explain the next morning.
 - 2026-11-26 11:30 CST — Cut profiles for 13 cuts (ChatGPT's researched table: AmazingRibs, smoking-meat.com, USDA), editable under Pieces > Cut profiles and by the connector. New pieces take their target, start-probing temp, rest and stall range from the profile. Wrap defaults to none. Why: one brisket-shaped default was wrong for the round, ribs and poultry.
 - 2026-11-26 11:30 CST — Plan back from eating time: "To eat at 5:00 PM: pull Brisket by 3:00 PM", with on track, running late (and options) or early (rest in a dry cooler above 140°). Why: the eating time is the real deadline.

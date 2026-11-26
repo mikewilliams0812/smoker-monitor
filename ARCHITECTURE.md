@@ -148,7 +148,7 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 
 **Summary.** `endCook` builds and stores a plain-text journal: THE RESULT, AT A GLANCE, THE MEAT (one block per piece), TIMELINE. `/cooks?id=N` and `get_cook` show it.
 
-**Connector additions.** `list_questions`, `answer_question`, `dismiss_question`, `get_cut_profiles`, `update_cut_profile`, `mark_wrapped`, `mark_pulled`, `mark_served`. `set_pieces` accepts the strategy fields.
+**Connector additions.** `edit_cook`, `list_questions`, `answer_question`, `dismiss_question`, `get_cut_profiles`, `update_cut_profile`, `mark_wrapped`, `mark_pulled`, `mark_served`. `set_pieces` accepts the strategy fields.
 
 **Tests.** `node cloud/phase2.test.mjs` (separate process): detector shapes, throttling, note-skip, answer note time, open questions off the graph, profile edits surviving a re-migration, pull-by math, pulled/served, the summary, and migration of a database that already holds a Phase 1 cook.
 

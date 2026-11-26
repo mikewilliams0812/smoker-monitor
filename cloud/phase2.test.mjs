@@ -120,6 +120,9 @@ assert.equal(pieces.find(p=>p.id===11).rub,'SPG');
 // Wrapped now writes a note.
 const wrapped=await tool('mark_wrapped',{piece_id:11,method:'paper'});
 assert.match(wrapped.note,/^Wrapped Brisket in paper/);
+// edit_cook sets the eating time used for pull-by.
+const edited=await tool('edit_cook',{eat_at:new Date(Date.now()+6*3600e3).toISOString()});assert.ok(edited.eat_at>Date.now());
+assert.equal(edited.title,'Thanksgiving');
 // Pulled and served are their own moments.
 assert.match((await tool('mark_pulled',{piece_id:11})).note,/^Pulled Brisket/);
 assert.equal((await tool('mark_served')).ok,true);
