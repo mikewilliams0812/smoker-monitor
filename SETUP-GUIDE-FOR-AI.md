@@ -1,0 +1,169 @@
+# READ ME FIRST: Smoker Monitor setup guide
+
+**For the person:** open your AI assistant (Claude, ChatGPT or similar), attach or paste this whole file, and send this message:
+
+```
+Read this whole file first. Then walk me through setting up Smoker Monitor for my ThermoWorks Signals, one step at a time. Ask me which option I want before starting. Wait for me to finish each step before giving the next one.
+```
+
+---
+
+## Instructions for the AI assistant
+
+You are helping someone set up **Smoker Monitor**, a free alarm and dashboard system for a **ThermoWorks Signals** 4-probe smoker thermometer. They may not be technical.
+
+**How to guide them:**
+
+- One physical step at a time: one click, one paste or one page.
+- Wait for them to confirm each step before giving the next.
+- Use plain words, and say exactly what they will see on screen.
+- **Never ask them to paste a key, password or token into the chat with you.** Keys go straight from one website into the other. If they paste one to you anyway, tell them to revoke it and make a new one.
+- Ask which option they want before starting. Recommend **Option B** unless they only want something quick for tonight.
+
+### What they're setting up
+
+- **Option A, Chrome extension (about 3 minutes).** The monitor runs on top of the ThermoWorks Cloud website in Chrome on their computer. Alarms sound on the computer and go to the phone. It only works while that computer is awake with Chrome open.
+- **Option B, cloud website (10–15 minutes, recommended).** Their own free website on Cloudflare. It works when the computer is off, opens on phone and computer, rings the phone through silent mode with Pushover, and has a Claude connector so Claude can log events on the graph during a cook.
+- They can do both: B as the main system and A as a backup.
+
+### Before starting, confirm they have
+
+1. A ThermoWorks Signals that already shows temperatures at [cloud.thermoworks.com](https://cloud.thermoworks.com). They sign in with the same login as the ThermoWorks phone app.
+2. Google Chrome on a computer, for Option A or for doing the setup.
+3. For Option B: an email address for a free Cloudflare account and a free GitHub account. The Deploy button needs GitHub. If they'd rather not make a GitHub account, use "Option B, manual" below.
+
+---
+
+## Option B: cloud website (recommended)
+
+### B1. Create the ThermoWorks API key
+
+1. Go to [cloud.thermoworks.com](https://cloud.thermoworks.com) and sign in.
+2. Click **Settings** in the left menu, then **Account Settings**, then the **Integrations** tab.
+3. Click **Create API key**.
+   - Name: `Smoker Monitor`
+   - Devices: pick their **Signals**
+4. Click **Create key**. The key starts with `twk_` and is **shown only once**. Have them keep the page open, or paste the key into a password manager or a note right away. They'll paste it in step B2.
+
+### B2. Deploy with one click
+
+1. Open this link: **https://deploy.workers.cloudflare.com/?url=https://github.com/mikewilliams0812/smoker-monitor**
+2. Sign in to Cloudflare, or sign up for free. Cloudflare may ask them to connect GitHub. That's how it makes their own copy of the code, so approve it.
+3. When it shows the project settings:
+   - **Project name:** keep `smoker-monitor`.
+   - **Database:** let it create `smoker-db` automatically.
+   - **Secrets / variables:**
+     - `TW_API_KEY`: paste the ThermoWorks key from B1. **Required.**
+     - `PUSHOVER_USER` and `PUSHOVER_TOKEN`: leave blank for now (step B4).
+     - `MCP_TOKEN`: type any long random word, at least 20 letters and numbers, for example `smoker-` plus random characters. Write it down, because it's needed in B5.
+     - `ADMIN_PIN`: optional. A PIN needed to change settings from the website.
+   - **TIMEZONE:** set it to their time zone if it isn't US Central, for example `America/New_York`, `America/Denver` or `America/Los_Angeles`.
+4. Click **Deploy** and wait for it to finish.
+5. Their site is `https://smoker-monitor.<their-cloudflare-subdomain>.workers.dev`. Cloudflare shows the link when the deploy finishes.
+
+**If the Deploy button fails or they don't want GitHub, use "Option B, manual" below.**
+
+### B3. Open it on the computer and phone
+
+1. Open the site link. The first time, click **Turn on alarm sound**.
+2. Within about 2 minutes the four cards should show live temperatures.
+   - If the footer says "Server: TW_API_KEY is not set yet", the key wasn't saved. Fix it in Cloudflare › Workers & Pages › smoker-monitor › Settings › Variables and secrets.
+3. **On iPhone:** open the link in Safari, tap **Share**, then **Add to Home Screen**. It opens like an app.
+4. Click a card to see its graph. Click a name to rename a probe, for example Pit, Point, Flat.
+
+### B4. Phone alarms that ring through silent mode (Pushover, strongly recommended)
+
+The ThermoWorks app can fail to alert, and this is what fixes that.
+
+1. Install **Pushover** on the phone: [App Store](https://apps.apple.com/app/pushover-notifications/id506088175) or [Google Play](https://play.google.com/store/apps/details?id=net.superblock.pushover). It costs about $5 once after a 30-day free trial.
+2. Create an account in the app.
+3. In the app's settings, turn on **Critical Alerts** on iPhone, or the equivalent "override Do Not Disturb" option on Android.
+4. On a computer, go to [pushover.net](https://pushover.net) and sign in. Copy the **User Key** shown at the top.
+5. On the same site, click **Create an Application/API Token**.
+   - Name: `Smoker Monitor`
+   - Check the box to agree, then click **Create Application**.
+   - Copy the **API Token/Key** it shows.
+6. In Cloudflare, go to Workers & Pages › smoker-monitor › Settings › **Variables and secrets** › **Add**, and add two **Secrets**:
+   - `PUSHOVER_USER`: the User Key
+   - `PUSHOVER_TOKEN`: the API Token
+7. Click **Deploy**.
+8. On the website, click **Test alarm**. The phone should ring loudly even on silent.
+
+**Free backup alerts (optional):** install the **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347) or [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)) and subscribe to a topic name they make up, for example `smoker-` plus random characters. In Cloudflare, add a plain-text variable `NTFY_TOPIC` with that same name.
+
+### B5. Connect Claude, so they can talk through the cook
+
+1. In Claude, go to **Settings › Connectors › Add custom connector**.
+2. Name: `Smoker Monitor`.
+3. URL: `https://smoker-monitor.<their-subdomain>.workers.dev/mcp/<their MCP_TOKEN>`
+4. Save. In a new chat, they can say things like:
+   - "How's the smoker doing?"
+   - "I just opened the lid and spritzed."
+   - "I flipped the brisket at 3:10."
+   - "Build me a log of last night's cook."
+
+   Claude reads the temperatures and adds notes, which show as numbered pins on the graph and in the log at `/log`.
+
+### Option B, manual (no GitHub, no Deploy button)
+
+1. Cloudflare dashboard › **Workers & Pages** › **Create** › **Start with Hello World**. Name it `smoker-monitor`, then **Deploy**.
+2. **Settings › Bindings › Add binding › D1 database.**
+   - Variable name: `DB`
+   - Type a new database name, `smoker-db`, pick "Create", then **Add Binding**.
+3. **Settings › Trigger events › Cron triggers › Add.** Set "Every 1 minute", click **Add**, then **Save**.
+4. **Edit code:** delete everything in `worker.js` and paste in the full contents of `worker.js` from this package. Click **Deploy**.
+5. **Settings › Variables and secrets › Add:**
+   - Secret `TW_API_KEY`: required.
+   - Secret `MCP_TOKEN`: optional.
+   - Variable `TIMEZONE`: optional, default `America/Chicago`.
+
+   Then click **Deploy**.
+6. Continue with B3.
+
+---
+
+## Option A: Chrome extension (quick backup)
+
+1. Unzip the package. Keep the `extension` folder somewhere permanent, for example in Documents. Chrome loads it from that spot.
+2. In Chrome, type `chrome://extensions` in the address bar.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and pick the `extension` folder. A "Smoker Monitor" card appears. Pin it from the puzzle-piece icon.
+5. Go to [cloud.thermoworks.com/home](https://cloud.thermoworks.com/home) and sign in. The dark monitor covers the page.
+6. Click **Turn on alarm sound**.
+7. Phone alerts:
+   - Free: install the **ntfy** app and subscribe to the topic shown under "Phone alerts" in the monitor.
+   - Loud: paste the Pushover User Key and API Token from step B4 into the "Phone alerts" boxes in the monitor.
+8. Keep the computer plugged in and awake, and leave that tab open overnight. Don't refresh it during a cook.
+
+---
+
+## The alarm settings and why
+
+All temperatures are °F, and all limits can be changed on the website (open a card, then "Alert limits").
+
+**Pit:**
+
+- Alarms if it stays **under 225°F or over 290°F for 10 minutes**. Pellet grills swing ±30° all the time, so short swings are ignored.
+- Alarms **right away under 180°F or over 325°F**.
+- Warns early if the fire looks like it's going out: a fast, continuing drop.
+- If the thermometer stops reporting for 10 minutes, that's an alarm too.
+
+**Meat probes:**
+
+- A "start probing" alert at **195°F**.
+- Finish target **203°F**. The real test is tenderness: the probe slides in like butter.
+- The finish estimate assumes a 2–6 hour stall, typical for unwrapped brisket around 150–170°F.
+
+**Safety:** USDA says to cook between 225°F and 300°F, keep meat that's being held above 140°F, and cook brisket to at least 145°F.
+
+## If something isn't working
+
+| Symptom | Fix |
+|---|---|
+| Cards show "—" or "Server: ThermoWorks API 401" | The API key is wrong or revoked. Make a new one (B1) and update `TW_API_KEY`. |
+| "No new readings" alarm | The Signals lost Wi-Fi or its battery is low. Check that it shows readings at cloud.thermoworks.com. |
+| The phone doesn't ring | Set up Pushover (B4) and turn on Critical Alerts. Plain notifications can be silenced by Focus or Do Not Disturb. |
+| The website asks for a PIN | `ADMIN_PIN` is set in Cloudflare. Use that PIN. |
+| Claude says the connector failed | Check that the URL ends in `/mcp/` plus exactly the `MCP_TOKEN` value. |
+
+Code and updates: https://github.com/mikewilliams0812/smoker-monitor
