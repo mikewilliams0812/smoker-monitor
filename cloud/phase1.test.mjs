@@ -44,7 +44,10 @@ assert.equal(eta.best,undefined);assert.equal(eta.window.length,2);assert.equal(
 assert.equal(ctx.finishEstimate({...piece,stale:true},{},{start:60000},[],120000).window,undefined);
 const fire=vm.runInContext('('+src('server.js').split('function keepFire')[1].split('function flameOut')[0].replace(/^\(/,'function(')+')',ctx);
 assert.equal(fire([220,211],{low:225,high:290}),true);
-assert.equal(fire([211,215],{low:225,high:290}),false);
+const pitLimits={low:225,high:290};
+for(const wobble of [[211,215],[211,212,213],[211,213,212,214],[211,212,212,214],[211,null,213,214]])assert.equal(fire(wobble,pitLimits),true);
+assert.equal(fire([211,212,213,214],pitLimits),false);
+for(const inRange of [225,240,290])assert.equal(fire([inRange],pitLimits),false);
 const dashboard=readFileSync(new URL('../shared/monitor.js',import.meta.url),'utf8');
 vm.runInContext(dashboard.split('// End shared log filters.')[0],ctx);
 assert.equal(ctx.matchesLogEntry({kind:'Monitor',text:'Brisket · Stall started'},{kind:'Stall',query:'START',name:'Brisket'}),true);

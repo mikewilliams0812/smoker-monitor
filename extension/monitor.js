@@ -664,8 +664,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
         }
       });
-      if (S.flameout && S.ch[1].on) {const fo=flameOut(), values=series(1,now-12*60e3);if(fo)next.fire=fo;
-        else if(st.alarms.fire && (values.length<2 || values.at(-1).v<=values.at(-2).v))next.fire=st.alarms.fire;}
+      if (S.flameout && S.ch[1].on) {
+        if (st.alarms.fire) {
+          if (keepFire(series(1,now-12*60e3).map(p=>p.v),S.ch[1])) next.fire=st.alarms.fire;
+        } else {
+          const warning=flameOut();
+          if(warning) next.fire=warning;
+        }
+      }
       st.warn = warn;
       Object.keys(next).forEach(k => { if (!st.alarms[k]) note('Alarm: ' + next[k]); });
       Object.keys(st.alarms).forEach(k => { if (!next[k]) { note('Cleared: ' + st.alarms[k]); push('Back in range', st.alarms[k].split(' (now')[0] + ' — cleared', 'clear'); delete st.acked[k]; } });
@@ -679,6 +685,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       Object.keys(st.lastPush).forEach(k => { if (!next[k]) delete st.lastPush[k]; });
     }
     // Fire-out early warning: a pellet fire that is dying shows a steady, continued pit decline
+    function keepFire(values, limits) {
+      const latest = values.at(-1);
+      if (latest != null && (limits.low != null || limits.high != null) &&
+          latest >= (limits.low ?? -Infinity) && latest <= (limits.high ?? Infinity)) return false;
+      const tail = values.slice(-4);
+      const rising = tail.length === 4 && tail.every((v,i) => v != null && (!i || v > tail[i-1]));
+      return !rising;
+    }
     function flameOut() {
       const now = Date.now(), v = st.vals[1], c = S.ch[1]; if (v == null) return null;
       const s = series(1, now - 12 * 60e3); if (s.length < 8) return null;

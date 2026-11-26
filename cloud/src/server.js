@@ -82,11 +82,13 @@ async function recent(env, mins) {
   const { results } = await env.DB.prepare('SELECT * FROM readings WHERE ts >= ? ORDER BY ts').bind(Date.now() - mins * 60e3).all();
   return results;
 }
-function keepFire(values,c){
-  if(values.length<2)return true;
-  const [previous,now]=values.slice(-2);
-  const reentered=previous<c.low && now>=c.low && now<=c.high;
-  return !(now>previous || reentered);
+function keepFire(values, limits) {
+  const latest = values.at(-1);
+  if (latest != null && (limits.low != null || limits.high != null) &&
+      latest >= (limits.low ?? -Infinity) && latest <= (limits.high ?? Infinity)) return false;
+  const tail = values.slice(-4);
+  const rising = tail.length === 4 && tail.every((v,i) => v != null && (!i || v > tail[i-1]));
+  return !rising;
 }
 function flameOut(rows, c) {
   const now = Date.now(); const s = rows.filter(r => r.c1 != null && r.ts >= now - 12 * 60e3); if (s.length < 6) return null;
@@ -124,9 +126,12 @@ async function evaluate(env, S) {
     }
   });
   if (S.flameout && S.ch[1].on) {
-    const fo=flameOut(rows,S.ch[1]);
-    if(fo) next.fire=fo;
-    else if(st.alarms?.fire && keepFire(rows.map(r=>r.c1).filter(v=>v!=null),S.ch[1])) next.fire=st.alarms.fire;
+    if (st.alarms?.fire) {
+      if (keepFire(rows.map(r=>r.c1),S.ch[1])) next.fire=st.alarms.fire;
+    } else {
+      const warning=flameOut(rows,S.ch[1]);
+      if (warning) next.fire=warning;
+    }
   }
   for(const p of pieces){
     const reading=pieceTemperature(p.probes,devices,now);
