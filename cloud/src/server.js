@@ -23,7 +23,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -35,7 +35,7 @@ const SCHEMA = [...PIECE_SCHEMA,
 const readyDatabases=new WeakMap();
 async function ensureSchema(env) {
   if(!readyDatabases.has(env.DB)){
-    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
+    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).then(()=>migratePhase2(env)).catch(error=>{readyDatabases.delete(env.DB);throw error;});
     readyDatabases.set(env.DB,ready);
   }
   await readyDatabases.get(env.DB);
@@ -204,6 +204,7 @@ async function tick(env) {
   await checkCook(env,{ts:d?.times[pit?.channel],value:d?.vals[pit?.channel]});
   await updateEstimates(env,await activeCook(env),devices);
   const alarms = await evaluate(env, S);
+  await askQuestions(env,await activeCook(env),S,d?.id,!!(alarms.ch1||alarms.fire));
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
   const lastStatus = await kvGet(env, 'lastStatus', 0);
@@ -230,7 +231,7 @@ async function state(env, since) {
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
-    cook, endPrompt: await kvGet(env,'endPrompt',false),
+    cook, endPrompt: await kvGet(env,'endPrompt',false), questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -351,6 +352,12 @@ export default {
           await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=? AND ended_at IS NULL').bind(String(body.title).trim().slice(0,120),eat??null,String(body.notes||'').slice(0,2000),body.id).run();
           return json(await activeCook(env));
         }
+        if (p === '/api/questions/answer') { try { return json(await answerQuestion(env,body.id,body.answer)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/questions/dismiss') { try { return json(await dismissQuestion(env,body.id)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/pieces/pulled') { try { return json(await markPulled(env,await activeCook(env),body.id)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/cook/served') { try { return json(await markServed(env,await activeCook(env))); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension

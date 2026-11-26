@@ -1,4 +1,5 @@
-const REST = {brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:null};
+// Cut names (the cut_profiles table holds the editable defaults; these are the fallback rest times).
+const REST = {brisket:120,'pork butt':60,'pork belly':30,'beef ribs':60,ribs:15,'baby back ribs':15,chicken:15,'chicken thighs':10,'turkey breast':20,'chuck roast':60,'round roast':20,'tri-tip':15,other:null};
 const PIECE_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS pieces(id INTEGER PRIMARY KEY,cook_id INTEGER NOT NULL,name TEXT NOT NULL,cut TEXT NOT NULL,weight_lb REAL,thickness_in REAL,target REAL NOT NULL DEFAULT 203,probe_tender_start REAL NOT NULL DEFAULT 195,wrap_plan TEXT,notes TEXT,planned_rest INTEGER)',
   'CREATE TABLE IF NOT EXISTS piece_probes(piece_id INTEGER NOT NULL,device_id TEXT NOT NULL,channel INTEGER NOT NULL,spot TEXT,PRIMARY KEY(piece_id,device_id,channel))',
@@ -30,12 +31,13 @@ async function savePieces(env,cook,input,pit){
   const validProbe=p=>p && Number.isInteger(p.channel) && devices.some(d=>d.id===p.device_id && Object.hasOwn(d.vals,p.channel));
   if(pit && !validProbe(pit))throw Error('Choose an available pit probe.');
   const used=new Set(selected?[JSON.stringify([selected.device_id,selected.channel])]:[]);
-  const existing=await getPieces(env,cook.id);
+  const existing=await getPieces(env,cook.id), profiles=await cutProfiles(env);
   const statements=[], ids=new Set();
   for(const p of input){
     const cut=p.cut||'other',name=String(p.name||'').trim();
     if(!name || !Object.hasOwn(REST,cut))throw Error('Enter a piece name and valid cut.');
-    if(!['none','foil boat','foil','paper'].includes(p.wrap_plan||'none'))throw Error('Choose a wrap plan.');
+    const prof=profiles[cut]||{}, old=existing.find(row=>row.id===p.id)||{};
+    if(!['none','foil boat','foil','paper'].includes(p.wrap_plan||prof.wrap_default||'none'))throw Error('Choose a wrap plan.');
     const num=(key,def)=>{const value=p[key]===undefined?def:p[key];if(value==null||value==='')return null;
       if(!Number.isFinite(+value)||+value<0)throw Error('Enter a valid '+key+'.');return +value};
     const probes=p.probes||[];
@@ -43,8 +45,10 @@ async function savePieces(env,cook,input,pit){
     const id=p.id??Math.floor(Math.random()*Number.MAX_SAFE_INTEGER);
     if(ids.has(id)||(p.id!=null&&!existing.some(row=>row.id===id)))throw Error('Unknown or duplicate piece.');
     ids.add(id);
-    const fields=[name.slice(0,100),cut,num('weight_lb'),num('thickness_in'),num('target',203),num('probe_tender_start',195),p.wrap_plan||'none',String(p.notes||'').slice(0,2000),num('planned_rest',REST[cut])];
-    statements.push(env.DB.prepare('INSERT INTO pieces(id,cook_id,name,cut,weight_lb,thickness_in,target,probe_tender_start,wrap_plan,notes,planned_rest) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,cut=excluded.cut,weight_lb=excluded.weight_lb,thickness_in=excluded.thickness_in,target=excluded.target,probe_tender_start=excluded.probe_tender_start,wrap_plan=excluded.wrap_plan,notes=excluded.notes,planned_rest=excluded.planned_rest WHERE pieces.cook_id=excluded.cook_id').bind(id,cook.id,...fields));
+    const text=k=>p[k]===undefined?old[k]??null:(String(p[k]??'').trim().slice(0,300)||null);
+    const fields=[name.slice(0,100),cut,num('weight_lb'),num('thickness_in'),num('target',prof.target??203),num('probe_tender_start',prof.probe_tender_start??195),p.wrap_plan||prof.wrap_default||'none',String(p.notes||'').slice(0,2000),num('planned_rest',prof.rest_min!==undefined?prof.rest_min:REST[cut]),
+      p.wrap_at_temp===undefined?old.wrap_at_temp??null:num('wrap_at_temp'),text('rub'),text('spritz'),text('injection'),text('pit_setting')];
+    statements.push(env.DB.prepare('INSERT INTO pieces(id,cook_id,name,cut,weight_lb,thickness_in,target,probe_tender_start,wrap_plan,notes,planned_rest,wrap_at_temp,rub,spritz,injection,pit_setting) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,cut=excluded.cut,weight_lb=excluded.weight_lb,thickness_in=excluded.thickness_in,target=excluded.target,probe_tender_start=excluded.probe_tender_start,wrap_plan=excluded.wrap_plan,notes=excluded.notes,planned_rest=excluded.planned_rest,wrap_at_temp=excluded.wrap_at_temp,rub=excluded.rub,spritz=excluded.spritz,injection=excluded.injection,pit_setting=excluded.pit_setting WHERE pieces.cook_id=excluded.cook_id').bind(id,cook.id,...fields));
     statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(id));
     for(const probe of probes)statements.push(env.DB.prepare('INSERT INTO piece_probes VALUES(?,?,?,?)').bind(id,probe.device_id,probe.channel,String(probe.spot||'Probe '+probe.channel).slice(0,60)));
   }

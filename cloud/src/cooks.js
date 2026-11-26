@@ -19,7 +19,7 @@ async function endCook(env,id,rating,outcome) {
   if(!changed.meta.changes)return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
   await kvSet(env,'pitCycle',{blocked:true});
   await kvSet(env,'endPrompt',false);
-  return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
+  return saveSummary(env,id);
 }
 function pitCycle(old,reading,active,now) {
   const s={...old}, ts=reading?.ts, value=reading?.value;

@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cook history · Smoke Book</title><style>body{max-width:60rem;margin:auto;padding:1.5rem;background:var(--bg,#1b1e16);color:var(--text,#ece6d6);font:17px system-ui}a{color:var(--brass,#ebba79)}li{margin:1rem 0}svg{width:100%;height:auto}select{font:inherit}[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}body{font-family:"Barlow",system-ui,sans-serif}h1{font:900 32px/1.1 "Fraunces",Georgia,serif;letter-spacing:-.02em}h2{font-family:"League Spartan",system-ui,sans-serif;font-weight:800}button,select{min-height:44px}button{min-width:44px}</style>
-<a href="/">Live dashboard</a><h1>Smoke Book · Cook history</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ul></ul><section hidden><h2></h2><label>Graph <select></select></label><p id="archive-limit" role="status"></p><div id="graph"></div><ol></ol></section>
+<a href="/">Live dashboard</a><h1>Smoke Book · Cook history</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ul></ul><section hidden><h2></h2><label>Graph <select></select></label><pre id="summary" style="white-space:pre-wrap;font:inherit;background:var(--panel,#23281C);border:1px solid var(--line,#394030);border-radius:12px;padding:14px 16px" hidden></pre><p id="archive-limit" role="status"></p><div id="graph"></div><ol></ol></section>
 <script>
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
@@ -12,6 +12,7 @@ async function load(){
  const data=await fetch('/api/cooks/'+encodeURIComponent(id)).then(r=>r.json());if(!data.cook)return;
  document.querySelector('h2').textContent=data.cook.title;document.querySelector('section').hidden=false;
  document.querySelector('#archive-limit').textContent=data.message||'';
+ const sum=document.querySelector('#summary');if(data.cook.summary){sum.textContent=data.cook.summary;sum.hidden=false;}
  const select=document.querySelector('section select');for(let n=1;n<=4;n++)select.add(new Option('Channel '+n,'c'+n));
  const traces=new Map();for(const sample of data.samples){const k=JSON.stringify([sample.device_id,sample.channel]);if(!traces.has(k))traces.set(k,[]);traces.get(k).push({ts:sample.ts,[k]:sample.value})}
  for(const [k] of traces){const [id,ch]=JSON.parse(k);const piece=data.pieces.find(p=>p.probes.some(x=>x.device_id===id&&x.channel===ch));select.add(new Option((piece?.name||id)+' · CH '+ch,k))}

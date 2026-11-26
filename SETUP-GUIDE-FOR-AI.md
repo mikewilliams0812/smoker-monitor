@@ -172,11 +172,14 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 
 1. Choose **Start cook**. Enter the name and an optional eating date and time. If the pit stays above 150°F for ten minutes first, an **Untitled cook** starts automatically.
 2. Choose **Edit cook** to rename an automatic cook, change the eating time or save cook notes.
-3. Choose **Add a piece**. Select the cut, the pit probe and each probe in that piece. Name the spots, such as *flat* and *point*. A channel number belongs to a specific thermometer.
-4. Check **Planned rest**. The defaults are 120 minutes for brisket, 60 for pork butt, 30 for pork belly and 15 for ribs or chicken. Other cuts start blank. Clear the field to omit the pull-by time.
-5. Choose **Simple** for the pieces and pit health. Choose **Advanced** for the channel cards, graph, notes and editable alarms. **Appearance** offers System, Light and Dark independently of the view.
-6. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
-7. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. Open **Cook history** to review the graph later.
+3. Choose **Pieces**, then **Add a piece**. Select the cut, the pit probe and each probe in that piece. Name the spots, such as *flat* and *point*. A channel number belongs to a specific thermometer. Each piece gets a color that shows on its probe cards and graph line.
+4. The cut fills in the target, start-probing temperature and **Planned rest** from its cut profile. Change them for this piece if you like. To change the defaults for future cooks, open **Pieces → Cut profiles**. Clear **Planned rest** to omit the pull-by time.
+5. Optional: fill in rub, injection, spritz and pit setting. They show in the end-of-cook summary.
+6. During the cook, tap **Wrapped now** and **Pulled now** on a piece, and **Pieces → Served now** when you eat. They become notes and feed the summary.
+7. When a **Questions (n)** button appears, Smoke Book noticed something, like a lid open or a probe jump. Tap an answer, write your own, choose *Not sure*, or *Dismiss*. Answers land on the graph at that moment. Questions never ring the phone. Claude can answer them too through the connector.
+8. The dark **Advanced** view (probe cards, graph, log) is the main view. **Simple** shows one card per piece and pit health. **Look** switches Dark, Light or System.
+9. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
+10. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. The cook page in **Cook history** shows the summary and the graph.
 
 ### Adding another thermometer
 
