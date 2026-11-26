@@ -67,4 +67,4 @@ const themeTarget={dataset:{},style:{setProperty:(k,v)=>colors[k]=v}};
 const picker={};themeContext.smokerAppearance(themeTarget,false).bind(picker);
 assert.equal(themeTarget.dataset.appearance,'dark');assert.equal(picker.value,'system');
 picker.value='light';picker.onchange();assert.equal(themeTarget.dataset.appearance,'light');
-assert.equal(storage.get('smoker_appearance'),'light');assert.equal(colors['--text'],'#262c22');
+assert.equal(storage.get('smoker_appearance'),'light');assert.equal(colors['--text'],'#233321');

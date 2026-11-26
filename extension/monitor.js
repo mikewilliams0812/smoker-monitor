@@ -32,9 +32,10 @@ function visibleScale(values){
 // End graph scale.
 // Appearance is local to the browser, never part of a cook's shared settings.
 function smokerAppearance(target, updateMeta) {
+  const forest='#233321',cream='#F8E8C3',orange='#DB4B0B',tan='#D4A36D',rust='#AB3D20',ink='#292923';
   const palettes={
-    dark:{bg:'#1b1e16',panel:'#23281c',panel2:'#2b3123',line:'#515945',text:'#ece6d6',muted:'#b4b099',olive:'#aabc75',brass:'#dfbc63',ember:'#e18850',selected:'#302f20',alarmBg:'#3a1f17',alarmText:'#f2b8a8'},
-    light:{bg:'#f5f1e7',panel:'#fffdf7',panel2:'#e9e6d9',line:'#bbb9a7',text:'#262c22',muted:'#595e50',olive:'#455f31',brass:'#745416',ember:'#97491e',selected:'#f9efdc',alarmBg:'#fbe6df',alarmText:'#862d22'}
+    dark:{bg:forest,panel:ink,panel2:'#354431',line:'#847456',text:cream,muted:'#D8C7A5',olive:'#BCCFA5',brass:tan,ember:orange,selected:'#493523',alarmBg:'#522B21',alarmText:'#FFCCB8'},
+    light:{bg:cream,panel:'#FFFCF6',panel2:'#F2DFBA',line:'#887657',text:forest,muted:'#625542',olive:'#435B36',brass:'#795322',ember:orange,selected:'#FFE3C3',alarmBg:'#FCE1D6',alarmText:rust}
   };
   const media=window.matchMedia?.('(prefers-color-scheme: dark)');
   let choice='system';
@@ -117,7 +118,7 @@ function smokerAppearance(target, updateMeta) {
     const css = `
 #bm{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--maroon:#8E2A24;
   position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
-  font:400 15px/1.45 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  font:400 15px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #bm *{box-sizing:border-box}
 #bm .bm-appearance{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}#bm select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px}
 #bm[data-appearance=light] .bm-kind.k-Note{background:#ead69c;color:#3a3020}
@@ -128,10 +129,10 @@ body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
 #bm svg [fill="#A39E86"]{fill:var(--muted)}#bm svg [fill="#C9A13B"]{fill:var(--brass)}#bm svg [fill="#8E9A5A"]{fill:var(--olive)}
 #bm svg [fill="#C9672F"]{fill:var(--ember)}#bm svg [stroke="#C9672F"]{stroke:var(--ember)}
 
-#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#1b1e16;background:#e8d7ab}
+#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#F8E8C3;background:#233321;box-shadow:inset 0 -3px 0 #DB4B0B}
 #bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
-#bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid #c99a60;border-radius:14px;padding:20px}
-#bm .bm-piece h2{font-size:clamp(23px,4vw,38px);margin:0}#bm .bm-piece p:empty{display:none}
+#bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ember);border-radius:12px;padding:20px}
+#bm .bm-piece h2{font:900 clamp(24px,4vw,36px)/1.15 "Fraunces",Georgia,serif;letter-spacing:-.02em;margin:0}#bm .bm-piece h2 strong{font:700 clamp(36px,5vw,52px)/1 "Barlow",system-ui,sans-serif}#bm .bm-piece p:empty{display:none}
 #bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
 #bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}
 #bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
@@ -140,12 +141,12 @@ dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(44
 dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
 #bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
 #bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-#bm h1{margin:0;font:600 26px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}
 #bm .bm-clock{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-#bm button{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+#bm button{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
 #bm button:hover,#bm a.bm-btn:hover{border-color:var(--muted)}
-#bm a.bm-btn{font:600 14px/1 "Avenir Next","Helvetica Neue",sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
+#bm a.bm-btn{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
 #bm button:focus-visible,#bm input:focus-visible,#bm .bm-card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -157,9 +158,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-card.bm-alarm{border-color:#D2553A;background:var(--alarmBg)}
 #bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next",sans-serif;padding:0;width:100%;min-width:0}
+#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Barlow",system-ui,sans-serif;padding:0;width:100%;min-width:0}
 #bm input.bm-nm:hover,#bm input.bm-nm:focus{border-bottom-color:var(--muted);outline:none}
-#bm .bm-temp{font:600 64px/1 "Avenir Next Condensed","DIN Condensed","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
+#bm .bm-temp{font:700 clamp(36px,7vw,64px)/1 "Barlow",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
 #bm .bm-temp small{font-size:.42em;color:var(--muted);vertical-align:.95em;margin-left:2px}
 #bm .bm-chip{display:inline-block;font-size:13px;color:var(--olive);border:1px solid rgba(142,154,90,.45);border-radius:999px;padding:2px 10px;margin-top:2px}
 #bm .bm-line2{color:var(--muted);font-size:13px;margin-top:6px;min-height:19px}
@@ -167,33 +168,33 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-detail{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
 @media (max-width:1000px){#bm .bm-detail{grid-template-columns:1fr}}
 #bm .bm-dhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
-#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Barlow",system-ui,sans-serif}
 #bm .bm-ranges{margin-left:auto;display:flex;gap:4px}
 #bm .bm-ranges button{padding:6px 10px;font-size:13px;background:transparent}
 #bm .bm-ranges button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}
 #bm .bm-graph{position:relative}
 #bm svg.bm-big{display:block;width:100%;height:320px}
 #bm .bm-tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
-#bm .bm-side h3{margin:0 0 8px;font:600 15px "Avenir Next",sans-serif;color:var(--muted)}
+#bm .bm-side h3{margin:0 0 8px;font:600 15px "Barlow",system-ui,sans-serif;color:var(--muted)}
 #bm dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:14px}
 #bm dt{color:var(--muted)} #bm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #bm .bm-note{font-size:13px;color:var(--muted);line-height:1.5;border-left:2px solid var(--line);padding-left:10px;margin:0 0 16px}
-#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Avenir Next",sans-serif;margin:0 0 4px}
+#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Barlow",system-ui,sans-serif;margin:0 0 4px}
 #bm details{margin-top:4px;color:var(--muted);font-size:13px}
 #bm summary{cursor:pointer;list-style:none;padding:4px 0}
 #bm summary::-webkit-details-marker{display:none}
 #bm summary::before{content:"+ "} #bm details[open] summary::before{content:"\\2013 "}
 #bm .bm-lims{display:grid;grid-template-columns:1fr auto auto;gap:8px 8px;align-items:center;margin-top:8px}
-#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Avenir Next",sans-serif}
+#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Barlow",system-ui,sans-serif}
 #bm input.bm-key{width:100%}
 #bm .bm-notebar{display:flex;gap:8px;align-items:center;flex:1 1 320px;max-width:460px}
-#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Avenir Next",sans-serif}
+#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Barlow",system-ui,sans-serif}
 #bm footer{display:flex;gap:26px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
 #bm footer .bm-bad{color:var(--brass)}
 #bm .bm-tip.bm-tipnote{white-space:normal;width:300px;transform:translate(-50%,0);line-height:1.4;padding:9px 11px}
 #bm .bm-tip.bm-tipnote b{color:var(--brass)} #bm .bm-tip.bm-tipnote span{color:var(--muted);font-size:12px}
 #bm .bm-log{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
-#bm .bm-log h2{margin:0 0 10px;font:600 20px/1.1 "Avenir Next Condensed","Avenir Next",sans-serif}
+#bm .bm-log h2{margin:0 0 10px;font:800 20px/1.1 "League Spartan",system-ui,sans-serif}
 #bm .bm-log ol{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto}
 #bm .bm-log li{display:grid;grid-template-columns:86px 78px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
 #bm .bm-log li:first-child{border-top:0}
@@ -202,12 +203,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-kind.k-Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)}
 #bm .bm-kind.k-Alarm{color:var(--alarmText);border-color:#8E2A24}
 #bm .bm-kind.k-Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
-#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Avenir Next","Helvetica Neue",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)}
-#bmalarm button{margin-left:auto;font:700 18px "Avenir Next",sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
+#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Barlow",system-ui,sans-serif;box-shadow:3px 3px 0 #292923}
+#bmalarm button{margin-left:auto;font:700 18px "Barlow",system-ui,sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
 #bmflash{position:fixed;inset:0;z-index:2147483645;pointer-events:none;background:#C4362B;opacity:0;transition:opacity .15s}
-#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Avenir Next","Helvetica Neue",sans-serif;text-align:center;padding:24px}
-#bmstart button{font:700 22px "Avenir Next",sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
-#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
+#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Barlow",system-ui,sans-serif;text-align:center;padding:24px}
+#bm :is(button,select,a.bm-btn),#bmstart button{min-height:44px;min-width:44px}
+#bm #cook-action,#bmaddnote{background:#233321;color:#F8E8C3;border-color:var(--muted)}
+#bmstart button{font:700 22px "Barlow",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
+#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
     const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoke Book') document.title = 'Smoke Book'; }, 2000); document.title = 'Smoke Book';
@@ -403,7 +406,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function pieceCard(p) {
       const low=p.low,high=p.high;
       const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
-      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+      return `<article class="bm-piece"><h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
         ${missing}
         ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
@@ -817,7 +820,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (leaderFree()) { if (otherNote) { otherNote.remove(); otherNote = null; } start(); }
       else if (!otherNote) {
         otherNote = document.createElement('div');
-        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
+        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
         otherNote.textContent = 'Smoke Book is running in another tab';
         document.body.appendChild(otherNote);
       }

@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:49 CST — Applied forest, cream and burnt orange with brighter light-mode card surfaces and brand typography fallbacks.
+
 - 2026-11-26 09:48 CST — Added per-probe archive intervals and a shared 3,000-row cap with explicit truncation reporting.
 
 - 2026-11-26 09:47 CST — Excluded missing and stale probes from live piece temperatures and labeled probes without readings.
