@@ -7,7 +7,7 @@ main{max-width:860px;margin:0 auto;padding:28px 20px 80px}
 header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 h1{margin:0;font:600 28px/1 "Avenir Next Condensed","Avenir Next",sans-serif}
 a{color:var(--brass)} .muted{color:var(--muted)}
-.filters{display:flex;gap:6px;margin-left:auto}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .filters button{font:600 13px "Avenir Next",sans-serif;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer}
 .filters button[aria-pressed=true]{background:var(--panel);border-color:var(--muted)}
 h2{font:600 18px "Avenir Next Condensed","Avenir Next",sans-serif;color:var(--muted);margin:26px 0 8px}
@@ -19,11 +19,13 @@ time{color:var(--muted);font-variant-numeric:tabular-nums}
 .k.Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)} .k.Alarm{color:#F2B8A8;border-color:#8E2A24} .k.Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
 .temps{display:block;color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
 @media (max-width:600px){li{grid-template-columns:70px 1fr}li>span:last-child{grid-column:1/-1}}
-</style></head><body><main>
-<header><h1>Cook log</h1><a href="/">Back to the dashboard</a>
+[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}</style></head><body><main>
+<header><h1>Cook log</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="/">Back to the dashboard</a>
 <div class="filters" id="filters" aria-label="Filter cook log"></div></header>
 <p class="muted" id="sub">Loading…</p><div id="out"></div></main>
 <script>
+/* APPEARANCE */
+smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
 /* SHARED_LOG_FILTERS */
 let data = null, match=()=>true;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

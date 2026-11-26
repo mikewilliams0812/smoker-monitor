@@ -30,6 +30,26 @@ function visibleScale(values){
   return [quantile(.01)-10,quantile(.99)+10];
 }
 // End graph scale.
+// Appearance is local to the browser, never part of a cook's shared settings.
+function smokerAppearance(target, updateMeta) {
+  const palettes={
+    dark:{bg:'#1b1e16',panel:'#23281c',panel2:'#2b3123',line:'#515945',text:'#ece6d6',muted:'#b4b099',olive:'#aabc75',brass:'#dfbc63',ember:'#e18850',selected:'#302f20',alarmBg:'#3a1f17',alarmText:'#f2b8a8'},
+    light:{bg:'#f5f1e7',panel:'#fffdf7',panel2:'#e9e6d9',line:'#bbb9a7',text:'#262c22',muted:'#595e50',olive:'#455f31',brass:'#745416',ember:'#97491e',selected:'#f9efdc',alarmBg:'#fbe6df',alarmText:'#862d22'}
+  };
+  const media=window.matchMedia?.('(prefers-color-scheme: dark)');
+  let choice='system';
+  try{const stored=localStorage.getItem('smoker_appearance');if(['light','dark'].includes(stored))choice=stored;}catch{}
+  const apply=()=>{
+    const mode=choice==='system'?(media?.matches?'dark':'light'):choice;
+    target.dataset.appearance=mode;target.style.colorScheme=mode;
+    for(const [key,value] of Object.entries(palettes[mode]))target.style.setProperty('--'+key,value);
+    if(updateMeta)document.querySelector('meta[name="theme-color"]')?.setAttribute('content',palettes[mode].bg);
+  };
+  apply();media?.addEventListener?.('change',apply);
+  return {bind(select){select.value=choice;select.onchange=()=>{choice=select.value;try{localStorage.setItem('smoker_appearance',choice);}catch{}apply();};},
+    destroy(){media?.removeEventListener?.('change',apply);}};
+}
+// End appearance.
 // Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
@@ -99,13 +119,22 @@ function visibleScale(values){
   position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
   font:400 15px/1.45 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #bm *{box-sizing:border-box}
+#bm .bm-appearance{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}#bm select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px}
+#bm[data-appearance=light] .bm-kind.k-Note{background:#ead69c;color:#3a3020}
+#bm[data-appearance=light] .bm-pitlight span{filter:brightness(.55)}
+body:has(#bm[data-appearance=light]) dialog:has(form fieldset),body:has(#bm[data-appearance=light]) #bmstart{background:#f5f1e7;color:#262c22;color-scheme:light}
+body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
+#bm svg [stroke="#ECE6D6"]{stroke:var(--text)}#bm svg [stroke="#394030"],#bm svg [stroke="#2F3527"]{stroke:var(--line)}
+#bm svg [fill="#A39E86"]{fill:var(--muted)}#bm svg [fill="#C9A13B"]{fill:var(--brass)}#bm svg [fill="#8E9A5A"]{fill:var(--olive)}
+#bm svg [fill="#C9672F"]{fill:var(--ember)}#bm svg [stroke="#C9672F"]{stroke:var(--ember)}
+
 #bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#1b1e16;background:#e8d7ab}
 #bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
-#bm .bm-piece{background:#292e23;border:1px solid #49513d;border-top:3px solid #c99a60;border-radius:14px;padding:20px}
+#bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid #c99a60;border-radius:14px;padding:20px}
 #bm .bm-piece h2{font-size:clamp(23px,4vw,38px);margin:0}#bm .bm-piece p:empty{display:none}
 #bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
 #bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}
-#bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:#d5c6a8}
+#bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
 #bm select,#bm input,#bm button{max-width:100%}#bmfilters{display:flex;flex-wrap:wrap;gap:5px}
 dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(440px,94vw);overflow:auto;border-radius:14px;border:1px solid #5c634f;background:#272c20;color:#eee6d5;font:16px system-ui}
 dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
@@ -123,9 +152,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
-#bm .bm-card.bm-sel{border-color:var(--ember);background:#2A2A1D;box-shadow:inset 0 -3px 0 var(--ember)}
+#bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
 #bm .bm-card.bm-warn .bm-chip{color:var(--brass);border-color:rgba(201,161,59,.5)}
-#bm .bm-card.bm-alarm{border-color:#D2553A;background:#3A1F17}
+#bm .bm-card.bm-alarm{border-color:#D2553A;background:var(--alarmBg)}
 #bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next",sans-serif;padding:0;width:100%;min-width:0}
@@ -144,7 +173,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-ranges button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}
 #bm .bm-graph{position:relative}
 #bm svg.bm-big{display:block;width:100%;height:320px}
-#bm .bm-tip{position:absolute;pointer-events:none;background:#14170F;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
+#bm .bm-tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
 #bm .bm-side h3{margin:0 0 8px;font:600 15px "Avenir Next",sans-serif;color:var(--muted)}
 #bm dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:14px}
 #bm dt{color:var(--muted)} #bm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
@@ -171,7 +200,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-log time{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-kind{font-size:12px;border-radius:999px;padding:1px 8px;justify-self:start;border:1px solid var(--line);color:var(--muted)}
 #bm .bm-kind.k-Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)}
-#bm .bm-kind.k-Alarm{color:#F2B8A8;border-color:#8E2A24}
+#bm .bm-kind.k-Alarm{color:var(--alarmText);border-color:#8E2A24}
 #bm .bm-kind.k-Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
 #bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Avenir Next","Helvetica Neue",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)}
 #bmalarm button{margin-left:auto;font:700 18px "Avenir Next",sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
@@ -181,7 +210,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
-    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoker Monitor') document.title = 'Smoker Monitor'; }, 2000); document.title = 'Smoker Monitor';
+    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoker Monitor') document.title = 'Smoker Monitor'; }, 2000); document.title = 'Smoker Monitor';
     const flash = el('div', { id: 'bmflash' }); document.body.appendChild(flash);
     let banner = null;
 
@@ -486,7 +515,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header><h1>Smoker monitor</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<span class="bm-clock" id="bmclock"></span>
+        <header><h1>Smoker monitor</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
@@ -524,6 +553,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
+      appearance.bind(root.querySelector('[data-appearance-choice]'));
       root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
@@ -746,7 +776,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       version: VERSION, st, S, poll, push, render,
       destroy() {
         st.timers.forEach(clearInterval); clearInterval(titleTimer); document.title = oldTitle; sirenOff(); if (banner) banner.remove();
-        [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
+        appearance.destroy(); [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
         document.removeEventListener('visibilitychange', vis); window.removeEventListener('beforeunload', unload);
         try { st.audio && st.audio.close(); } catch (e) {}
         try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id === ME) localStorage.removeItem(LEAD); } catch (e) {}

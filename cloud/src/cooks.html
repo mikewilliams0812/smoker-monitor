@@ -1,7 +1,9 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cook history</title><style>body{max-width:60rem;margin:auto;padding:1.5rem;background:#1b1e16;color:#ece6d6;font:17px system-ui}a{color:#ebba79}li{margin:1rem 0}svg{width:100%;height:auto}select{font:inherit}</style>
-<a href="/">Live dashboard</a><h1>Cook history</h1><ul></ul><section hidden><h2></h2><label>Graph <select></select></label><div id="graph"></div><ol></ol></section>
+<title>Cook history</title><style>body{max-width:60rem;margin:auto;padding:1.5rem;background:var(--bg,#1b1e16);color:var(--text,#ece6d6);font:17px system-ui}a{color:var(--brass,#ebba79)}li{margin:1rem 0}svg{width:100%;height:auto}select{font:inherit}[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}</style>
+<a href="/">Live dashboard</a><h1>Cook history</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ul></ul><section hidden><h2></h2><label>Graph <select></select></label><div id="graph"></div><ol></ol></section>
 <script>
+/* APPEARANCE */
+smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
 async function load(){
  const id=new URLSearchParams(location.search).get('id');
  const cooks=await fetch('/api/cooks').then(r=>r.json());
@@ -15,7 +17,7 @@ async function load(){
  function draw(){const rows=(traces.get(select.value)||data.rows).filter(r=>r[select.value]!=null);if(!rows.length){graph.textContent='No readings for this probe.';return}
  let lo=Infinity,hi=-Infinity;for(const r of rows){lo=Math.min(lo,r[select.value]);hi=Math.max(hi,r[select.value])}
  const pts=rows.map(r=>[10+780*(r.ts-rows[0].ts)/Math.max(1,rows.at(-1).ts-rows[0].ts),190-160*(r[select.value]-lo)/Math.max(1,hi-lo)].join(',')).join(' ');
- graph.innerHTML='<svg viewBox="0 0 800 220" role="img" aria-label="Temperature through the cook"><polyline fill="none" stroke="#e9b073" stroke-width="3" points="'+pts+'"/></svg>';graph.append(document.createTextNode(lo+'° to '+hi+'° · '+new Date(rows[0].ts).toLocaleString()+' – '+new Date(rows.at(-1).ts).toLocaleString()))}
+ graph.innerHTML='<svg viewBox="0 0 800 220" role="img" aria-label="Temperature through the cook"><polyline fill="none" stroke="var(--ember)" stroke-width="3" points="'+pts+'"/></svg>';graph.append(document.createTextNode(lo+'° to '+hi+'° · '+new Date(rows[0].ts).toLocaleString()+' – '+new Date(rows.at(-1).ts).toLocaleString()))}
  select.onchange=draw;draw();
  for(const e of [...data.notes,...data.events].sort((a,b)=>a.ts-b.ts)){const li=document.createElement('li');li.textContent=new Date(e.ts).toLocaleTimeString()+' · '+e.text;document.querySelector('ol').append(li)}
 }load().catch(()=>document.body.append('Could not load cook history.'));

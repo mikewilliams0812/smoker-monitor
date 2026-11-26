@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:28 CST — Added system, light and dark appearance choices across the dashboard, history and full log.
+
 - 2026-11-26 09:27 CST — Covered migration, lifecycle and retention in real SQLite and added editable cook details and health thresholds.
 
 - 2026-11-26 09:23 CST — Added eight connector tools and restricted SQL reports to a single read query and 2,000 rows.

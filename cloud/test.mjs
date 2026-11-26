@@ -63,5 +63,10 @@ search.value='unmatched entry';search.dispatchEvent(new dom.window.Event('input'
 assert.equal(JSON.parse(dom.window.localStorage.getItem('cook_log_filters')).query,'unmatched entry');
 d.querySelector('[data-view-choice=simple]').click();
 assert.ok(d.querySelector('.bm-pitlight'));
+for (const mode of ['dark','light']) {
+  const picker=d.querySelector('[data-appearance-choice]');picker.value=mode;picker.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(d.querySelector('#bm').dataset.appearance,mode);
+  assert.equal(dom.window.localStorage.getItem('smoker_appearance'),mode);
+}
 dom.window.close();
 process.exit(0);
