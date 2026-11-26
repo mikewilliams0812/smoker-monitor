@@ -348,7 +348,7 @@
         </div></details>`;
     }
     function phoneSettings() {
-      if (R) return `<details data-d="phone"><summary>Phone alerts: ${R.pushover ? 'Pushover + ntfy' : 'ntfy only'}</summary><p class="bm-note" style="margin-top:8px">Phone alerts are sent by the server, so they keep working when this page is closed. ${R.pushover ? 'Pushover is connected and rings through silent mode.' : 'Add PUSHOVER_USER and PUSHOVER_TOKEN in Cloudflare to make alarms ring through silent mode.'} ${R.ntfyTopic ? 'ntfy topic: ' + esc(R.ntfyTopic) : ''}</p></details>`;
+      if(R)return `<details data-d="phone"><summary>Phone alerts</summary>${[['Pushover',R.pushover],['ntfy',R.ntfyTopic]].map(([name,on])=>`<p>${name}: ${on?'on':'not set up'} <button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'}>Test ${name}</button></p>`).join('')}<output aria-live="polite"></output></details>`;
       const p = S.pushover || {}; const on = p.user && p.token;
       return `<details data-d="phone"><summary>Phone alerts: ${on ? 'Pushover + ntfy' : 'ntfy only'}</summary>
         <p class="bm-note" style="margin-top:8px">Pushover can ring through silent mode and Sleep focus. Paste your user key and app token from pushover.net. Free alerts also go to the ntfy app, topic: ${esc(TOPIC)}</p>
@@ -356,6 +356,17 @@
       </details>`;
     }
 
+    function alarmsPanel(){
+      const c=S.ch[1];const field=k=>`<input type="number" aria-label="${k} pit limit" data-n="1" data-k="${k}" value="${c[k]??''}" style="width:5em">`;
+      const duration=k=>`<input type="number" min="1" data-duration="${k}" aria-label="${k} minutes" value="${S[k]}" style="width:4em">`;
+      return `<details data-d="alarms"><summary>Alarms</summary>
+        <p>Alarm if the pit stays under ${field('low')}° or over ${field('high')}° for ${duration('sustainMin')} minutes.</p>
+        <p>Alarm right away if the pit drops under ${field('hardLow')}° or goes over ${field('hardHigh')}°.</p>
+        <p>Alarm if there is no signal for ${duration('staleMin')} minutes.</p>
+        <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.</label>
+        ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
+        ${phoneSettings()}</details>`;
+    }
     function detail(n) {
       const c = S.ch[n], now = Date.now();
       let side = '';
@@ -367,7 +378,7 @@
           <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
-          <dt>Time in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl>
+          <dt>Pit in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '% of the last hour'}</dd></dl><p>How much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
         const m = meatInfo(n);
@@ -383,7 +394,7 @@
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
           ${bigGraph(n)}</div>
-        <div class="bm-side">${side}${limits(n)}${phoneSettings()}</div>
+        <div class="bm-side">${side}${limits(n)}</div>
       </section>`;
     }
 
@@ -401,8 +412,10 @@
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title) : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
+        ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
+        ${alarmsPanel()}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
@@ -427,6 +440,8 @@
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
+      root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
+      root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       const action=root.querySelector('#cook-action');
       if(action) action.onclick=async()=>{let res;
         if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}
@@ -514,7 +529,8 @@
           if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
         }
       });
-      if (S.flameout && S.ch[1].on && !next.ch1) { const fo = flameOut(); if (fo) next.fire = fo; }
+      if (S.flameout && S.ch[1].on) {const fo=flameOut(), values=series(1,now-12*60e3);if(fo)next.fire=fo;
+        else if(st.alarms.fire && (values.length<2 || values.at(-1).v<=values.at(-2).v))next.fire=st.alarms.fire;}
       st.warn = warn;
       Object.keys(next).forEach(k => { if (!st.alarms[k]) note('Alarm: ' + next[k]); });
       Object.keys(st.alarms).forEach(k => { if (!next[k]) { note('Cleared: ' + st.alarms[k]); push('Back in range', st.alarms[k].split(' (now')[0] + ' — cleared', 'clear'); delete st.acked[k]; } });

@@ -42,3 +42,6 @@ const piece={low:{value:155},cut:'brisket',target:203,probe_tender_start:195,pla
 const eta=ctx.finishEstimate(piece,{eat_at:10800000},{start:60000},[],120000);
 assert.equal(eta.best,undefined);assert.equal(eta.window.length,2);assert.equal(eta.pullBy,3600000);
 assert.equal(ctx.finishEstimate({...piece,stale:true},{},{start:60000},[],120000).window,undefined);
+const fire=vm.runInContext('('+src('server.js').split('function keepFire')[1].split('function flameOut')[0].replace(/^\(/,'function(')+')',ctx);
+assert.equal(fire([220,211],{low:225,high:290}),true);
+assert.equal(fire([211,215],{low:225,high:290}),false);

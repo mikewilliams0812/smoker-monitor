@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:19 CST — Added pit range guidance, editable alarms and individual phone delivery tests. Fixed premature fire-out clearing.
+
 - 2026-11-26 09:18 CST — Added deterministic stall entry and exit, saved stall history, finish windows and pull-by times.
 
 - 2026-11-26 09:17 CST — Added per-piece probe assignments, lowest readings, spreads, editable rest defaults and multi-device history.

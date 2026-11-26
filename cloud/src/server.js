@@ -76,6 +76,12 @@ async function recent(env, mins) {
   const { results } = await env.DB.prepare('SELECT * FROM readings WHERE ts >= ? ORDER BY ts').bind(Date.now() - mins * 60e3).all();
   return results;
 }
+function keepFire(values,c){
+  if(values.length<2)return true;
+  const [previous,now]=values.slice(-2);
+  const reentered=previous<c.low && now>=c.low && now<=c.high;
+  return !(now>previous || reentered);
+}
 function flameOut(rows, c) {
   const now = Date.now(); const s = rows.filter(r => r.c1 != null && r.ts >= now - 12 * 60e3); if (s.length < 6) return null;
   const v = s[s.length - 1].c1; const ref = s.find(r => r.ts >= now - 10 * 60e3); if (!ref || now - ref.ts < 8 * 60e3) return null;
@@ -108,32 +114,45 @@ async function evaluate(env, S) {
       if (lo) { const m = (now - st.since[k + 'lo']) / 60e3; if (m * 60e3 >= lim) next[k] = `${c.name} has been under ${c.low}° for ${Math.round(m)} min (now ${v.toFixed(0)}°)`; else warn[k] = `Running cool: under ${c.low}° for ${Math.floor(m)} of ${S.sustainMin} min`; }
     }
   });
-  if (S.flameout && S.ch[1].on && !next.ch1) { const fo = flameOut(rows, S.ch[1]); if (fo) next.fire = fo; }
+  if (S.flameout && S.ch[1].on) {
+    const fo=flameOut(rows,S.ch[1]);
+    if(fo) next.fire=fo;
+    else if(st.alarms?.fire && keepFire(rows.map(r=>r.c1).filter(v=>v!=null),S.ch[1])) next.fire=st.alarms.fire;
+  }
+  const active=await activeCook(env);
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  for(const p of await getPieces(env,active?.id)){
+    const reading=pieceTemperature(p.probes,devices,now);
+    if(reading.stale)continue;
+    for(const [kind,limit,msg] of [['tender',p.probe_tender_start,'Start probing for tenderness.'],['target',p.target,'The target has been reached.']]){
+      if(reading.low.value>=limit)next['piece/'+p.id+'/'+kind]=p.name+' reached '+limit+'°. '+msg;
+    }
+  }
   // lid-open guess: pit falls 25°+ between two readings while nothing else alarms
   if (rows.length >= 2) { const a = rows[rows.length - 2], b = rows[rows.length - 1]; if (a.c1 != null && b.c1 != null && a.c1 - b.c1 >= 25 && b.ts - a.ts <= 150e3) { const lastLid = await kvGet(env, 'lastLid', 0); if (now - lastLid > 10 * 60e3) { await logEvent(env, `Pit dropped ${(a.c1 - b.c1).toFixed(0)}° in a minute (${a.c1.toFixed(0)}° → ${b.c1.toFixed(0)}°). Lid open?`, b.ts); await kvSet(env, 'lastLid', now); } } }
 
   const prev = st.alarms || {}; const receipts = await kvGet(env, 'receipts', {}); const silencedUntil = await kvGet(env, 'silencedUntil', 0);
   const quiet = silencedUntil > now; const lastPush = await kvGet(env, 'lastPush', {});
-  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Smoker alarm', next[k], k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat' ? 'probe' : 'alarm'); lastPush[k] = now; } }
-  for (const k of Object.keys(prev)) if (!next[k]) { if (k === 'fire' && next.ch1) { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
+  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Smoker alarm', next[k], (k.startsWith('piece/') || k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat') ? 'probe' : 'alarm'); lastPush[k] = now; } }
+  for (const k of Object.keys(prev)) if (!next[k]) { if ((k === 'fire' && next.ch1) || k.startsWith('signal/') || k==='service') { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
   if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Smoker alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Smoker alarm', next[k], 'alarm'); }
   st.alarms = next; st.warn = warn;
   await kvSet(env, 'alarmState', st); await kvSet(env, 'receipts', receipts); await kvSet(env, 'lastPush', lastPush);
   return next;
 }
 // kind: alarm (Pushover emergency, repeats until acknowledged), probe, repeat (ntfy only), clear, test, status
-async function notify(env, title, message, kind) {
+async function notify(env, title, message, kind, verify=false) {
   let receipt = null;
   if (env.NTFY_TOPIC) {
     const pr = { alarm: 5, repeat: 5, test: 5, probe: 4, clear: 3, status: 2 }[kind] || 3;
-    try { await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: env.NTFY_TOPIC, title, message, priority: pr, tags: [kind === 'clear' ? 'white_check_mark' : kind === 'status' ? 'fire' : 'rotating_light'] }) }); } catch (e) {}
+    try { const response=await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: env.NTFY_TOPIC, title, message, priority: pr, tags: [kind === 'clear' ? 'white_check_mark' : kind === 'status' ? 'fire' : 'rotating_light'] }) }); if(verify && !response.ok)throw Error(); } catch (e) {if(verify)throw e;}
   }
   if (env.PUSHOVER_USER && env.PUSHOVER_TOKEN && kind !== 'repeat') {
     const f = new FormData(); f.append('token', env.PUSHOVER_TOKEN); f.append('user', env.PUSHOVER_USER); f.append('title', title); f.append('message', message);
     const pr = { alarm: 2, probe: 1, test: 1, clear: 0, status: -1 }[kind] ?? 0; f.append('priority', pr);
     if (pr === 2) { f.append('retry', '60'); f.append('expire', '3600'); f.append('sound', 'siren'); }
     if (pr === 1) f.append('sound', 'siren');
-    try { const r = await fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f }); const j = await r.json(); receipt = j.receipt || null; } catch (e) {}
+    try { const r = await fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f }); const j = await r.json(); if(verify && (!r.ok||j.status!==1))throw Error(); receipt = j.receipt || null; } catch (e) {if(verify)throw e;}
   }
   return receipt;
 }
@@ -302,6 +321,14 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
+        if (p === '/api/test' && body.channel) {
+          const channel=body.channel;
+          if(!['ntfy','pushover'].includes(channel))return json({error:'Unknown channel'},400);
+          if(channel==='ntfy'?!env.NTFY_TOPIC:!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN))return json({error:'This channel is not set up.'},400);
+          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN},'Test alarm','Smoker monitor test.','test',true);}
+          catch {return json({error:'The phone service did not accept the test.'},502);}
+          return json({ok:true});
+        }
         if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
       }
       return new Response('Not found', { status: 404 });
