@@ -12,7 +12,7 @@ async function load(){
  const data=await fetch('/api/cooks/'+encodeURIComponent(id)).then(r=>r.json());if(!data.cook)return;
  document.querySelector('h2').textContent=data.cook.title;document.querySelector('section').hidden=false;
  document.querySelector('#archive-limit').textContent=data.message||'';
- const sum=document.querySelector('#summary');if(data.cook.summary){sum.textContent=data.cook.summary;sum.hidden=false;}
+ const sum=document.querySelector('#summary');if(data.cook.summary){sum.textContent=data.cook.summary;sum.hidden=false;}else if(data.smoker?.lines?.length){sum.textContent='SMOKER SETTINGS\n'+data.smoker.lines.join('\n');sum.hidden=false;}
  const select=document.querySelector('section select');for(let n=1;n<=4;n++)select.add(new Option('Channel '+n,'c'+n));
  const traces=new Map();for(const sample of data.samples){const k=JSON.stringify([sample.device_id,sample.channel]);if(!traces.has(k))traces.set(k,[]);traces.get(k).push({ts:sample.ts,[k]:sample.value})}
  for(const [k] of traces){const [id,ch]=JSON.parse(k);const piece=data.pieces.find(p=>p.probes.some(x=>x.device_id===id&&x.channel===ch));select.add(new Option((piece?.name||id)+' · CH '+ch,k))}

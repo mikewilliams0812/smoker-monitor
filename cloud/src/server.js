@@ -23,7 +23,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -232,7 +232,7 @@ async function state(env, since) {
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
-    cook, endPrompt: await kvGet(env,'endPrompt',false), questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
+    cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -278,7 +278,7 @@ async function callTool(env, name, a = {}) {
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
     const pit10 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 10 * 60e3).map(r => r.c1); const pit60 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 60 * 60e3).map(r => r.c1);
     const av = xs => xs.length ? +(xs.reduce((p, q) => p + q, 0) / xs.length).toFixed(0) : null;
-    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, api: await kvGet(env, 'status', null) };
+    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, api: await kvGet(env, 'status', null) };
   }
   if (name === 'get_readings') {
     const from = a.from ? parseTime(a.from) : Date.now() - 3 * 3600e3, to = a.to ? parseTime(a.to) : Date.now(), every = Math.max(1, +a.every_minutes || 1);
@@ -359,6 +359,8 @@ export default {
         if (p === '/api/cook/served') { try { return json(await markServed(env,await activeCook(env))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/setpoint/delete') { try { return json(await deleteSetpoint(env,body.id)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension

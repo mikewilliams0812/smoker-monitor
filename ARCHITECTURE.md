@@ -152,4 +152,15 @@ All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algori
 
 **Tests.** `node cloud/phase2.test.mjs` (separate process): detector shapes, throttling, note-skip, answer note time, open questions off the graph, profile edits surviving a re-migration, pull-by math, pulled/served, the summary, and migration of a database that already holds a Phase 1 cook.
 
+## Smoker setting (setpoint)
+
+`cloud/src/setpoints.js` (built after `phase2.js`). Table `setpoints(id, ts, temp, source, cook_id)`, created with `CREATE TABLE IF NOT EXISTS`; nothing else changes.
+
+- Recorded by `set_smoker_temp` (connector), `POST /api/setpoint` (pit panel button) and removed by `delete_smoker_temp` / `POST /api/setpoint/delete`. Each change adds a note (source `setpoint`) unless a note within ±5 min already names that temperature.
+- `/api/state` returns `setpoints` (last 4 days plus the one in force before) and `setpointStats` for the active cook. The pit graph draws them as a dashed step line and widens its scale to keep the line in view.
+- `setpointStats` splits the cook into stretches at one setting. It leaves out the first 20 minutes of each stretch, then reports average, typical (median), usual range (10th–90th percentile), peaks, swing (standard deviation), offset from the setting and the share of readings within 15°. `reached_after_min` is the first reading within 5° of the setting. Stretches at the same setting are grouped.
+- Used by `get_status` (`smokerSetting`), `get_smoker_stats` (one cook or `all_cooks`), the cook archive (`setpoints`, `smoker`) and the end-of-cook summary (SMOKER SETTINGS).
+- `askQuestions` skips lid, spike and sag questions within 45 minutes after a setting change.
+- Tests: `node cloud/setpoints.test.mjs` (separate process).
+
 The Mac launcher recognizes both the current **Smoke Book** tab title and the previous **Smoker Monitor** title, including their alarm states.

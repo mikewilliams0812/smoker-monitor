@@ -19,6 +19,9 @@ const EXTRA_TOOLS=[
   ['mark_pulled','Record that a piece just came off the smoker. Adds a note with the time and its lowest temperature.',{piece_id:integerArg},['piece_id']],
   ['mark_served','Record that the food was just served (ends the rest). Adds a note.',{}],
   ['mark_wrapped','Record that a piece was just wrapped. Adds a note with the time and temperature.',{piece_id:integerArg,method:{enum:['foil boat','foil','paper']}},['piece_id']],
+  ['set_smoker_temp','Record what the smoker (Traeger) is set to. Use whenever the cook says they set or changed the smoker temperature. It draws on the pit graph as the setting line and adds a pin, and feeds the per-setting stats. time is when it was changed (ISO or HH:MM AM/PM local), default now. add_note false skips the pin when a note already says it.',{temp:{type:'number'},time:stringArg,add_note:{type:'boolean',default:true}},['temp']],
+  ['delete_smoker_temp','Remove a wrong smoker setting change by id (from get_smoker_stats or get_status).',{id:integerArg},['id']],
+  ['get_smoker_stats','How the pit actually runs at each smoker setting: average, typical (median), usual range (10th–90th percentile), peaks, swing (standard deviation), how far off the setting it runs, how often it stays within 15° of the setting, and how long it takes to get there. The first 20 minutes after each change are left out so the climb or drop does not count. Default: the active cook. cook_id for another cook, or all_cooks true to compare across the last 20 cooks.',{cook_id:integerArg,all_cooks:{type:'boolean'}}],
   ['query_db','Read cook data with one SELECT or WITH query. Returns up to 2,000 rows.',{sql:stringArg},['sql']]
 ].map(([name,description,properties,required=[]])=>({name,description,inputSchema:{...objectSchema(properties),required}}));
 
@@ -69,6 +72,14 @@ async function phaseTool(env,name,a){
     case 'mark_pulled':return markPulled(env,cook,a.piece_id);
     case 'mark_served':return markServed(env,cook);
     case 'mark_wrapped':return markWrapped(env,cook,a.piece_id,a.method??null);
+    case 'set_smoker_temp':{let ts=Date.now();if(a.time){ts=parseTime(a.time);}return setSmokerTemp(env,a.temp,ts,'claude',a.add_note!==false);}
+    case 'delete_smoker_temp':return deleteSetpoint(env,a.id);
+    case 'get_smoker_stats':{
+      if(a.all_cooks)return allCookSetpointStats(env);
+      const c=a.cook_id?await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(a.cook_id).first():cook;
+      if(!c)return {error:a.cook_id?'Cook not found.':'No cook is active. Pass cook_id or all_cooks.'};
+      const s=await cookSetpointStats(env,c);return {cook_id:c.id,title:c.title,current:s.segments.at(-1)?.temp??null,...s,lines:s.by_setting.map(setpointLine)};
+    }
     case 'query_db':return (await env.DB.prepare(readQuery(a.sql)).all()).results;
   }
 }

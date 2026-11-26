@@ -177,9 +177,10 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 5. Optional: fill in rub, injection, spritz and pit setting. They show in the end-of-cook summary.
 6. During the cook, tap **Wrapped now** and **Pulled now** on a piece, and **Pieces → Served now** when you eat. They become notes and feed the summary.
 7. When a **Questions (n)** button appears, Smoke Book noticed something, like a lid open or a probe jump. Tap an answer, write your own, choose *Not sure*, or *Dismiss*. Answers land on the graph at that moment. Questions never ring the phone. Claude can answer them too through the connector.
-8. The dark **Advanced** view (probe cards, graph, log) is the main view. **Simple** shows one card per piece and pit health. **Look** switches Dark, Light or System.
-9. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
-10. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. The cook page in **Cook history** shows the summary and the graph.
+8. Whenever you change the smoker's temperature, tap the **Pit** card, then **Set smoker temp**, or tell Claude ("I set it to 225"). For a change you forgot, type the time it happened. The pit graph shows the setting as a dashed line, and the pit panel shows how the pit really runs at each setting.
+9. The dark **Advanced** view (probe cards, graph, log) is the main view. **Simple** shows one card per piece and pit health. **Look** switches Dark, Light or System.
+10. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
+11. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. The cook page in **Cook history** shows the summary and the graph.
 
 ### Adding another thermometer
 

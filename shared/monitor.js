@@ -321,8 +321,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const s = series(n, t0).filter(p=>p.t<=end);
       if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
       if (!st.timeZoom && s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      const SP = window.SMOKER_REMOTE?.setpoints || []; // R is the right margin inside this function
       const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
-      const [lo,hi]=st.yZoom||visibleScale(s.map(p=>p.v));
+      // On the pit graph, keep the smoker setting line in view too.
+      const spIn = c.role === 'pit' ? SP.filter((p, i, a) => p.t <= end && (a[i + 1]?.t ?? Infinity) >= t0).map(p => p.temp) : [];
+      let [lo,hi]=st.yZoom||visibleScale(s.map(p=>p.v));
+      if(!st.yZoom&&spIn.length){lo=Math.min(lo,Math.min(...spIn)-8);hi=Math.max(hi,Math.max(...spIn)+8);}
       st.graphBounds={lo,hi,t0,end};
       const step=Math.max(1,Math.ceil((hi-lo)/8));
       const x=t=>L+(t-t0)/Math.max(1,end-t0)*iw,y=v=>T+ih-(v-lo)/(hi-lo)*ih;
@@ -335,6 +339,13 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (c.role === 'meat') {
         bands += `<rect x="${L}" width="${iw}" y="${y(STALL_HI)}" height="${y(STALL_LO) - y(STALL_HI)}" fill="#C9A13B" opacity=".12"/><text x="${L + 6}" y="${y(STALL_HI) + 15}" fill="#C9A13B" font-size="12">usual stall ${STALL_LO}–${STALL_HI}°</text>`;
         const tg = c.target || 203; bands += `<line x1="${L}" x2="${L + iw}" y1="${y(tg)}" y2="${y(tg)}" stroke="#C9672F" stroke-dasharray="6 6"/><text x="${L + 6}" y="${y(tg) - 6}" fill="#C9672F" font-size="12">finish ${tg}°</text>`;
+      }
+      if (c.role === 'pit' && SP.length) {
+        const sp = SP.slice().sort((a, b) => a.t - b.t); let d = '', labels = '';
+        sp.forEach((p, i) => { const a = Math.max(t0, p.t), b = Math.min(end, sp[i + 1]?.t ?? end); if (b <= a) return;
+          d += `${d ? 'L' : 'M'}${x(a).toFixed(1)},${y(p.temp).toFixed(1)}L${x(b).toFixed(1)},${y(p.temp).toFixed(1)}`;
+          if (x(b) - x(a) > 60) labels += `<text x="${x(a) + 4}" y="${y(p.temp) - 5}" fill="#7FB3C8" font-size="12">set ${Math.round(p.temp)}°</text>`; });
+        if (d) bands += `<path d="${d}" fill="none" stroke="#7FB3C8" stroke-width="1.6" stroke-dasharray="7 5"/>${labels}`;
       }
       let marks = '';
       st.marks = [];
@@ -403,7 +414,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function card(n) {
       const c = S.ch[n], v = st.vals[n];
       let cls = '', chip = '', line2 = '';
-      if (c.role === 'pit') { const p = pitInfo(); cls = p.cls; chip = p.chip; const a = avg(1, 10); line2 = a == null ? '' : `10-min average ${a.toFixed(0)}°`; }
+      if (c.role === 'pit') { const p = pitInfo(); cls = p.cls; chip = p.chip; const a = avg(1, 10), sp = smokerSetting(); line2 = [sp ? `Set ${Math.round(sp.temp)}°` : '', a == null ? '' : `10-min average ${a.toFixed(0)}°`].filter(Boolean).join('  ·  '); }
       else { const m = meatInfo(n); chip = m.chip; if (st.alarms['ch' + n]) cls = 'bm-alarm'; line2 = [m.rate != null ? `${m.rate >= 0 ? '+' : ''}${m.rate.toFixed(0)}°/hr` : '', m.eta ? `done ~${tstr(m.eta[0])}–${tstr(m.eta[1])}` : ''].filter(Boolean).join('  ·  '); }
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
       if (!c.on) chip = 'Alerts off';
@@ -525,6 +536,19 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
         ${phoneSettings()}</details>`;
     }
+    function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
+    function smokerPanel() {
+      if (!R) return '';
+      const sp = smokerSetting(), stats = R.setpointStats?.by_setting || [], segs = R.setpointStats?.segments || [];
+      const row = g => { const s = g.stats; if (!s) return `<li><b>Set ${g.temp}°</b> · not enough settled readings yet.</li>`;
+        const off = Math.round(s.offset), how = Math.abs(off) <= 3 ? 'right on it' : off > 0 ? off + '° hot' : -off + '° cool';
+        return `<li><b>Set ${g.temp}°</b> · runs ${how}<br><small>Average ${Math.round(s.average)}° · typical ${Math.round(s.typical)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · swing ±${Math.round(s.swing)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></li>`; };
+      return `<h3>Smoker setting</h3><p class="bm-eta">${sp ? 'Set to ' + Math.round(sp.temp) + '°' : 'Not recorded'}</p>
+        <p>${sp ? 'Since ' + esc(tstr(sp.t)) + '. ' : ''}<button data-setpoint>Set smoker temp</button></p>
+        ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
+        ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
+        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. Tell Claude when you change it, or tap the button.</p>`;
+    }
     function detail(n) {
       const c = S.ch[n], now = Date.now();
       let side = '';
@@ -537,6 +561,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
           <dt>Pit in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '% of the last hour'}</dd></dl><p>How much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
+          ${smokerPanel()}
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
         const m = meatInfo(n);
@@ -567,7 +592,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
       const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
       const last=st.events.filter(e=>/^Alarm:/.test(e.text)).sort((a,b)=>b.t-a.t)[0];
-      return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}</section>
+      return `<section class="bm-pitlight"><span style="color:${color}">●</span> Pit · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}${smokerSetting()?' · set '+Math.round(smokerSetting().temp)+'°':''}</section>
         ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
     }
     function render() {
@@ -626,6 +651,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         dialog.querySelector('[data-cuts]').onclick=()=>{dialog.close();cutProfilesDialog();};
       };
       const qb=root.querySelector('#bmquestions');if(qb)qb.onclick=questionsDialog;
+      root.querySelectorAll('[data-setpoint]').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+        const cur=smokerSetting();const temp=prompt('What is the smoker set to now? (°F)',cur?Math.round(cur.temp):'225');if(temp===null||!temp.trim())return;
+        const when=prompt('When did you change it? Leave blank for now, or type a time like 9:57 AM.','');if(when===null)return;
+        const res=await R.post('/api/setpoint',{temp:+temp,time:when.trim()||null});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      root.querySelectorAll('[data-setpoint-del]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Remove this setting change?'))return;
+        const res=await R.post('/api/setpoint/delete',{id:+b.dataset.setpointDel});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-wrapped]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const res=await R.post('/api/pieces/wrapped',{id:+b.dataset.wrapped});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-pulled]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Mark this piece as pulled off the smoker now?'))return;const res=await R.post('/api/pieces/pulled',{id:+b.dataset.pulled});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
