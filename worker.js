@@ -146,6 +146,7 @@ const EXTRA_TOOLS=[
   ['list_cooks','List saved cooks with their start and end times.',{}],
   ['get_cook','Return a cook and its log with one reading per probe per interval (default 5 minutes, minimum 1). Reports when the 3,000-row total limit is reached.',{id:integerArg,every_minutes:{type:'integer',minimum:1,default:5}},['id']],
   ['start_cook','Start a cook and return its record. Eating time is optional. started_at (ISO time, up to 3 days ago) backdates a cook that began before it was recorded.',{title:stringArg,eat_at:stringArg,started_at:stringArg},['title']],
+  ['edit_cook','Change the active cook: title, planned eating time (ISO, or empty to clear) and cook notes. The eating time drives the pull-by plan for each piece.',{title:stringArg,eat_at:{type:['string','null']},notes:stringArg}],
   ['end_cook','End the current cook and return the saved record.',{rating:{type:'integer',minimum:1,maximum:5},outcome:stringArg}],
   ['set_pieces','Save the complete piece list for this cook. Return pieces with assigned probes. Include existing piece IDs when editing.',{
     pieces:{type:'array',items:{...objectSchema({id:integerArg,name:stringArg,cut:{enum:Object.keys(REST)},weight_lb:{type:'number'},thickness_in:{type:'number'},target:{type:'number'},probe_tender_start:{type:'number'},planned_rest:{type:['integer','null']},wrap_plan:{enum:['none','foil boat','foil','paper']},notes:stringArg,wrap_at_temp:{type:'number'},rub:stringArg,spritz:stringArg,injection:stringArg,pit_setting:stringArg,probes:{type:'array',items:{...objectSchema({device_id:stringArg,channel:integerArg,spot:stringArg}),required:['device_id','channel']}}}),required:['name','probes']}},
@@ -182,6 +183,15 @@ async function phaseTool(env,name,a){
     case 'list_cooks':return (await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results;
     case 'get_cook':return await cookArchive(env,a.id,archiveMinutes(a.every_minutes,5))||{error:'Cook not found.'};
     case 'start_cook':return startCook(env,a.title,a.eat_at?Date.parse(a.eat_at):null,false,a.started_at?Date.parse(a.started_at):null);
+    case 'edit_cook':{
+      if(!cook)return {error:'No cook is active.'};
+      const eat=a.eat_at===undefined?cook.eat_at:(a.eat_at?Date.parse(a.eat_at):null);
+      if(eat!=null&&!Number.isFinite(eat))return {error:'Use an ISO time for eat_at, like 2026-11-26T17:00-06:00.'};
+      const title=a.title===undefined?cook.title:String(a.title||'').trim().slice(0,120)||cook.title;
+      const notes=a.notes===undefined?cook.notes:String(a.notes||'').slice(0,2000);
+      await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=?').bind(title,eat,notes,cook.id).run();
+      return activeCook(env);
+    }
     case 'end_cook':return cook?endCook(env,cook.id,a.rating,a.outcome):{error:'No cook is active.'};
     case 'set_pieces':return savePieces(env,cook,a.pieces,a.pit);
     case 'get_settings':{
