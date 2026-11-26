@@ -42,7 +42,7 @@
     if (document.getElementById('bm')) return;
     const S = loadSettings();
     const save = () => { if (R) { R.post('/api/settings', S); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
-    save();
+    if (!R) save();
 
     const st = {
       vals: { 1: null, 2: null, 3: null, 4: null }, lastChange: Date.now(), lastSig: '',
