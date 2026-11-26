@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 10:50 CST — Brought back the original overnight layout as the main view. Dark original colors and Avenir type are the default again, the big piece cards are gone from Advanced (pieces now live behind a Pieces button), probe cards keep the "Past the stall · +15°/hr · done ~11:46 AM" line, and each piece gets a color that shows on its probe cards, sparklines and graph line. Cook controls, Simple/Advanced and Look sit in one slim row; zoom and log filter buttons are smaller; the logo is bigger. Why: Mike found the Phase 1 layout much harder to read than the original that carried him through the night.
+
 - 2026-11-26 10:40 CST — A piece with one probe no longer says "Round is coolest." Added `keep_vars: true` to wrangler.jsonc. Why: the "coolest" line only means something with two or more probes, and keep_vars stops a future git deploy from wiping variables set in the dashboard (like NTFY_TOPIC).
 
 - 2026-11-26 10:20 CST — Applied the approved brand kit: primary badge logo in the header and as the app icon (/logo.svg, /icon.svg), approved palette (Burnt Orange #D44708, Warm Cream #FFE8BA, Bright White #FFFDF7 cards, Deep Forest theme color), and loaded the brand fonts (Fraunces, League Spartan, Barlow) from Google Fonts. Why: replaces the placeholder flame icon and provisional colors with Mike's approved kit.

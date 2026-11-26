@@ -34,11 +34,11 @@ function visibleScale(values){
 function smokerAppearance(target, updateMeta) {
   const forest='#233321',cream='#FFE8BA',orange='#D44708',tan='#D4A36D',rust='#AB3D20',ink='#292923';
   const palettes={
-    dark:{bg:forest,panel:ink,panel2:'#354431',line:'#847456',text:cream,muted:'#D8C7A5',olive:'#BCCFA5',brass:tan,ember:orange,selected:'#493523',alarmBg:'#522B21',alarmText:'#FFCCB8'},
+    dark:{bg:'#1B1E16',panel:'#23281C',panel2:'#2B3123',line:'#394030',text:'#ECE6D6',muted:'#A39E86',olive:'#8E9A5A',brass:'#C9A13B',ember:'#C9672F',selected:'#2A2A1D',alarmBg:'#3A1F17',alarmText:'#FFCCB8'},
     light:{bg:cream,panel:'#FFFDF7',panel2:'#F2DFBA',line:'#887657',text:forest,muted:'#625542',olive:'#435B36',brass:'#795322',ember:orange,selected:'#FFE3C3',alarmBg:'#FCE1D6',alarmText:rust}
   };
   const media=window.matchMedia?.('(prefers-color-scheme: dark)');
-  let choice='system';
+  let choice='dark';
   try{const stored=localStorage.getItem('smoker_appearance');if(['light','dark'].includes(stored))choice=stored;}catch{}
   const apply=()=>{
     const mode=choice==='system'?(media?.matches?'dark':'light'):choice;
@@ -118,7 +118,7 @@ function smokerAppearance(target, updateMeta) {
     const css = `
 #bm{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--maroon:#8E2A24;
   position:fixed;inset:0;z-index:2147483640;background:var(--bg);color:var(--text);overflow:auto;
-  font:400 15px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  font:400 15px/1.45 "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #bm *{box-sizing:border-box}
 #bm .bm-appearance{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}#bm select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px}
 #bm[data-appearance=light] .bm-kind.k-Note{background:#ead69c;color:#3a3020}
@@ -129,24 +129,32 @@ body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
 #bm svg [fill="#A39E86"]{fill:var(--muted)}#bm svg [fill="#C9A13B"]{fill:var(--brass)}#bm svg [fill="#8E9A5A"]{fill:var(--olive)}
 #bm svg [fill="#C9672F"]{fill:var(--ember)}#bm svg [stroke="#C9672F"]{stroke:var(--ember)}
 
-#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#FFE8BA;background:#233321;box-shadow:inset 0 -3px 0 #D44708}
+#bm nav{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}#bm nav button{border:0;border-radius:7px}#bm nav [aria-pressed=true]{background:var(--panel2);box-shadow:inset 0 -2px 0 var(--ember)}
 #bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
 #bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ember);border-radius:12px;padding:20px}
-#bm .bm-piece h2{font:900 clamp(24px,4vw,36px)/1.15 "Fraunces",Georgia,serif;letter-spacing:-.02em;margin:0}#bm .bm-piece h2 strong{font:700 clamp(36px,5vw,52px)/1 "Barlow",system-ui,sans-serif}#bm .bm-piece p:empty{display:none}
+#bm .bm-piece h2{font:900 clamp(24px,4vw,36px)/1.15 "Fraunces",Georgia,serif;letter-spacing:-.02em;margin:0}#bm .bm-piece h2 strong{font:700 clamp(36px,5vw,52px)/1 "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif}#bm .bm-piece p:empty{display:none}
+#bm .bm-cookbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14px}#bm .bm-cookbar b{color:var(--text);font-weight:600;font-size:16px;margin-right:4px}
+#bm .bm-cookbar button,#bm .bm-cookbar a.bm-btn,#bm .bm-zoom button,#bmfilters button,#bm nav button{padding:6px 11px;font-size:13px;min-height:34px;background:transparent}
+#bm .bm-cookbar .bm-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#bm .bm-zoom{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px}#bm .bm-zoom details{margin:0 0 0 8px}
+#bmfilters button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}#bmfilters{margin-bottom:8px}#bmfilters select,#bmfilters input{min-height:34px;font-size:13px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+#bm .bm-card.bm-haspiece{box-shadow:inset 4px 0 0 var(--pc)}#bm .bm-card.bm-haspiece.bm-sel{box-shadow:inset 4px 0 0 var(--pc),inset 0 -3px 0 var(--ember)}
+#bm .bm-tag{font-size:13px;font-weight:600;color:var(--pc);margin-top:6px}
+#bm .bm-side .bm-piece{background:none;border:0;padding:0}#bm .bm-side .bm-piece h2{font:600 22px/1.15 "Avenir Next Condensed","Barlow",sans-serif}#bm .bm-side .bm-piece h2 strong{font:inherit}#bm .bm-side .bm-piece p{margin:6px 0;font-size:14px}
 #bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
-#bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}
+#bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}#bm[data-view=advanced] .bm-pieces{display:none}
 #bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
 #bm select,#bm input,#bm button{max-width:100%}#bmfilters{display:flex;flex-wrap:wrap;gap:5px}
 dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(440px,94vw);overflow:auto;border-radius:14px;border:1px solid #5c634f;background:#272c20;color:#eee6d5;font:16px system-ui}
 dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
 #bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
 #bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}#bm .bm-logo{height:48px;width:auto;display:block}#bm .bm-logo+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}#bm .bm-logo{height:68px;width:auto;display:block}#bm .bm-logo+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #bm .bm-clock{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-#bm button{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+#bm button{font:600 14px/1 "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
 #bm button:hover,#bm a.bm-btn:hover{border-color:var(--muted)}
-#bm a.bm-btn{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
+#bm a.bm-btn{font:600 14px/1 "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block}
 #bm button:focus-visible,#bm input:focus-visible,#bm .bm-card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -158,9 +166,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-card.bm-alarm{border-color:#D2553A;background:var(--alarmBg)}
 #bm .bm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #bm .bm-ch{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Barlow",system-ui,sans-serif;padding:0;width:100%;min-width:0}
+#bm input.bm-nm{background:transparent;color:var(--text);border:0;border-bottom:1px dashed transparent;font:600 16px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;padding:0;width:100%;min-width:0}
 #bm input.bm-nm:hover,#bm input.bm-nm:focus{border-bottom-color:var(--muted);outline:none}
-#bm .bm-temp{font:700 clamp(36px,7vw,64px)/1 "Barlow",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
+#bm .bm-temp{font:600 clamp(40px,7vw,64px)/1 "Avenir Next Condensed","DIN Condensed","Barlow","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:8px 0 2px}
 #bm .bm-temp small{font-size:.42em;color:var(--muted);vertical-align:.95em;margin-left:2px}
 #bm .bm-chip{display:inline-block;font-size:13px;color:var(--olive);border:1px solid rgba(142,154,90,.45);border-radius:999px;padding:2px 10px;margin-top:2px}
 #bm .bm-line2{color:var(--muted);font-size:13px;margin-top:6px;min-height:19px}
@@ -168,33 +176,33 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-detail{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
 @media (max-width:1000px){#bm .bm-detail{grid-template-columns:1fr}}
 #bm .bm-dhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
-#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Barlow",system-ui,sans-serif}
+#bm .bm-dhead h2{margin:0;font:600 22px/1.1 "Avenir Next Condensed","Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif}
 #bm .bm-ranges{margin-left:auto;display:flex;gap:4px}
 #bm .bm-ranges button{padding:6px 10px;font-size:13px;background:transparent}
 #bm .bm-ranges button[aria-pressed=true]{background:var(--panel2);border-color:var(--muted)}
 #bm .bm-graph{position:relative}
 #bm svg.bm-big{display:block;width:100%;height:320px}
 #bm .bm-tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,-115%);display:none}
-#bm .bm-side h3{margin:0 0 8px;font:600 15px "Barlow",system-ui,sans-serif;color:var(--muted)}
+#bm .bm-side h3{margin:0 0 8px;font:600 15px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;color:var(--muted)}
 #bm dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:14px}
 #bm dt{color:var(--muted)} #bm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #bm .bm-note{font-size:13px;color:var(--muted);line-height:1.5;border-left:2px solid var(--line);padding-left:10px;margin:0 0 16px}
-#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Barlow",system-ui,sans-serif;margin:0 0 4px}
+#bm .bm-eta{font:600 22px/1.2 "Avenir Next Condensed","Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;margin:0 0 4px}
 #bm details{margin-top:4px;color:var(--muted);font-size:13px}
 #bm summary{cursor:pointer;list-style:none;padding:4px 0}
 #bm summary::-webkit-details-marker{display:none}
 #bm summary::before{content:"+ "} #bm details[open] summary::before{content:"\\2013 "}
 #bm .bm-lims{display:grid;grid-template-columns:1fr auto auto;gap:8px 8px;align-items:center;margin-top:8px}
-#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Barlow",system-ui,sans-serif}
+#bm input[type=number],#bm input.bm-key{width:72px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif}
 #bm input.bm-key{width:100%}
 #bm .bm-notebar{display:flex;gap:8px;align-items:center;flex:1 1 320px;max-width:460px}
-#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Barlow",system-ui,sans-serif}
+#bm input.bm-notein{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:500 14px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif}
 #bm footer{display:flex;gap:26px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
 #bm footer .bm-bad{color:var(--brass)}
 #bm .bm-tip.bm-tipnote{white-space:normal;width:300px;transform:translate(-50%,0);line-height:1.4;padding:9px 11px}
 #bm .bm-tip.bm-tipnote b{color:var(--brass)} #bm .bm-tip.bm-tipnote span{color:var(--muted);font-size:12px}
 #bm .bm-log{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
-#bm .bm-log h2{margin:0 0 10px;font:800 20px/1.1 "League Spartan",system-ui,sans-serif}
+#bm .bm-log h2{margin:0 0 10px;font:600 20px/1.1 "Avenir Next Condensed","Barlow",sans-serif}
 #bm .bm-log ol{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto}
 #bm .bm-log li{display:grid;grid-template-columns:86px 78px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
 #bm .bm-log li:first-child{border-top:0}
@@ -203,14 +211,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-kind.k-Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)}
 #bm .bm-kind.k-Alarm{color:var(--alarmText);border-color:#8E2A24}
 #bm .bm-kind.k-Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
-#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Barlow",system-ui,sans-serif;box-shadow:3px 3px 0 #292923}
-#bmalarm button{margin-left:auto;font:700 18px "Barlow",system-ui,sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
+#bmalarm{position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#8E2A24;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 32px;font:600 22px/1.25 "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;box-shadow:3px 3px 0 #292923}
+#bmalarm button{margin-left:auto;font:700 18px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;background:#fff;color:#5A1712;border:0;border-radius:10px;padding:14px 22px;cursor:pointer}
 #bmflash{position:fixed;inset:0;z-index:2147483645;pointer-events:none;background:#C4362B;opacity:0;transition:opacity .15s}
-#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Barlow",system-ui,sans-serif;text-align:center;padding:24px}
+#bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;text-align:center;padding:24px}
 #bm :is(button,select,a.bm-btn),#bmstart button{min-height:44px;min-width:44px}
 #bm #cook-action,#bmaddnote{background:#233321;color:#FFE8BA;border-color:var(--muted)}
-#bmstart button{font:700 22px "Barlow",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
-#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
+#bmstart button{font:700 22px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
+#bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
     const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoke Book') document.title = 'Smoke Book'; }, 2000); document.title = 'Smoke Book';
@@ -297,7 +305,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const W = 300, H = 42, t0 = s[0].t, t1 = s[s.length - 1].t || t0 + 1, vs = s.map(p => p.v);
       const lo = Math.min(...vs) - 2, hi = Math.max(...vs) + 2;
       const pts = s.map(p => `${((p.t - t0) / Math.max(1, t1 - t0) * W).toFixed(1)},${(H - (p.v - lo) / (hi - lo) * H).toFixed(1)}`).join(' ');
-      const col = n === st.sel ? '#C9672F' : '#A39E86';
+      const col = channelColor(n) || (n === st.sel ? '#C9672F' : '#A39E86');
       return `<svg class="bm-mini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${col}" stroke-width="1.6" points="${pts}"/></svg>`;
     }
     function bigGraph(n) {
@@ -331,7 +339,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (s.length > 1) {
         const d = st.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
         area = `<path d="${d}L${st.pts[st.pts.length - 1].x.toFixed(1)},${T + ih}L${st.pts[0].x.toFixed(1)},${T + ih}Z" fill="url(#bmgrad)"/>`;
-        line = `<path d="${d}" fill="none" stroke="#ECE6D6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        line = `<path d="${d}" fill="none" stroke="${channelColor(n)||'#ECE6D6'}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
         const l = st.pts[st.pts.length - 1]; line += `<circle cx="${l.x}" cy="${l.y}" r="5" fill="#C9672F" stroke="#1B1E16" stroke-width="2"/>`;
       }
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
@@ -380,6 +388,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
     }
 
+    const PIECE_COLORS=['#7FB3D5','#E0B84F','#B79BDB','#8FC27A','#E58FA0'];
+    function pieceColor(p){const i=(R?.pieces||[]).findIndex(x=>x.id===p.id);return PIECE_COLORS[(i<0?0:i)%PIECE_COLORS.length];}
+    function channelColor(n){const p=assignedPiece(n);return p?pieceColor(p):null;}
     function assignedPiece(n){
       if(!R || n===1)return null;
       return R.pieces?.find(p=>p.probes.some(x=>x.device_id===R.primaryId && x.channel===n));
@@ -392,11 +403,12 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
       if (!c.on) chip = 'Alerts off';
       const piece=assignedPiece(n);
-      if(piece){chip=piece.stale?'Last reading':piece.estimate?.state||'Waiting for readings';line2=piece.name+' · '+(piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot||'');}
-      return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''}" data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
+      if(piece&&piece.stale)chip='Last reading';
+      const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
+      return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
         <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"><span class="bm-ch">CH ${n}</span></div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
-        <span class="bm-chip">${esc(chip)}</span>
+        <span class="bm-chip">${esc(chip)}</span>${tag}
         <div class="bm-line2">${esc(line2)}</div>
         ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.id===R.primaryId)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
         ${mini(n)}
@@ -528,12 +540,13 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header>${R?'<img class="bm-logo" src="/logo.svg" alt="" width="66" height="48">':''}<h1>Smoke Book</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
+        <header>${R?'<img class="bm-logo" src="/logo.svg" alt="" width="94" height="68">':''}<h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
-        ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title)+' <button id="cook-edit">Edit cook</button>' : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
-        ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}<button data-piece="0">Add a piece</button></div>`:''}
+        ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>' : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a>
+          <span class="bm-right"><nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
+        ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${R && view==='simple'?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
@@ -562,7 +575,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelector('#bmtest').onclick = testAll;
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
-      root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=()=>editPiece(+b.dataset.piece));
+      root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=e=>{e.stopPropagation();editPiece(+b.dataset.piece);});
+      const pb=root.querySelector('#bmpieces');if(pb)pb.onclick=()=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>Pieces</h2><p>Each piece of meat owns its probes. Its color shows on the probe cards and the graph.</p>
+          ${(R.pieces||[]).map(p=>`<p><span style="color:${pieceColor(p)}">●</span> <b>${esc(p.name)}</b> · ${esc(p.cut)} · ${p.probes.map(x=>'CH '+x.channel+(x.spot?' '+esc(x.spot):'')).join(', ')||'no probes'} <button type="button" data-edit="${p.id}">Edit</button></p>`).join('')||'<p>No pieces yet.</p>'}
+          <p><button type="button" data-edit="0">Add a piece</button> <button value="close">Done</button></p></fieldset></form>`;
+        document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+        dialog.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{dialog.close();editPiece(+b.dataset.edit);});
+      };
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
@@ -820,7 +841,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if (leaderFree()) { if (otherNote) { otherNote.remove(); otherNote = null; } start(); }
       else if (!otherNote) {
         otherNote = document.createElement('div');
-        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
+        otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
         otherNote.textContent = 'Smoke Book is running in another tab';
         document.body.appendChild(otherNote);
       }
