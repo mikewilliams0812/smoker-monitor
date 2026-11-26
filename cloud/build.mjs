@@ -6,7 +6,7 @@ const shared = r('../shared/monitor.js');
 const appearance = shared.slice(shared.indexOf('// Appearance is local'), shared.indexOf('// End appearance.'));
 const themedPage = file => r(file).replace('/* APPEARANCE */', () => appearance);
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Smoker Monitor</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.svg">
+<title>Smoke Book</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.svg">
 <meta name="theme-color" content="#1B1E16"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>html,body{margin:0;background:#1B1E16}</style></head><body>
 <script>${r('./src/boot.js')}</script><script>${r('../shared/monitor.js')}</script><script>window.__smokerBoot();</script></body></html>`;

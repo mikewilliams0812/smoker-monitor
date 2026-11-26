@@ -50,7 +50,7 @@ function smokerAppearance(target, updateMeta) {
     destroy(){media?.removeEventListener?.('change',apply);}};
 }
 // End appearance.
-// Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
+// Smoke Book — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
 //  - Cloud mode (window.SMOKER_REMOTE set): runs on the Cloudflare website; readings, alarms and phone alerts come from the server.
@@ -210,7 +210,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
-    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoker Monitor') document.title = 'Smoker Monitor'; }, 2000); document.title = 'Smoker Monitor';
+    const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoke Book') document.title = 'Smoke Book'; }, 2000); document.title = 'Smoke Book';
     const flash = el('div', { id: 'bmflash' }); document.body.appendChild(flash);
     let banner = null;
 
@@ -524,7 +524,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header><h1>Smoker monitor</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
+        <header><h1>Smoke Book</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
@@ -674,7 +674,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const active = Object.keys(next).filter(k => !(st.acked[k] && st.acked[k] > now));
       if (active.length) {
         sirenOn(active.map(k => next[k]));
-        active.forEach(k => { if (!st.lastPush[k] || now - st.lastPush[k] > 5 * 60e3) { const first = fresh.includes(k) || !st.lastPush[k]; st.lastPush[k] = now; push('Smoker alarm', next[k], first ? 'alarm' : 'repeat'); } });
+        active.forEach(k => { if (!st.lastPush[k] || now - st.lastPush[k] > 5 * 60e3) { const first = fresh.includes(k) || !st.lastPush[k]; st.lastPush[k] = now; push('Alarm', next[k], first ? 'alarm' : 'repeat'); } });
       } else sirenOff();
       Object.keys(st.lastPush).forEach(k => { if (!next[k]) delete st.lastPush[k]; });
     }
@@ -703,24 +703,25 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const ctx = st.audio, o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
       o.type = 'square'; o.frequency.value = 900; lfo.frequency.value = 2; lg.gain.value = 450; lfo.connect(lg).connect(o.frequency);
       g.gain.value = 0.9; o.connect(g).connect(ctx.destination); o.start(); lfo.start();
-      let on = false; const fl = setInterval(() => { on = !on; flash.style.opacity = on ? '0.8' : '0'; document.title = on ? 'ALARM' : 'Smoker alarm'; }, 400);
+      let on = false; const fl = setInterval(() => { on = !on; flash.style.opacity = on ? '0.8' : '0'; document.title = on ? 'Smoke Book · ALARM' : 'Smoke Book'; }, 400);
       st.siren = { o, lfo, fl };
     }
     function sirenOff() {
       if (banner && !Object.keys(st.alarms).length) { banner.remove(); banner = null; }
       if (!st.siren) return; try { st.siren.o.stop(); st.siren.lfo.stop(); } catch (e) {}
-      clearInterval(st.siren.fl); flash.style.opacity = '0'; document.title = 'Smoker Monitor'; st.siren = null;
+      clearInterval(st.siren.fl); flash.style.opacity = '0'; document.title = 'Smoke Book'; st.siren = null;
     }
     function testAll() {
       if (R) { ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']); R.post('/api/test', {}); setTimeout(() => { sirenOff(); if (banner) { banner.remove(); banner = null; } }, 4000); return; }
       ensureAudio(); sirenOn(['Test alarm. If you hear this and your phone rings, you are set.']);
-      push('Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); note('Test alarm');
+      push('Test alarm', 'Smoke Book test. Phone alerts are working.', 'test'); note('Test alarm');
       setTimeout(() => { if (!Object.keys(st.alarms).length) { sirenOff(); if (banner) { banner.remove(); banner = null; } } }, 4000);
     }
 
     // ---------- phone push ----------
     // kind: alarm (first), repeat (every 5 min while active), clear, test, status, info
     function push(title, message, kind) {
+      title = 'Smoke Book · ' + title;
       const ntfyP = { alarm: 5, repeat: 5, test: 5, clear: 3, info: 3, status: 2 }[kind] || 3;
       const tag = { alarm: 'rotating_light', repeat: 'rotating_light', test: 'rotating_light', clear: 'white_check_mark', info: 'white_check_mark', status: 'fire' }[kind];
       fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: TOPIC, title, message, priority: ntfyP, tags: [tag] }) })
@@ -754,7 +755,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 
     // ---------- hide / show ----------
     let showBtn = null;
-    function hide() { root.hidden = true; sessionStorage.setItem(HIDE, '1'); showBtn = el('button', { id: 'bmshow', textContent: 'Show smoker monitor' }); showBtn.onclick = show; document.body.appendChild(showBtn); }
+    function hide() { root.hidden = true; sessionStorage.setItem(HIDE, '1'); showBtn = el('button', { id: 'bmshow', textContent: 'Show Smoke Book' }); showBtn.onclick = show; document.body.appendChild(showBtn); }
     function show() { root.hidden = false; sessionStorage.removeItem(HIDE); if (showBtn) { showBtn.remove(); showBtn = null; } render(); }
 
     // ---------- wake lock ----------
@@ -766,7 +767,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     // ---------- start ----------
     const go = () => { ensureAudio(); wake(); if (gate) gate.remove(); gate = null; if (!R) { note('Monitor started'); } if (!R) push('Monitor running', `Watching ${[1, 2, 3, 4].map(n => S.ch[n].name).join(', ')}.`, 'info'); poll(); };
     let gate = el('div', { id: 'bmstart' });
-    gate.innerHTML = '<div style="font:600 24px Avenir Next Condensed,Avenir Next,sans-serif">Smoker monitor</div><button id="bmgo">Turn on alarm sound</button><div style="color:#A39E86;max-width:420px">Phone alerts are already running. Click once so this device can sound the alarm too.</div>';
+    gate.innerHTML = '<div style="font:600 24px Avenir Next Condensed,Avenir Next,sans-serif">Smoke Book</div><button id="bmgo">Turn on alarm sound</button><div style="color:#A39E86;max-width:420px">Phone alerts are already running. Click once so this device can sound the alarm too.</div>';
     document.body.appendChild(gate);
     gate.querySelector('#bmgo').onclick = go;
     try { ensureAudio(); } catch (e) {}
@@ -802,7 +803,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       else if (!otherNote) {
         otherNote = document.createElement('div');
         otherNote.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next",sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px';
-        otherNote.textContent = 'Smoker monitor is running in another tab';
+        otherNote.textContent = 'Smoke Book is running in another tab';
         document.body.appendChild(otherNote);
       }
     }

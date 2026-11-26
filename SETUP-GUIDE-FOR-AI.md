@@ -1,16 +1,16 @@
-# READ ME FIRST: Smoker Monitor setup guide
+# READ ME FIRST: Smoke Book setup guide
 
 **For the person:** open your AI assistant (Claude, ChatGPT or similar), attach or paste this whole file, and send this message:
 
 ```
-Read this whole file first. Then walk me through setting up Smoker Monitor for my ThermoWorks Signals, one step at a time. Ask me which option I want before starting. Wait for me to finish each step before giving the next one.
+Read this whole file first. Then walk me through setting up Smoke Book for my ThermoWorks Signals, one step at a time. Ask me which option I want before starting. Wait for me to finish each step before giving the next one.
 ```
 
 ---
 
 ## Instructions for the AI assistant
 
-You are helping someone set up **Smoker Monitor**, a free alarm and dashboard system for a **ThermoWorks Signals** 4-probe smoker thermometer. They may not be technical.
+You are helping someone set up **Smoke Book**, a free alarm and dashboard system for a **ThermoWorks Signals** 4-probe smoker thermometer. They may not be technical.
 
 **How to guide them:**
 
@@ -41,7 +41,7 @@ You are helping someone set up **Smoker Monitor**, a free alarm and dashboard sy
 1. Go to [cloud.thermoworks.com](https://cloud.thermoworks.com) and sign in.
 2. Click **Settings** in the left menu, then **Account Settings**, then the **Integrations** tab.
 3. Click **Create API key**.
-   - Name: `Smoker Monitor`
+   - Name: `Smoke Book`
    - Devices: pick their **Signals** and each additional supported thermometer that appears under the same account
 4. Click **Create key**. The key starts with `twk_` and is **shown only once**. Have them keep the page open, or paste the key into a password manager or a note right away. They'll paste it in step B2.
 
@@ -80,7 +80,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 3. In the app's settings, turn on **Critical Alerts** on iPhone, or the equivalent "override Do Not Disturb" option on Android.
 4. On a computer, go to [pushover.net](https://pushover.net) and sign in. Copy the **User Key** shown at the top.
 5. On the same site, click **Create an Application/API Token**.
-   - Name: `Smoker Monitor`
+   - Name: `Smoke Book`
    - Check the box to agree, then click **Create Application**.
    - Copy the **API Token/Key** it shows.
 6. In Cloudflare, go to Workers & Pages › smoker-monitor › Settings › **Variables and secrets** › **Add**, and add two **Secrets**:
@@ -94,7 +94,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 ### B5. Connect Claude, so they can talk through the cook
 
 1. In Claude, go to **Settings › Connectors › Add custom connector**.
-2. Name: `Smoker Monitor`.
+2. Name: `Smoke Book`.
 3. URL: `https://smoker-monitor.<their-subdomain>.workers.dev/mcp/<their MCP_TOKEN>`
 4. Save. In a new chat, they can say things like:
    - "How's the smoker doing?"
@@ -127,7 +127,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
 1. Unzip the package. Keep the `extension` folder somewhere permanent, for example in Documents. Chrome loads it from that spot.
 2. In Chrome, type `chrome://extensions` in the address bar.
 3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and pick the `extension` folder. A "Smoker Monitor" card appears. Pin it from the puzzle-piece icon.
+4. Click **Load unpacked** and pick the `extension` folder. A "Smoke Book" card appears. Pin it from the puzzle-piece icon.
 5. Go to [cloud.thermoworks.com/home](https://cloud.thermoworks.com/home) and sign in. The dark monitor covers the page.
 6. Click **Turn on alarm sound**.
 7. Phone alerts:

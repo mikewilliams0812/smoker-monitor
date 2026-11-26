@@ -22,7 +22,7 @@
     async post(path, body) {
       const send = pin => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': pin || '' }, body: JSON.stringify(body) });
       let pin = localStorage.getItem('sm_pin') || ''; let res = await send(pin);
-      if (res.status === 401) { pin = prompt('Enter the PIN for this smoker monitor'); if (!pin) return res; localStorage.setItem('sm_pin', pin); res = await send(pin); }
+      if (res.status === 401) { pin = prompt('Enter the PIN for this Smoke Book'); if (!pin) return res; localStorage.setItem('sm_pin', pin); res = await send(pin); }
       return res;
     },
   };

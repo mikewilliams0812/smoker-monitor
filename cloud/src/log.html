@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cook log · Smoker Monitor</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cook log · Smoke Book</title>
 <link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
 <style>
 :root{--bg:#1B1E16;--panel:#23281C;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F}
@@ -20,7 +20,7 @@ time{color:var(--muted);font-variant-numeric:tabular-nums}
 .temps{display:block;color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
 @media (max-width:600px){li{grid-template-columns:70px 1fr}li>span:last-child{grid-column:1/-1}}
 [data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}</style></head><body><main>
-<header><h1>Cook log</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="/">Back to the dashboard</a>
+<header><h1>Smoke Book · Cook log</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="/">Back to the dashboard</a>
 <div class="filters" id="filters" aria-label="Filter cook log"></div></header>
 <p class="muted" id="sub">Loading…</p><div id="out"></div></main>
 <script>

@@ -19,6 +19,12 @@ const json=async(path,body)=>{const r=await call(path,body);const result=await r
 const tool=async(name,args={})=>(await json('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})).result;
 const tick=async()=>{let done;await W.scheduled({},env,{waitUntil:p=>done=p});await done;};
 try{
+  const manifest=await json('/manifest.webmanifest');
+  assert.equal(manifest.name,'Smoke Book');assert.equal(manifest.short_name,'Smoke Book');
+  for(const path of ['/','/log','/cooks']){
+    const page=await (await call(path)).text();assert.match(page,/<title>[^<]*Smoke Book[^<]*<\/title>/);
+    assert.match(page,/<h1>Smoke Book/);
+  }
   await json('/api/state');assert.equal(db.prepare('SELECT c1 FROM readings WHERE ts=42').get().c1,210);assert.equal(db.prepare('SELECT text FROM notes WHERE id=1').get().text,'Before upgrade');
   Math.random=()=>.5;
   for(let i=0;i<10;i++){await tick();now+=60000;}

@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:39 CST — Renamed the display to Smoke Book. The Mac launcher recognizes current and legacy tab titles.
+
 - 2026-11-26 09:33 CST — The main test command now includes the worker integration suite and a 2,000-row report limit assertion.
 
 - 2026-11-26 09:31 CST — Updated the architecture and setup guides for devices, cooks, estimates, alarms, appearance and connector tools.

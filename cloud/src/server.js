@@ -1,4 +1,4 @@
-// Smoker Monitor — Cloudflare Worker (server side)
+// Smoke Book — Cloudflare Worker (server side)
 // Every minute: read the Signals from the ThermoWorks Cloud API, save to D1, check alarms, alert the phone.
 // Also serves the dashboard (/), the cook log page (/log), a JSON API (/api/*) and a Claude connector (/mcp/<token>).
 //
@@ -140,15 +140,16 @@ async function evaluate(env, S) {
 
   const prev = st.alarms || {}; const receipts = await kvGet(env, 'receipts', {}); const silencedUntil = await kvGet(env, 'silencedUntil', 0);
   const quiet = silencedUntil > now; const lastPush = await kvGet(env, 'lastPush', {});
-  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Smoker alarm', next[k], (k.startsWith('piece/') || k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat') ? 'probe' : 'alarm'); lastPush[k] = now; } }
+  for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Alarm', next[k], (k.startsWith('piece/') || k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat') ? 'probe' : 'alarm'); lastPush[k] = now; } }
   for (const k of Object.keys(prev)) if (!next[k]) { if ((k === 'fire' && next.ch1) || k.startsWith('signal/') || k==='service') { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
-  if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Smoker alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Smoker alarm', next[k], 'alarm'); }
+  if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Alarm', next[k], 'alarm'); }
   st.alarms = next; st.warn = warn;
   await kvSet(env, 'alarmState', st); await kvSet(env, 'receipts', receipts); await kvSet(env, 'lastPush', lastPush);
   return next;
 }
 // kind: alarm (Pushover emergency, repeats until acknowledged), probe, repeat (ntfy only), clear, test, status
 async function notify(env, title, message, kind, verify=false) {
+  title = 'Smoke Book · ' + title;
   let receipt = null;
   if (env.NTFY_TOPIC) {
     const pr = { alarm: 5, repeat: 5, test: 5, probe: 4, clear: 3, status: 2 }[kind] || 3;
@@ -283,7 +284,7 @@ async function callTool(env, name, a = {}) {
   return { error: 'unknown tool ' + name };
 }
 async function mcp(req, env) {
-  if (req.method === 'GET') return new Response('Smoker Monitor MCP endpoint. Add this URL as a custom connector in Claude.', { status: 405, headers: { Allow: 'POST' } });
+  if (req.method === 'GET') return new Response('Smoke Book MCP endpoint. Add this URL as a custom connector in Claude.', { status: 405, headers: { Allow: 'POST' } });
   if (req.method !== 'POST') return new Response(null, { status: 405 });
   let msg; try { msg = await req.json(); } catch (e) { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
   const handle = async m => {
@@ -307,7 +308,7 @@ export default {
     try {
       if (p === '/' || p === '/index.html') return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/log') return new Response(LOG_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoker Monitor', short_name: 'Smoker', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
+      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
@@ -345,11 +346,11 @@ export default {
           const channel=body.channel;
           if(!['ntfy','pushover'].includes(channel))return json({error:'Unknown channel'},400);
           if(channel==='ntfy'?!env.NTFY_TOPIC:!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN))return json({error:'This channel is not set up.'},400);
-          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN},'Test alarm','Smoker monitor test.','test',true);}
+          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN},'Test alarm','Smoke Book test.','test',true);}
           catch {return json({error:'The phone service did not accept the test.'},502);}
           return json({ok:true});
         }
-        if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoker monitor test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
+        if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoke Book test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
       }
       return new Response('Not found', { status: 404 });
     } catch (e) { return json({ error: e.message }, 500); }

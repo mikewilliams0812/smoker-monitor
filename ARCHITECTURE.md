@@ -1,4 +1,4 @@
-# How Smoker Monitor is built
+# How Smoke Book is built
 
 This is the map of the pieces, how they connect, and where each one lives. Read this before changing anything.
 
@@ -80,7 +80,7 @@ smoker-monitor/
 6. Deploy the cloud version. Either:
    - `npx wrangler deploy` (needs Cloudflare login), or
    - Cloudflare › Worker › **Edit code** › paste `worker.js` › **Deploy**.
-7. Extension: `chrome://extensions` › reload arrow on Smoker Monitor › reload the ThermoWorks tab › click **Start**.
+7. Extension: `chrome://extensions` › reload arrow on Smoke Book › reload the ThermoWorks tab › click **Start**.
 
 ## Decisions and why
 
@@ -126,3 +126,5 @@ The minute job fetches the device list once. Each channel has a telemetry timest
 **Connector.** The existing tools remain available. The added tools are `list_cooks`, `get_cook`, `start_cook`, `end_cook`, `set_pieces`, `get_settings`, `get_estimates` and `query_db`. The report tool accepts a restricted read-only subset of SELECT/WITH, allows common reporting functions, excludes internal settings and returns at most 2,000 rows. The settings tool returns phone-channel availability.
 
 **Offline verification.** Run `node cloud/build.mjs`, then `node cloud/phase1.test.mjs` and `node cloud/worker-phase1.test.mjs`. The latter uses Node’s built-in SQLite on a current Node release and exercises the built worker with synthetic telemetry. Also run the existing `cloud/test.mjs` suite with its two dependencies installed as described above.
+
+The Mac launcher recognizes both the current **Smoke Book** tab title and the previous **Smoker Monitor** title, including their alarm states.
