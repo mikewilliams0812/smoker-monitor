@@ -1,4 +1,5 @@
 import "./phase1.test.mjs";
+import "./worker-phase1.test.mjs";
 import assert from "node:assert/strict";
 import Database from 'better-sqlite3';
 import { JSDOM } from 'jsdom';

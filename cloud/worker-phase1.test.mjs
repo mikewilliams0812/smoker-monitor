@@ -37,6 +37,8 @@ try{
   const archive=await json('/api/cooks/'+state.cook.id);assert.equal(archive.pieces.length,1);assert.ok(archive.samples.length);
   assert.equal((await tool('query_db',{sql:'DELETE FROM notes'})).isError,true);
   assert.equal((await tool('get_estimates')).isError,false);
+  const queryRows=JSON.parse((await tool('query_db',{sql:'SELECT a.ts FROM samples a CROSS JOIN samples b'})).content[0].text);
+  assert.equal(queryRows.length,2000);
   const ended=JSON.parse((await tool('end_cook',{rating:4,outcome:'Good'})).content[0].text);assert.equal(ended.rating,4);
   const saved=db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n;
   Math.random=()=>0;now+=61*86400000;await tick();assert.equal(db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n,saved);assert.equal(db.prepare('SELECT * FROM readings WHERE ts=42').get(),undefined);

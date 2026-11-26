@@ -32,8 +32,14 @@ const SCHEMA = [...PIECE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
 ];
-let schemaReady = false;
-async function ensureSchema(env) { if (schemaReady) return; await env.DB.batch(SCHEMA.map(q => env.DB.prepare(q))); schemaReady = true; }
+const readyDatabases=new WeakMap();
+async function ensureSchema(env) {
+  if(!readyDatabases.has(env.DB)){
+    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
+    readyDatabases.set(env.DB,ready);
+  }
+  await readyDatabases.get(env.DB);
+}
 async function kvGet(env, k, d) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r ? JSON.parse(r.v) : d; }
 async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, JSON.stringify(v)).run(); }
 async function getSettings(env) { const s = await kvGet(env, 'settings', null); return s && s.ch ? s : JSON.parse(JSON.stringify(DEFAULTS)); }
