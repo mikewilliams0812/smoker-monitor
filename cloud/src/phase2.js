@@ -213,12 +213,19 @@ async function markWrapped(env,cook,pieceId,method){
 }
 
 // Pulled and served are separate moments from "reached target": they come from the cook's own taps.
-async function markPulled(env,cook,pieceId){
+// at: when it came off (default now). For a past time the temperature is the lowest probe's last reading before then.
+async function markPulled(env,cook,pieceId,at=null){
   if(!cook)throw Error('No cook is active.');
   const p=(await getPieces(env,cook.id)).find(x=>x.id===pieceId);
   if(!p)throw Error('Piece not found.');
-  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
-  const temp=pieceTemperature(p.probes,devices,Date.now()).low?.value??null, now=Date.now();
+  const now=at??Date.now();
+  if(!Number.isFinite(now)||now>Date.now()+60000||now<cook.started_at)throw Error('Use a time during this cook, not in the future.');
+  let temp=null;
+  if(at==null){const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;temp=pieceTemperature(p.probes,devices,now).low?.value??null;}
+  else for(const probe of p.probes){
+    const r=await env.DB.prepare('SELECT value FROM samples WHERE device_id=? AND channel=? AND ts<=? AND ts>=? AND value IS NOT NULL ORDER BY ts DESC LIMIT 1').bind(probe.device_id,probe.channel,now,now-10*60000).first();
+    if(r&&(temp==null||r.value<temp))temp=r.value;
+  }
   await env.DB.prepare('UPDATE pieces SET pulled_at=?,pulled_temp=? WHERE id=?').bind(now,temp,p.id).run();
   const text=`Pulled ${p.name}${temp!=null?' at '+Math.round(temp)+'°':''}`;
   await env.DB.prepare('INSERT INTO notes(ts,text,source) VALUES(?,?,?)').bind(now,text,'web').run();
