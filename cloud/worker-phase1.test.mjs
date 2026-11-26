@@ -81,5 +81,19 @@ try{
   const saved=db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n;
   Math.random=()=>0;now+=61*86400000;await tick();assert.equal(db.prepare('SELECT COUNT(*) AS n FROM readings WHERE ts BETWEEN ? AND ?').get(ended.started_at,ended.ended_at).n,saved);assert.equal(db.prepare('SELECT * FROM readings WHERE ts=42').get(),undefined);
   assert.equal((await json('/api/state')).cook,null);assert.equal(db.prepare('SELECT text FROM notes WHERE id=1').get().text,'Before upgrade');
+  await json('/api/settings',{ch:{1:{low:215,high:290}}});
+  async function pitMinute(value){
+    now+=60000;pit=value;await tick();
+    return (await json('/api/state')).alarms;
+  }
+  for(const value of [260,255,250,245,240,235,230,225,220,215]) await pitMinute(value);
+  assert.ok((await pitMinute(205)).fire,'The fall from 260°F to 205°F triggers fire-out.');
+  for(const value of [203,207,203,207,203,207,203,207,203]){
+    assert.ok((await pitMinute(value)).fire,'Wobbles below range keep fire-out active while the ten-minute drop exceeds 5°F.');
+  }
+  const holding=await pitMinute(207);
+  assert.equal(holding.fire,undefined,'A full ten minutes holding below range clears fire-out.');
+  assert.ok(holding.ch1,'The separate low-pit alarm still applies.');
+  for(const value of [203,207,203,207,203,207])assert.equal((await pitMinute(value)).fire,undefined);
   console.log('Worker integration passed: migration, lifecycle, retention, device health, pieces and connector.');
 }finally{Date.now=realNow;globalThis.fetch=realFetch;Math.random=realRandom;db.close();}

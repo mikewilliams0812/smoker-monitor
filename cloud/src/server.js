@@ -82,13 +82,26 @@ async function recent(env, mins) {
   const { results } = await env.DB.prepare('SELECT * FROM readings WHERE ts >= ? ORDER BY ts').bind(Date.now() - mins * 60e3).all();
   return results;
 }
-function keepFire(values, limits) {
-  const latest = values.at(-1);
-  if (latest != null && (limits.low != null || limits.high != null) &&
-      latest >= (limits.low ?? -Infinity) && latest <= (limits.high ?? Infinity)) return false;
-  const tail = values.slice(-4);
-  const rising = tail.length === 4 && tail.every((v,i) => v != null && (!i || v > tail[i-1]));
-  return !rising;
+function keepFire(rows, limits) {
+  const latest = rows.at(-1);
+  if (latest?.c1 == null) return true;
+  if ((limits.low != null || limits.high != null) &&
+      latest.c1 >= (limits.low ?? -Infinity) && latest.c1 <= (limits.high ?? Infinity)) return false;
+
+  const tail = rows.slice(-4);
+  if (tail.length === 4 && tail.every((r,i) => r.c1 != null && (!i || r.c1 > tail[i-1].c1))) return false;
+
+  // Compare telemetry timestamps so a missed poll cannot shorten the window.
+  const cutoff = latest.ts - 10 * 60000;
+  const before = rows.findLast(r => r.ts <= cutoff && r.c1 != null);
+  if (!before) return true;
+  let reference = before.c1;
+  if (before.ts !== cutoff) {
+    const after = rows.find(r => r.ts > cutoff && r.c1 != null);
+    if (!after || after.ts - before.ts > 2 * 60000) return true;
+    reference += (after.c1 - before.c1) * (cutoff - before.ts) / (after.ts - before.ts);
+  }
+  return latest.c1 - reference < -5;
 }
 function flameOut(rows, c) {
   const now = Date.now(); const s = rows.filter(r => r.c1 != null && r.ts >= now - 12 * 60e3); if (s.length < 6) return null;
@@ -127,7 +140,7 @@ async function evaluate(env, S) {
   });
   if (S.flameout && S.ch[1].on) {
     if (st.alarms?.fire) {
-      if (keepFire(rows.map(r=>r.c1),S.ch[1])) next.fire=st.alarms.fire;
+      if (keepFire(rows,S.ch[1])) next.fire=st.alarms.fire;
     } else {
       const warning=flameOut(rows,S.ch[1]);
       if (warning) next.fire=warning;

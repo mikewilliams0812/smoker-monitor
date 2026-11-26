@@ -42,11 +42,14 @@ const piece={low:{value:155},cut:'brisket',target:203,probe_tender_start:195,pla
 const eta=ctx.finishEstimate(piece,{eat_at:10800000},{start:60000},[],120000);
 assert.equal(eta.best,undefined);assert.equal(eta.window.length,2);assert.equal(eta.pullBy,3600000);
 assert.equal(ctx.finishEstimate({...piece,stale:true},{},{start:60000},[],120000).window,undefined);
-const fire=vm.runInContext('('+src('server.js').split('function keepFire')[1].split('function flameOut')[0].replace(/^\(/,'function(')+')',ctx);
+const keepFire=vm.runInContext('('+src('server.js').split('function keepFire')[1].split('function flameOut')[0].replace(/^\(/,'function(')+')',ctx);
+const fire=(values,limits)=>keepFire(values.map((c1,i)=>({ts:i*60000,c1})),limits);
 assert.equal(fire([220,211],{low:225,high:290}),true);
 const pitLimits={low:225,high:290};
 for(const wobble of [[211,215],[211,212,213],[211,213,212,214],[211,212,212,214],[211,null,213,214]])assert.equal(fire(wobble,pitLimits),true);
 assert.equal(fire([211,212,213,214],pitLimits),false);
+assert.equal(fire([210,...Array(9).fill(205),205],pitLimits),false); // exactly -5°F
+assert.equal(fire([210,...Array(9).fill(204),204],pitLimits),true);
 for(const inRange of [225,240,290])assert.equal(fire([inRange],pitLimits),false);
 const dashboard=readFileSync(new URL('../shared/monitor.js',import.meta.url),'utf8');
 vm.runInContext(dashboard.split('// End shared log filters.')[0],ctx);
