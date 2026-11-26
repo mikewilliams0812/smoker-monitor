@@ -24,6 +24,8 @@ const DEFAULTS = {
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
 const SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
   'CREATE TABLE IF NOT EXISTS readings (ts INTEGER PRIMARY KEY, c1 REAL, c2 REAL, c3 REAL, c4 REAL, alarms TEXT)',
   'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL, source TEXT)',
   'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL)',
@@ -51,7 +53,7 @@ async function pollThermoWorks(env) {
 
 async function connectionRules(env,S) {
   const service = await kvGet(env,'deviceHealth',{devices:[],failures:0});
-  const cook = await kvGet(env,'activeCook',null);
+  const cook = await activeCook(env);
   const ids = cook?.deviceIds?.length ? cook.deviceIds : service.devices.filter(d=>d.signals).slice(0,1).map(d=>d.id);
   const memory = await kvGet(env,'healthMemory',{});
   const result = healthRules(cook,service.devices,ids,service,memory,S,Date.now());
@@ -144,13 +146,15 @@ async function tick(env) {
   const S = await getSettings(env);
   const r = await pollThermoWorks(env);
   if (r) await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4) VALUES (?,?,?,?,?)').bind(r.ts, r.vals[1], r.vals[2], r.vals[3], r.vals[4]).run();
+  const d = (await kvGet(env,'deviceHealth',{})).devices?.find(d=>d.signals);
+  await checkCook(env,{ts:d?.times[1],value:d?.vals[1]});
   const alarms = await evaluate(env, S);
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
   const lastStatus = await kvGet(env, 'lastStatus', 0);
   if (r && Date.now() - lastStatus > 3600e3) { await kvSet(env, 'lastStatus', Date.now()); await notify(env, 'Hourly check-in', [1, 2, 3, 4].map(n => `${S.ch[n].name} ${r.vals[n] ?? '—'}°`).join(', '), 'status'); }
   // keep 60 days
-  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM readings WHERE ts < ?').bind(Date.now() - 60 * 864e5).run();
+  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM readings WHERE ts < ? AND NOT EXISTS (SELECT 1 FROM cooks WHERE readings.ts >= started_at AND (ended_at IS NULL OR readings.ts <= ended_at))').bind(Date.now() - 60 * 864e5).run();
 }
 
 // ---------- API ----------
@@ -167,6 +171,7 @@ async function state(env, since) {
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
+    cook: await activeCook(env), endPrompt: await kvGet(env,'endPrompt',false),
     staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -259,11 +264,19 @@ export default {
       if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoker Monitor', short_name: 'Smoker', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
+      if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
+      if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
+        await ensureSchema(env);
+        if (p === '/api/cooks') return json((await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results);
+        const data=await cookArchive(env,Number(p.split('/').pop())); return json(data || {},data?200:404);
+      }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
       if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env)) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
       if (req.method === 'POST' && p.startsWith('/api/')) {
         if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
+        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at));
+        if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
           let n = 0;

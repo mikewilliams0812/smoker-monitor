@@ -363,6 +363,7 @@
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
+        ${R ? `<section><a class="bm-btn" href="/cooks">Cook history</a> ${R.cook ? esc(R.cook.title) : ''} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''} <button id="cook-action">${R.cook?'End cook':'Start cook'}</button></section>` : ''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
@@ -388,6 +389,12 @@
       root.querySelector('#bmtest').onclick = testAll;
       root.querySelector('#bmdl').onclick = downloadLog;
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
+      const action=root.querySelector('#cook-action');
+      if(action) action.onclick=async()=>{let res;
+        if(R.cook){if(!confirm('End this cook?'))return;res=await R.post('/api/cook/end',{id:R.cook.id});}
+        else {const title=prompt('Cook name','Untitled cook');if(title===null)return;const eat=prompt('Planned eating time (optional, for example 2026-11-26T18:00)');if(eat && !Number.isFinite(Date.parse(eat))){alert('Enter a valid date and time.');return;}res=await R.post('/api/cook/start',{title,eat_at:eat?Date.parse(eat):null});}
+        if(res.status>=400)alert('Could not save the cook.');await pollRemote();
+      };
       wireGraph(); tick();
     }
     function onEdit(e) {

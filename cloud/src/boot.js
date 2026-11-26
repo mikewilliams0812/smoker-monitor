@@ -13,6 +13,7 @@
       this.notes.splice(0, this.notes.length, ...r.notes);
       this.events.splice(0, this.events.length, ...r.events);
       this.latest = r.latest; this.latestTs = r.latest ? r.latest.ts : 0;
+      this.cook = r.cook; this.endPrompt=r.endPrompt;
       this.staleDevices = r.staleDevices || [];
       this.alarms = r.alarms || {}; this.warn = r.warn || {}; this.silencedUntil = r.silencedUntil || 0;
       this.pushover = r.pushover; this.ntfyTopic = r.ntfyTopic;

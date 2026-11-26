@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:15 CST — Added cook history, permanent in-cook retention, automatic starts and a manual end prompt.
+
 - 2026-11-26 09:12 CST — Added cook-gated device and service health alerts, stale banners and reading ages.
 
 All times US Central. First cook: brisket, Nov 25–26, 2026.
