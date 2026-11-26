@@ -343,7 +343,7 @@ export default {
         if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
         if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
-        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at));
+        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at,false,body.started_at ?? null));
         if(p==='/api/cook/edit'){
           const eat=body.eat_at;
           if(!String(body.title||'').trim() || eat!=null&&!Number.isFinite(eat))return json({error:'Choose a name and valid eating time.'},400);

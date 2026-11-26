@@ -138,7 +138,7 @@ const stringArg={type:'string'}, integerArg={type:'integer'};
 const EXTRA_TOOLS=[
   ['list_cooks','List saved cooks with their start and end times.',{}],
   ['get_cook','Return a cook and its log with one reading per probe per interval (default 5 minutes, minimum 1). Reports when the 3,000-row total limit is reached.',{id:integerArg,every_minutes:{type:'integer',minimum:1,default:5}},['id']],
-  ['start_cook','Start a cook and return its record. Eating time is optional.',{title:stringArg,eat_at:stringArg},['title']],
+  ['start_cook','Start a cook and return its record. Eating time is optional. started_at (ISO time, up to 3 days ago) backdates a cook that began before it was recorded.',{title:stringArg,eat_at:stringArg,started_at:stringArg},['title']],
   ['end_cook','End the current cook and return the saved record.',{rating:{type:'integer',minimum:1,maximum:5},outcome:stringArg}],
   ['set_pieces','Save the complete piece list for this cook. Return pieces with assigned probes. Include existing piece IDs when editing.',{
     pieces:{type:'array',items:{...objectSchema({id:integerArg,name:stringArg,cut:{enum:Object.keys(REST)},weight_lb:{type:'number'},thickness_in:{type:'number'},target:{type:'number'},probe_tender_start:{type:'number'},planned_rest:{type:['integer','null']},wrap_plan:{enum:['none','foil boat','foil','paper']},notes:stringArg,probes:{type:'array',items:{...objectSchema({device_id:stringArg,channel:integerArg,spot:stringArg}),required:['device_id','channel']}}}),required:['name','probes']}},
@@ -166,7 +166,7 @@ async function phaseTool(env,name,a){
   switch(name){
     case 'list_cooks':return (await env.DB.prepare('SELECT * FROM cooks ORDER BY started_at DESC').all()).results;
     case 'get_cook':return await cookArchive(env,a.id,archiveMinutes(a.every_minutes,5))||{error:'Cook not found.'};
-    case 'start_cook':return startCook(env,a.title,a.eat_at?Date.parse(a.eat_at):null);
+    case 'start_cook':return startCook(env,a.title,a.eat_at?Date.parse(a.eat_at):null,false,a.started_at?Date.parse(a.started_at):null);
     case 'end_cook':return cook?endCook(env,cook.id,a.rating,a.outcome):{error:'No cook is active.'};
     case 'set_pieces':return savePieces(env,cook,a.pieces,a.pit);
     case 'get_settings':{
@@ -183,9 +183,14 @@ async function phaseTool(env,name,a){
 }
 
 const activeCook = env => env.DB.prepare('SELECT * FROM cooks WHERE ended_at IS NULL').first();
-async function startCook(env,title,eat,automatic=false) {
-  const now=Date.now();
+async function startCook(env,title,eat,automatic=false,startedAt=null) {
+  let now=Date.now();
   if (eat != null && !Number.isFinite(eat)) throw Error('Choose a valid eating time.');
+  // A cook can be started late and backdated (up to 3 days) so its earlier readings belong to it.
+  if (startedAt != null) {
+    if (!Number.isFinite(startedAt) || startedAt > now || now - startedAt > 3 * 864e5) throw Error('Choose a start time in the last 3 days.');
+    now = startedAt;
+  }
   const r=await env.DB.prepare('INSERT OR IGNORE INTO cooks(title,started_at,eat_at) VALUES(?,?,?)')
     .bind(String(title || 'Untitled cook').slice(0,120),now,eat ?? null).run();
   if (r.meta.changes) await logEvent(env,automatic?'Cook started automatically at '+tstr(now):'Cook started at '+tstr(now),now);
@@ -692,7 +697,7 @@ export default {
         if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
         if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
-        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at));
+        if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at,false,body.started_at ?? null));
         if(p==='/api/cook/edit'){
           const eat=body.eat_at;
           if(!String(body.title||'').trim() || eat!=null&&!Number.isFinite(eat))return json({error:'Choose a name and valid eating time.'},400);

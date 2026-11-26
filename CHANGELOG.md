@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 10:10 CST — A cook can be started with a past start time (up to 3 days back, from the connector or the API). Why: Phase 1 went live mid-cook, and the cook already on the smoker needed its earlier readings. Test: `node cloud/backdate.test.mjs` (separate process, it shares worker state otherwise).
+
 - 2026-11-26 09:57 CST — Allowed the server fire-out alarm to recover at a steady low setting while preserving the independent low-pit alarm.
 
 - 2026-11-26 09:49 CST — Applied forest, cream and burnt orange with brighter light-mode card surfaces and brand typography fallbacks.

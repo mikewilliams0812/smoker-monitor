@@ -1,7 +1,12 @@
 const activeCook = env => env.DB.prepare('SELECT * FROM cooks WHERE ended_at IS NULL').first();
-async function startCook(env,title,eat,automatic=false) {
-  const now=Date.now();
+async function startCook(env,title,eat,automatic=false,startedAt=null) {
+  let now=Date.now();
   if (eat != null && !Number.isFinite(eat)) throw Error('Choose a valid eating time.');
+  // A cook can be started late and backdated (up to 3 days) so its earlier readings belong to it.
+  if (startedAt != null) {
+    if (!Number.isFinite(startedAt) || startedAt > now || now - startedAt > 3 * 864e5) throw Error('Choose a start time in the last 3 days.');
+    now = startedAt;
+  }
   const r=await env.DB.prepare('INSERT OR IGNORE INTO cooks(title,started_at,eat_at) VALUES(?,?,?)')
     .bind(String(title || 'Untitled cook').slice(0,120),now,eat ?? null).run();
   if (r.meta.changes) await logEvent(env,automatic?'Cook started automatically at '+tstr(now):'Cook started at '+tstr(now),now);
