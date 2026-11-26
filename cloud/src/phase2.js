@@ -158,6 +158,8 @@ async function askQuestions(env,cook,S,deviceId,alarming){
     if(dup)continue;
     const noted=await env.DB.prepare('SELECT 1 FROM notes WHERE ABS(ts-?)<=300000 LIMIT 1').bind(q.ts).first();
     if(noted)continue;
+    // A pit spike, sag or drop right after a setting change is explained by the change.
+    if(['lid','spike','sag'].includes(q.kind)&&await recentSetpointChange(env,q.ts))continue;
     await env.DB.prepare('INSERT INTO questions(cook_id,ts,kind,device_id,channel,detail,asked_at) VALUES(?,?,?,?,?,?,?)')
       .bind(cook.id,q.ts,q.kind,deviceId??null,q.channel,JSON.stringify({...q.detail,question:q.question}),now).run();
     asked.push(q);
@@ -274,6 +276,7 @@ async function buildSummary(env,cook){
   }
   const notes=(await env.DB.prepare('SELECT ts,text FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts').bind(cook.started_at,end).all()).results;
   const alarms=(await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE ts BETWEEN ? AND ? AND text LIKE 'Alarm:%'").bind(cook.started_at,end).first())?.n||0;
+  try { lines.push(...await setpointSummaryLines(env,cook)); } catch(e) { console.log('Setpoint summary failed',e); }
   lines.push('TIMELINE',...notes.map(n=>`${tstr(n.ts)} · ${n.text}`),`${alarms} alarm${alarms===1?'':'s'} during the cook.`);
   return lines.join('\n').replace(/\n{3,}/g,'\n\n');
 }

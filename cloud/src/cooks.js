@@ -65,6 +65,7 @@ async function cookArchive(env,id,minutes=1) {
   const stalls=await take('SELECT s.* FROM piece_stalls s JOIN pieces p ON p.id=s.piece_id WHERE p.cook_id=? ORDER BY s.started_at,s.piece_id',[id]);
   const notes=await take('SELECT * FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts,id',range);
   const events=await take('SELECT * FROM events WHERE ts BETWEEN ? AND ? ORDER BY ts,id',range);
+  const setpoints=await take('SELECT * FROM setpoints WHERE ts BETWEEN ? AND ? ORDER BY ts,id',range);
 
   // Select the first point in each cook-relative interval, independently for
   // every probe. Merge the two timelines before applying the shared row cap.
@@ -88,7 +89,8 @@ async function cookArchive(env,id,minutes=1) {
     if (kind===0) rows.push({ts,c1,c2,c3,c4,alarms});
     else samples.push({device_id,channel,ts,value});
   }
-  return {cook,pieces,stalls,notes,events,rows,samples,every_minutes:minutes,
+  let smoker=null; try { const st=await cookSetpointStats(env,cook); smoker=st?{...st,lines:st.by_setting.map(setpointLine)}:null; } catch(e) {}
+  return {cook,pieces,stalls,notes,events,setpoints,smoker,rows,samples,every_minutes:minutes,
     row_count:limit-remaining,row_limit:limit,capped,
     ...(capped?{message:'Cook history capped at 3,000 rows. Increase every_minutes for a wider view.'}:{})};
 }
