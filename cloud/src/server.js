@@ -326,8 +326,9 @@ export default {
     try {
       if (p === '/' || p === '/index.html') return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/log') return new Response(LOG_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#1B1E16', theme_color: '#1B1E16', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
+      if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#233321', theme_color: '#233321', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
+      if (p === '/logo.svg') return new Response(LOGO_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
