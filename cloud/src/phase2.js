@@ -26,7 +26,7 @@ const CUT_SEEDS = [
 ];
 // Added to existing tables only when missing (SQLite has no ADD COLUMN IF NOT EXISTS).
 const PHASE2_COLUMNS = {
-  pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER'},
+  pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER',past_probes:'TEXT'},
   cooks: {summary:'TEXT',served_at:'INTEGER'},
 };
 async function migratePhase2(env){
@@ -266,7 +266,7 @@ async function buildSummary(env,cook){
     let reached=null,peak=null;
     const from=Math.max(cook.started_at,p.on_at??0), to=Math.min(end,p.pulled_at??end);
     if(p.on_at)lines.push(`On the smoker: ${tstr(p.on_at)}`);
-    for(const probe of p.probes){
+    for(const probe of p.probes.length?p.probes:p.past_probes||[]){
       const r=await env.DB.prepare('SELECT MIN(ts) AS ts FROM samples WHERE device_id=? AND channel=? AND ts BETWEEN ? AND ? AND value>=?').bind(probe.device_id,probe.channel,from,to,p.target).first();
       const m=await env.DB.prepare('SELECT MAX(value) AS v FROM samples WHERE device_id=? AND channel=? AND ts BETWEEN ? AND ?').bind(probe.device_id,probe.channel,from,to).first();
       if(r?.ts==null)reached=undefined;else if(reached!==undefined)reached=Math.max(reached??0,r.ts);

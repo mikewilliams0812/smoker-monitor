@@ -133,6 +133,11 @@ assert.ok(Math.abs(past.pulled_at-(Date.now()-30*60000))<5000,'pulled at the giv
 assert.equal((await raw('mark_pulled',{piece_id:11,time:new Date(Date.now()+3600e3).toISOString()})).isError,true);
 assert.match((await tool('mark_pulled',{piece_id:11})).note,/^Pulled Brisket/);
 assert.equal((await tool('mark_served')).ok,true);
+// The probe moves on to the belly; the brisket remembers it used it.
+let moved=await tool('set_pieces',{pieces:(await tool('get_settings')).pieces.map(({id,name,cut,wrap_plan,probes})=>({id,name,cut,wrap_plan,probes:name==='Belly'?[{device_id:'rack',channel:3,spot:'Middle'}]:[]}))});
+assert.deepEqual(moved.find(p=>p.id===11).past_probes.map(x=>x.channel),[3]);assert.equal(moved.find(p=>p.id===11).probes.length,0);
+moved=await tool('set_pieces',{pieces:moved.map(({id,name,cut,wrap_plan,probes})=>({id,name,cut,wrap_plan,probes:probes.map(({device_id,channel,spot})=>({device_id,channel,spot}))}))});
+assert.deepEqual(moved.find(p=>p.id===11).past_probes.map(x=>x.channel),[3],'kept on a later save');
 assert.equal((await tool('answer_question',{id:again.id,answer:'x'})).status,'dismissed');
 // End-of-cook summary.
 const ended=await tool('end_cook',{rating:5,outcome:'Juicy'});

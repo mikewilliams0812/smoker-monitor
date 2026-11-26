@@ -10,7 +10,7 @@ async function getPieces(env,cookId){
   if(!cookId)return [];
   const rows=(await env.DB.prepare('SELECT * FROM pieces WHERE cook_id=? ORDER BY id').bind(cookId).all()).results;
   const probes=(await env.DB.prepare('SELECT pp.* FROM piece_probes pp JOIN pieces p ON p.id=pp.piece_id WHERE p.cook_id=?').bind(cookId).all()).results;
-  return rows.map(p=>({...p,probes:probes.filter(x=>x.piece_id===p.id)}));
+  return rows.map(p=>{let past=[];try{past=JSON.parse(p.past_probes||'[]');}catch{}return {...p,past_probes:past,probes:probes.filter(x=>x.piece_id===p.id)};});
 }
 function pieceTemperature(probes,devices,now){
   const spots=probes.map(p=>{const d=devices.find(x=>x.id===p.device_id);
@@ -54,6 +54,11 @@ async function savePieces(env,cook,input,pit){
     // so a piece's readings only count from here. New pieces default to now; existing ones keep theirs.
     const onAt=p.on_at==null||p.on_at===''?(old.id==null?Date.now():undefined):typeof p.on_at==='number'?p.on_at:parseTime(p.on_at);
     if(onAt!==undefined){if(!Number.isFinite(onAt)||onAt>Date.now()+60000)throw Error('Enter a valid time the piece went on.');statements.push(env.DB.prepare('UPDATE pieces SET on_at=? WHERE id=?').bind(onAt,id));}
+    // Probes taken off a piece are remembered, so a finished piece keeps its own graph after they move on.
+    let past=Array.isArray(old.past_probes)?[...old.past_probes]:[];
+    if(Array.isArray(p.past_probes))past=p.past_probes.filter(x=>x&&x.device_id&&Number.isInteger(x.channel)).map(({device_id,channel,spot})=>({device_id,channel,spot:spot??null}));
+    for(const was of old.probes||[])if(!probes.some(x=>x.device_id===was.device_id&&x.channel===was.channel)&&!past.some(x=>x.device_id===was.device_id&&x.channel===was.channel))past.push({device_id:was.device_id,channel:was.channel,spot:was.spot});
+    if(past.length||old.past_probes?.length)statements.push(env.DB.prepare('UPDATE pieces SET past_probes=? WHERE id=?').bind(past.length?JSON.stringify(past):null,id));
     for(const probe of probes)statements.push(env.DB.prepare('INSERT INTO piece_probes VALUES(?,?,?,?)').bind(id,probe.device_id,probe.channel,String(probe.spot||'Probe '+probe.channel).slice(0,60)));
   }
   for(const p of existing.filter(p=>!ids.has(p.id)))statements.push(env.DB.prepare('DELETE FROM piece_probes WHERE piece_id=?').bind(p.id),env.DB.prepare('DELETE FROM pieces WHERE id=? AND cook_id=?').bind(p.id,cook.id));
