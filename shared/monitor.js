@@ -24,6 +24,8 @@ function matchesLogEntry(e,f){
   return (f.kind==='All'||kind===f.kind)&&hay.includes(f.query.toLowerCase())&&hay.includes(f.name.toLowerCase());
 }
 // End shared log filters.
+// The slider on the left of each graph zooms the temperature axis: 50 fits the data, up zooms in, down zooms out.
+function sliderScale([lo,hi],level){const f=2**((50-(level??50))/25),mid=(lo+hi)/2,half=Math.max(1,(hi-lo)/2*f);return [mid-half,mid+half];}
 function visibleScale(values){
   const sorted=[...values].sort((a,b)=>a-b);if(!sorted.length)return [0,100];
   const quantile=q=>{const pos=(sorted.length-1)*q,i=Math.floor(pos);return sorted[i]+(sorted[Math.ceil(pos)]-sorted[i])*(pos-i);};
@@ -161,7 +163,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
-#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#bm .bm-hasslider{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;gap:6px}#bm .bm-yslider{writing-mode:vertical-lr;direction:rtl;width:30px;height:auto;min-height:200px;margin:0;accent-color:var(--ember,#C9672F);cursor:ns-resize}#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
 #bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
@@ -319,6 +321,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const col = channelColor(n) || (n === st.sel ? '#C9672F' : '#A39E86');
       return `<svg class="bm-mini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${col}" stroke-width="1.6" points="${pts}"/></svg>`;
     }
+    function ySlider(){return `<input type="range" class="bm-yslider" min="0" max="100" step="1" value="${st.yLevel??50}" data-ylevel aria-label="Zoom the temperature scale: up zooms in, down zooms out">`;}
     function bigGraph(n) {
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
@@ -334,6 +337,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const spIn = c.role === 'pit' ? SP.filter((p, i, a) => p.t <= end && (a[i + 1]?.t ?? Infinity) >= t0).map(p => p.temp) : [];
       let [lo,hi]=st.yZoom||visibleScale(s.map(p=>p.v));
       if(!st.yZoom&&spIn.length){lo=Math.min(lo,Math.min(...spIn)-8);hi=Math.max(hi,Math.max(...spIn)+8);}
+      if(!st.yZoom)[lo,hi]=sliderScale([lo,hi],st.yLevel);
       st.graphBounds={lo,hi,t0,end};
       const step=Math.max(1,Math.ceil((hi-lo)/8));
       const x=t=>L+(t-t0)/Math.max(1,end-t0)*iw,y=v=>T+ih-(v-lo)/(hi-lo)*ih;
@@ -366,7 +370,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         const l = st.pts[st.pts.length - 1]; line += `<circle cx="${l.x}" cy="${l.y}" r="5" fill="#C9672F" stroke="#1B1E16" stroke-width="2"/>`;
       }
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
-      return `<div class="bm-graph"><svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
+      return `<div class="bm-graph bm-hasslider">${ySlider()}<svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
         <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
         <defs><clipPath id="bmclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmclip)">${bands}${area}${line}</g>${st.pts.filter(p=>p.v<lo||p.v>hi).map(p=>`<path d="M${p.x-4},${p.y+(p.v>hi?6:-6)} l4,${p.v>hi?-6:6} l4,${p.v>hi?6:-6}Z" fill="#edbd77"><title>${p.v}° outside graph range</title></path>`).join('')}${marks}${empty}
         <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
@@ -379,10 +383,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const at=clientX=>Math.max(0,Math.min(1,(clientX-svg.getBoundingClientRect().left)/Math.max(1,svg.getBoundingClientRect().width)));
       const timeAt=f=>bounds.t0+f*(bounds.end-bounds.t0);
       const zoomY=factor=>{const mid=(bounds.lo+bounds.hi)/2, half=Math.max(.5,Math.min(2000,(bounds.hi-bounds.lo)*factor/2));st.yZoom=[mid-half,mid+half];render();};
-      svg.style.touchAction='none';
+      svg.style.touchAction='pan-y'; // no pinch or scroll-wheel zoom: the slider and Fit do that
       svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);positions.set(e.pointerId,at(e.clientX));
         if(positions.size===1)gesture={start:at(e.clientX)};
-        if(positions.size===2){const [a,b]=[...positions.values()];gesture={gap:Math.abs(a-b),center:timeAt((a+b)/2)};}
+        if(positions.size>1){positions.clear();gesture=null;}
       };
       svg.onpointermove=e=>{if(positions.has(e.pointerId))positions.set(e.pointerId,at(e.clientX));};
       svg.onpointercancel=()=>{positions.clear();gesture=null;};
@@ -393,9 +397,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         else {positions.delete(e.pointerId);return;}
         positions.clear();gesture=null;render();
       };
-      svg.addEventListener('wheel',e=>{e.preventDefault();zoomY(e.deltaY<0?.8:1.25);},{passive:false});
       root.querySelectorAll('[data-yzoom]').forEach(b=>b.onclick=()=>zoomY(+b.dataset.yzoom));
-      root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;render();};
+      root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;st.yLevel=50;render();};
       root.querySelector('[data-apply-y]').onclick=()=>{const min=root.querySelector('[data-ymin]'),max=root.querySelector('[data-ymax]');if(!min.value||!max.value||+min.value>=+max.value){min.setCustomValidity('Enter a minimum below the maximum.');min.reportValidity();min.setCustomValidity('');return;}st.yZoom=[+min.value,+max.value];render();};
       const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
       svg.addEventListener('mousemove', e => {
@@ -487,7 +490,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const ls=lines.filter(l=>l.pts.length>1);
       if(!ls.length)return '<section class="bm-allprobes"><p>Collecting readings — the graph fills in over the next few minutes.</p></section>';
       const ts=ls.flatMap(l=>l.pts.map(p=>p[0])),vs=ls.flatMap(l=>l.pts.map(p=>p[1]));
-      const a=Math.min(...ts),b=Math.max(now,a+60e3),lo=Math.floor((Math.min(...vs)-5)/10)*10,hi=Math.ceil((Math.max(...vs)+5)/10)*10;
+      const a=Math.min(...ts),b=Math.max(now,a+60e3),fit=visibleScale(vs),[zlo,zhi]=sliderScale(fit,st.yLevel),lo=Math.floor(zlo/10)*10,hi=Math.ceil(zhi/10)*10;
       const W=900,H=360,L=10,Rm=52,T=14,B=28,iw=W-L-Rm,ih=H-T-B,x=t=>L+(t-a)/(b-a)*iw,y=v=>T+ih-(v-lo)/(hi-lo||1)*ih;
       const step=Math.max(10,Math.ceil((hi-lo)/6/10)*10);let g='';
       for(let v=lo;v<=hi;v+=step)g+=`<line x1="${L}" x2="${L+iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".18"/><text x="${L+iw+6}" y="${(y(v)+4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
@@ -495,7 +498,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const paths=ls.map(l=>`<polyline fill="none" stroke="${l.color}" stroke-width="${l.dash?2:1.8}"${l.dash?' stroke-dasharray="6 4"':''} points="${l.pts.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}"><title>${esc(l.name)}</title></polyline>`).join('');
       return `<section class="bm-allprobes"><div><div class="bm-dhead"><h2>All probes</h2><span class="bm-ch">every thermometer on one graph</span>
         <div class="bm-ranges">${['1h','3h','12h','all'].map(r=>`<button data-range="${r}" aria-pressed="${st.range===r}">${r==='all'?'Whole cook':r.replace('h',' hr')}</button>`).join('')}</div></div>
-        <svg class="bm-allsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="All probes">${g}${paths}</svg>
+        <div class="bm-hasslider">${ySlider()}<svg class="bm-allsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="All probes"><defs><clipPath id="bmallclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmallclip)">${paths}</g></svg></div><div class="bm-zoom"><button data-fitall>Fit</button></div>
         <p class="bm-legend">${ls.map(l=>`<span><span style="color:${l.color}">${l.dash?'┅':'●'}</span> ${esc(l.name)} <b>${f1(l.pts.at(-1)[1])}°</b></span>`).join('')}</p></div></section>`;
     }
     function spotChecks(){
@@ -680,7 +683,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       return `<section class="bm-detail" aria-live="polite">
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now${since(n) ? ' · since ' + esc(piece.name) + ' went on at ' + esc(tstr(since(n))) : ''}</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
-          ${bigGraph(n)}<div class="bm-zoom"><button data-yzoom=".8">Zoom Y in</button> <button data-yzoom="1.25">Zoom Y out</button> <button data-resetzoom>Reset zoom</button>
+          ${bigGraph(n)}<div class="bm-zoom"><button data-resetzoom>Fit</button>
         <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
         <div class="bm-side">${side}${piece?'':limits(n)}</div>
       </section>`;
@@ -770,6 +773,8 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       appearance.bind(root.querySelector('[data-appearance-choice]'));
+      root.querySelectorAll('[data-ylevel]').forEach(i=>i.onchange=()=>{st.yLevel=+i.value;st.yZoom=null;i.blur();render();});
+      root.querySelectorAll('[data-fitall]').forEach(b=>b.onclick=()=>{st.yLevel=50;st.yZoom=null;render();});
       root.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.rename;if(!id)return;const d=R.devices?.find(x=>x.id===id);
         const cur=id===R.primaryId?(R.primaryLabel||'Smoker'):([...(R.others||[]),...(R.spotChecks||[])].find(x=>x.id===id)?.label||d?.name||'');
         const name=prompt('Name for this thermometer (for example Smoker or Oven). Leave blank for the default.',cur);if(name===null)return;
