@@ -51,7 +51,7 @@ const tstr = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', min
 async function pollThermoWorks(env) {
   if (!env.TW_API_KEY) { await kvSet(env, 'status', { error: 'TW_API_KEY is not set yet', at: Date.now() }); return null; }
   const health = await readDevices(env);
-  const d = health.devices.find(x=>x.id===env.DEVICE_ID) || health.devices.find(x=>x.signals) || health.devices[0];
+  const d = await primaryDevice(env,health.devices);
   await kvSet(env,'status',{ at:health.at, error:health.error, ok:!health.error, device:d?.name, battery:d?.battery, wifi:d?.wifi });
   if (health.error) return null;
   await saveSamples(env,health.devices);
@@ -68,7 +68,7 @@ async function connectionRules(env,S) {
   const pieces=await getPieces(env,cook?.id), assignedPit=await kvGet(env,'pitProbe',null);
   const assigned=pieces.flatMap(p=>p.probes.map(probe=>probe.device_id));
   if(assignedPit || assigned.length){const pit=await pitProbe(env,service.devices);if(pit)assigned.push(pit.device_id);}
-  const ids=assigned.length?[...new Set(assigned)]:service.devices.filter(d=>d.signals).slice(0,1).map(d=>d.id);
+  const ids=assigned.length?[...new Set(assigned)]:[(await primaryDevice(env,service.devices))?.id].filter(Boolean);
   const memory = await kvGet(env,'healthMemory',{});
   const result = healthRules(cook,service.devices,ids,service,memory,S,Date.now());
   for (const message of result.recovered) await logEvent(env,message);
@@ -226,8 +226,8 @@ async function state(env, since) {
   const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   const pieces=(await getPieces(env,cook?.id)).map(p=>({...p,...pieceTemperature(p.probes,devices,Date.now())}));
   for (const p of pieces) p.estimate=(await kvGet(env,'estimate/'+p.id,{})).estimate;
-  const primaryId=(devices.find(d=>d.id===env.DEVICE_ID)||devices.find(d=>d.signals)||devices[0])?.id;
-  return {devices,primaryId,pieces,pit:await pitProbe(env,devices),
+  const primaryId=(await primaryDevice(env,devices))?.id;
+  return {devices,primaryId,others:await otherDevices(env,devices,primaryId),pieces,pit:await pitProbe(env,devices),
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,

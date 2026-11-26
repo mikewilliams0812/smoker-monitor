@@ -66,10 +66,38 @@ async function savePieces(env,cook,input,pit){
   if(statements.length)await env.DB.batch(statements);
   return getPieces(env,cook.id);
 }
+// The smoker's thermometer. Pinned the first time it is seen, so a second Signals on the account
+// (for example one in the oven) can never take its place.
+async function primaryDevice(env,devices){
+  if(env.DEVICE_ID){const d=devices.find(x=>x.id===env.DEVICE_ID);if(d)return d;}
+  const saved=await kvGet(env,'primaryDevice',null), d=saved&&devices.find(x=>x.id===saved);
+  if(d)return d;
+  const pick=devices.find(x=>x.signals)||devices[0];
+  if(pick&&!saved)await kvSet(env,'primaryDevice',pick.id);
+  return pick||null;
+}
 async function pitProbe(env,devices){
   const set=await kvGet(env,'pitProbe',null);
-  const d=devices.find(x=>x.id===env.DEVICE_ID)||devices.find(x=>x.signals);
+  const d=await primaryDevice(env,devices);
   return set || (d?{device_id:d.id,channel:1}:null);
+}
+// Every other thermometer that reported in the last day, with its recent readings, for its own tab.
+// A second Signals is labeled "Oven" unless it has its own name in ThermoWorks; its CH 1 is the oven temp.
+// The page refreshes in small steps, so each refresh sends the last 12 hours, thinned to about 360 points per probe.
+async function otherDevices(env,devices,primaryId){
+  const primary=devices.find(d=>d.id===primaryId), now=Date.now();
+  const list=devices.filter(d=>d.id!==primaryId&&d.ts>now-864e5);
+  const out=[];
+  for(const d of list){
+    const from=now-12*3600e3;
+    const rows=(await env.DB.prepare('SELECT channel,ts,value FROM samples WHERE device_id=? AND ts>? AND value IS NOT NULL ORDER BY ts').bind(d.id,from).all()).results;
+    const hist={};
+    for(const r of rows)(hist[r.channel]??=[]).push([r.ts,Math.round(r.value*10)/10]);
+    for(const k in hist){const h=hist[k];if(h.length>360){const step=h.length/360;hist[k]=Array.from({length:360},(_,i)=>h[Math.floor(i*step)]).concat([h[h.length-1]]);}}
+    const dup=list.filter(x=>x.signals).length===1&&d.signals&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name));
+    out.push({id:d.id,label:dup?'Oven':d.name,signals:d.signals,vals:d.vals,times:d.times,ts:d.ts,battery:d.battery,wifi:d.wifi,hist});
+  }
+  return out;
 }
 async function saveSamples(env,devices){
   const list=[];
