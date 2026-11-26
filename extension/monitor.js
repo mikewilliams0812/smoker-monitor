@@ -32,10 +32,10 @@ function visibleScale(values){
 // End graph scale.
 // Appearance is local to the browser, never part of a cook's shared settings.
 function smokerAppearance(target, updateMeta) {
-  const forest='#233321',cream='#F8E8C3',orange='#DB4B0B',tan='#D4A36D',rust='#AB3D20',ink='#292923';
+  const forest='#233321',cream='#FFE8BA',orange='#D44708',tan='#D4A36D',rust='#AB3D20',ink='#292923';
   const palettes={
     dark:{bg:forest,panel:ink,panel2:'#354431',line:'#847456',text:cream,muted:'#D8C7A5',olive:'#BCCFA5',brass:tan,ember:orange,selected:'#493523',alarmBg:'#522B21',alarmText:'#FFCCB8'},
-    light:{bg:cream,panel:'#FFFCF6',panel2:'#F2DFBA',line:'#887657',text:forest,muted:'#625542',olive:'#435B36',brass:'#795322',ember:orange,selected:'#FFE3C3',alarmBg:'#FCE1D6',alarmText:rust}
+    light:{bg:cream,panel:'#FFFDF7',panel2:'#F2DFBA',line:'#887657',text:forest,muted:'#625542',olive:'#435B36',brass:'#795322',ember:orange,selected:'#FFE3C3',alarmBg:'#FCE1D6',alarmText:rust}
   };
   const media=window.matchMedia?.('(prefers-color-scheme: dark)');
   let choice='system';
@@ -129,7 +129,7 @@ body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
 #bm svg [fill="#A39E86"]{fill:var(--muted)}#bm svg [fill="#C9A13B"]{fill:var(--brass)}#bm svg [fill="#8E9A5A"]{fill:var(--olive)}
 #bm svg [fill="#C9672F"]{fill:var(--ember)}#bm svg [stroke="#C9672F"]{stroke:var(--ember)}
 
-#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#F8E8C3;background:#233321;box-shadow:inset 0 -3px 0 #DB4B0B}
+#bm nav{display:inline-flex;border:1px solid #59614c;border-radius:10px;padding:3px;gap:3px}#bm nav button{min-height:36px;border:0;border-radius:7px}#bm nav [aria-pressed=true]{color:#FFE8BA;background:#233321;box-shadow:inset 0 -3px 0 #D44708}
 #bm .bm-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
 #bm .bm-piece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ember);border-radius:12px;padding:20px}
 #bm .bm-piece h2{font:900 clamp(24px,4vw,36px)/1.15 "Fraunces",Georgia,serif;letter-spacing:-.02em;margin:0}#bm .bm-piece h2 strong{font:700 clamp(36px,5vw,52px)/1 "Barlow",system-ui,sans-serif}#bm .bm-piece p:empty{display:none}
@@ -141,7 +141,7 @@ dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(44
 dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form fieldset) input:not([type=checkbox]),dialog:has(form fieldset) select{max-width:100%;box-sizing:border-box;display:block;width:100%;font:inherit}
 #bm .bm-wrap{max-width:1320px;margin:0 auto;padding:26px 32px 90px;display:grid;gap:18px}
 #bm header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}
+#bm h1{margin:0;font:900 32px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.02em}#bm .bm-logo{height:48px;width:auto;display:block}#bm .bm-logo+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #bm .bm-clock{color:var(--muted);font-variant-numeric:tabular-nums}
 #bm .bm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 #bm button{font:600 14px/1 "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
@@ -208,7 +208,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bmflash{position:fixed;inset:0;z-index:2147483645;pointer-events:none;background:#C4362B;opacity:0;transition:opacity .15s}
 #bmstart{position:fixed;inset:0;z-index:2147483647;background:rgba(20,22,16,.94);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#ECE6D6;font:500 17px "Barlow",system-ui,sans-serif;text-align:center;padding:24px}
 #bm :is(button,select,a.bm-btn),#bmstart button{min-height:44px;min-width:44px}
-#bm #cook-action,#bmaddnote{background:#233321;color:#F8E8C3;border-color:var(--muted)}
+#bm #cook-action,#bmaddnote{background:#233321;color:#FFE8BA;border-color:var(--muted)}
 #bmstart button{font:700 22px "Barlow",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
 #bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Barlow",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
 `;
@@ -528,7 +528,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
       root.innerHTML = `<div class="bm-wrap">
-        <header><h1>Smoke Book</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
+        <header>${R?'<img class="bm-logo" src="/logo.svg" alt="" width="66" height="48">':''}<h1>Smoke Book</h1>${R?`<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`:''}<label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
