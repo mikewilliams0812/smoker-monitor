@@ -295,6 +295,7 @@
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>
         <div class="bm-line2">${esc(line2)}</div>
+        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-R.latestTs)/60000))} min old</small>` : ''}
         ${mini(n)}
       </section>`;
     }
@@ -361,6 +362,7 @@
         <header><h1>Smoker monitor</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
+        ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${detail(st.sel)}
         <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>

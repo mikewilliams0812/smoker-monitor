@@ -41,31 +41,24 @@ const tstr = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', min
 // ---------- ThermoWorks ----------
 async function pollThermoWorks(env) {
   if (!env.TW_API_KEY) { await kvSet(env, 'status', { error: 'TW_API_KEY is not set yet', at: Date.now() }); return null; }
-  const etag = await kvGet(env, 'etag', null);
-  const headers = { Authorization: 'Bearer ' + env.TW_API_KEY, Accept: 'application/json' };
-  if (etag) headers['If-None-Match'] = etag;
-  const res = await fetch(TW + '/devices', { headers });
-  if (res.status === 304) { await kvSet(env, 'status', { ok: true, at: Date.now(), note: 'no change' }); return null; }
-  if (!res.ok) { await kvSet(env, 'status', { error: 'ThermoWorks API ' + res.status, at: Date.now() }); return null; }
-  const et = res.headers.get('ETag'); if (et) await kvSet(env, 'etag', et);
-  const data = await res.json();
-  const devs = data.devices || [];
-  let d = env.DEVICE_ID ? devs.find(x => x.id === env.DEVICE_ID) : null;
-  d = d || devs.find(x => /signals/i.test(`${x.type} ${x.model} ${x.label}`)) || devs.slice().sort((a, b) => (b.channels || []).length - (a.channels || []).length)[0];
-  if (!d) { await kvSet(env, 'status', { error: 'No device visible to this API key', at: Date.now() }); return null; }
-  const vals = { 1: null, 2: null, 3: null, 4: null }; let ts = 0;
-  (d.channels || []).forEach((c, i) => {
-    const n = c.number || i + 1; if (n < 1 || n > 4) return;
-    let v = c.enabled === false || c.probeFailed ? null : c.value;
-    if (v != null && /c/i.test(c.units || '')) v = v * 9 / 5 + 32;
-    vals[n] = v == null ? null : Math.round(v * 10) / 10;
-    const t = Date.parse(c.lastTelemetrySaved || ''); if (t > ts) ts = t;
-  });
-  await kvSet(env, 'status', { ok: true, at: Date.now(), device: d.label || d.model || d.id, battery: d.battery, wifi: d.wifiSignal });
-  if (!ts) return null;
+  const health = await readDevices(env);
+  const d = health.devices.find(x=>x.id===env.DEVICE_ID) || health.devices.find(x=>x.signals) || health.devices[0];
+  await kvSet(env,'status',{ at:health.at, error:health.error, ok:!health.error, device:d?.name, battery:d?.battery, wifi:d?.wifi });
+  if (!d?.ts || health.error) return null;
   const last = await env.DB.prepare('SELECT MAX(ts) AS t FROM readings').first();
-  if (last && last.t && ts <= last.t) return null; // same reading as before
-  return { ts, vals };
+  return d.ts > (last?.t || 0) ? d : null;
+}
+
+async function connectionRules(env,S) {
+  const service = await kvGet(env,'deviceHealth',{devices:[],failures:0});
+  const cook = await kvGet(env,'activeCook',null);
+  const ids = cook?.deviceIds?.length ? cook.deviceIds : service.devices.filter(d=>d.signals).slice(0,1).map(d=>d.id);
+  const memory = await kvGet(env,'healthMemory',{});
+  const result = healthRules(cook,service.devices,ids,service,memory,S,Date.now());
+  for (const message of result.recovered) await logEvent(env,message);
+  await kvSet(env,'healthMemory',memory);
+  await kvSet(env,'staleDevices',result.stale);
+  return result;
 }
 
 // ---------- alarms ----------
@@ -85,8 +78,8 @@ async function evaluate(env, S) {
   const now = Date.now(); const st = await kvGet(env, 'alarmState', { since: {}, hard: {}, alarms: {}, warn: {} });
   const rows = await recent(env, 15); const last = rows[rows.length - 1];
   const next = {}, warn = {}, lim = S.sustainMin * 60e3;
-  const lastAny = await env.DB.prepare('SELECT MAX(ts) AS t FROM readings').first();
-  if (lastAny && lastAny.t) { const stale = (now - lastAny.t) / 60e3; if (stale >= S.staleMin) next.stale = `No new readings for ${Math.round(stale)} min. Check the Signals Wi-Fi and battery.`; }
+  const health = await connectionRules(env,S);
+  Object.assign(next,health.alarms); Object.assign(warn,health.warnings);
   [1, 2, 3, 4].forEach(n => {
     const c = S.ch[n], k = 'ch' + n, v = last ? last['c' + n] : null;
     if (!c.on) { delete st.since[k + 'hi']; delete st.since[k + 'lo']; return; }
@@ -113,7 +106,7 @@ async function evaluate(env, S) {
   const quiet = silencedUntil > now; const lastPush = await kvGet(env, 'lastPush', {});
   for (const k of Object.keys(next)) if (!prev[k]) { await logEvent(env, 'Alarm: ' + next[k]); if (!quiet) { receipts[k] = await notify(env, 'Smoker alarm', next[k], k.startsWith('ch') && S.ch[k.slice(2)].role === 'meat' ? 'probe' : 'alarm'); lastPush[k] = now; } }
   for (const k of Object.keys(prev)) if (!next[k]) { if (k === 'fire' && next.ch1) { await cancelReceipt(env, receipts[k]); delete receipts[k]; continue; } await logEvent(env, 'Cleared: ' + prev[k]); await cancelReceipt(env, receipts[k]); delete receipts[k]; delete lastPush[k]; await notify(env, 'Back in range', prev[k].split(' (now')[0] + ' — cleared', 'clear'); }
-  if (!quiet) for (const k of Object.keys(next)) if (prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Smoker alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Smoker alarm', next[k], 'alarm'); }
+  if (!quiet) for (const k of Object.keys(next)) if (k !== 'service' && prev[k] && (!lastPush[k] || now - lastPush[k] > 5 * 60e3)) { lastPush[k] = now; await notify(env, 'Smoker alarm', next[k], 'repeat'); if (!receipts[k] && silencedUntil && silencedUntil <= now) receipts[k] = await notify(env, 'Smoker alarm', next[k], 'alarm'); }
   st.alarms = next; st.warn = warn;
   await kvSet(env, 'alarmState', st); await kvSet(env, 'receipts', receipts); await kvSet(env, 'lastPush', lastPush);
   return next;
@@ -174,6 +167,7 @@ async function state(env, since) {
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0),
+    staleDevices: await kvGet(env,'staleDevices',[]),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
 }
