@@ -28,7 +28,7 @@ function finishEstimate(p,cook,s,history,now){
   const result={state,stall:s,pullBy:cook.eat_at!=null&&p.planned_rest!=null?cook.eat_at-p.planned_rest*60000:null};
   if(p.stale||temp==null||state==='Done'||state==='Warming up')return result;
   if(s.start&&!s.end){
-    const typical=STALL_HOURS[p.cut]; result.message="Stalls can't be predicted."+(typical?' Typical for '+p.cut+': '+typical.join('–')+' h.':'');
+    const typical=p.stallHours!==undefined?p.stallHours:STALL_HOURS[p.cut]; result.message="Stalls can't be predicted."+(typical?' Typical for '+p.cut+': '+typical.join('–')+' h.':'');
     if(!typical)return result;
     const post=Math.max(0,p.target-Math.max(temp,180))/Math.max(8,fast);
     const elapsed=(now-s.start)/3600000;
@@ -42,7 +42,9 @@ function finishEstimate(p,cook,s,history,now){
 }
 async function updateEstimates(env,cook,devices){
   if(!cook)return;
+  const profiles=await cutProfiles(env);
   for(const p of await getPieces(env,cook.id)){
+    const prof=profiles[p.cut];if(prof)p.stallHours=profileStallHours(prof);
     Object.assign(p,pieceTemperature(p.probes,devices,Date.now()));
     const key='estimate/'+p.id;
     const old=await kvGet(env,key,{});
@@ -61,6 +63,7 @@ async function updateEstimates(env,cook,devices){
       }
     }
     const estimate=finishEstimate(p,cook,s,history,Date.now());
+    const plan=planBack(p.name,estimate,cook,p.planned_rest,p.target,Date.now());if(plan)estimate.plan=plan;
     await kvSet(env,key,{signature,history,stall:s,estimate});
     if(s.start)await env.DB.prepare('INSERT OR REPLACE INTO piece_stalls(piece_id,started_at,start_temp,ended_at,end_temp,duration_ms) VALUES(?,?,?,?,?,?)').bind(p.id,s.start,s.startTemp,s.end??null,s.endTemp??null,s.duration??null).run();
   }

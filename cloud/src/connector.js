@@ -6,10 +6,18 @@ const EXTRA_TOOLS=[
   ['start_cook','Start a cook and return its record. Eating time is optional. started_at (ISO time, up to 3 days ago) backdates a cook that began before it was recorded.',{title:stringArg,eat_at:stringArg,started_at:stringArg},['title']],
   ['end_cook','End the current cook and return the saved record.',{rating:{type:'integer',minimum:1,maximum:5},outcome:stringArg}],
   ['set_pieces','Save the complete piece list for this cook. Return pieces with assigned probes. Include existing piece IDs when editing.',{
-    pieces:{type:'array',items:{...objectSchema({id:integerArg,name:stringArg,cut:{enum:Object.keys(REST)},weight_lb:{type:'number'},thickness_in:{type:'number'},target:{type:'number'},probe_tender_start:{type:'number'},planned_rest:{type:['integer','null']},wrap_plan:{enum:['none','foil boat','foil','paper']},notes:stringArg,probes:{type:'array',items:{...objectSchema({device_id:stringArg,channel:integerArg,spot:stringArg}),required:['device_id','channel']}}}),required:['name','probes']}},
+    pieces:{type:'array',items:{...objectSchema({id:integerArg,name:stringArg,cut:{enum:Object.keys(REST)},weight_lb:{type:'number'},thickness_in:{type:'number'},target:{type:'number'},probe_tender_start:{type:'number'},planned_rest:{type:['integer','null']},wrap_plan:{enum:['none','foil boat','foil','paper']},notes:stringArg,wrap_at_temp:{type:'number'},rub:stringArg,spritz:stringArg,injection:stringArg,pit_setting:stringArg,probes:{type:'array',items:{...objectSchema({device_id:stringArg,channel:integerArg,spot:stringArg}),required:['device_id','channel']}}}),required:['name','probes']}},
     pit:objectSchema({device_id:stringArg,channel:integerArg})},['pieces']],
   ['get_settings','Return alarm limits, piece targets, rest times and phone setup status.',{}],
   ['get_estimates','Return each piece’s lowest reading, state, stall and finish window.',{}],
+  ['list_questions','List "What happened here?" questions the monitor asked about unusual moments (lid opened, probe jumped, pit spiked or sagged, probe dropped out). status: open (default), answered, dismissed or all. Each has id, time, question and quick answers.',{status:{enum:['open','answered','dismissed','all']}}],
+  ['answer_question','Answer a question by id. The answer becomes a note on the graph at that moment. Use when the cook tells you what happened.',{id:integerArg,answer:stringArg},['id','answer']],
+  ['dismiss_question','Dismiss a question by id without adding a note (nothing happened worth logging).',{id:integerArg},['id']],
+  ['get_cut_profiles','Return the default target, start-probing temp, typical stall hours, rest minutes and wrap for each cut.',{}],
+  ['update_cut_profile','Change a cut profile. New pieces use it; existing pieces keep their values.',{cut:{enum:Object.keys(REST)},target:{type:'number'},probe_tender_start:{type:'number'},stall_min_h:{type:['number','null']},stall_max_h:{type:['number','null']},rest_min:{type:['integer','null']},wrap_default:{enum:['none','foil boat','foil','paper']},notes:stringArg},['cut']],
+  ['mark_pulled','Record that a piece just came off the smoker. Adds a note with the time and its lowest temperature.',{piece_id:integerArg},['piece_id']],
+  ['mark_served','Record that the food was just served (ends the rest). Adds a note.',{}],
+  ['mark_wrapped','Record that a piece was just wrapped. Adds a note with the time and temperature.',{piece_id:integerArg,method:{enum:['foil boat','foil','paper']}},['piece_id']],
   ['query_db','Read cook data with one SELECT or WITH query. Returns up to 2,000 rows.',{sql:stringArg},['sql']]
 ].map(([name,description,properties,required=[]])=>({name,description,inputSchema:{...objectSchema(properties),required}}));
 
@@ -43,6 +51,14 @@ async function phaseTool(env,name,a){
       const stateNow=await state(env,Date.now());
       return stateNow.pieces.map(p=>({id:p.id,name:p.name,lowest:p.low,stale:p.stale,...p.estimate,window:p.stale?null:p.estimate?.window,best:p.stale?null:p.estimate?.best}));
     }
+    case 'list_questions':return listQuestions(env,cook?.id,a.status||'open');
+    case 'answer_question':return answerQuestion(env,a.id,a.answer,'claude');
+    case 'dismiss_question':return dismissQuestion(env,a.id);
+    case 'get_cut_profiles':return Object.values(await cutProfiles(env));
+    case 'update_cut_profile':{const {cut,...fields}=a;return updateCutProfile(env,cut,fields);}
+    case 'mark_pulled':return markPulled(env,cook,a.piece_id);
+    case 'mark_served':return markServed(env,cook);
+    case 'mark_wrapped':return markWrapped(env,cook,a.piece_id,a.method??null);
     case 'query_db':return (await env.DB.prepare(readQuery(a.sql)).all()).results;
   }
 }

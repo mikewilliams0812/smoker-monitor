@@ -125,6 +125,31 @@ The minute job fetches the device list once. Each channel has a telemetry timest
 
 **Connector.** The existing tools remain available. The added tools are `list_cooks`, `get_cook`, `start_cook`, `end_cook`, `set_pieces`, `get_settings`, `get_estimates` and `query_db`. The report tool accepts a restricted read-only subset of SELECT/WITH, allows common reporting functions, excludes internal settings and returns at most 2,000 rows. The settings tool returns phone-channel availability. Both cook-detail entry points accept `every_minutes`. The connector defaults to five minutes and the HTTP endpoint to one minute. Each interval keeps the first reading and the first sample for each device/channel. The shared 3,000-row budget includes the cook, pieces, probe assignments, stalls, notes, events and telemetry. Metadata and log entries take priority, followed by chronological telemetry. A truncated response includes `capped: true` and a message.
 
-**Offline verification.** Run `node cloud/build.mjs`, then `node cloud/phase1.test.mjs` and `node cloud/worker-phase1.test.mjs`. The latter uses Node’s built-in SQLite on a current Node release and exercises the built worker with synthetic telemetry. Also run the existing `cloud/test.mjs` suite with its two dependencies installed as described above.
+**Offline verification.** Run `node cloud/build.mjs`, then `node cloud/test.mjs`, `node cloud/backdate.test.mjs` and `node cloud/phase2.test.mjs` (each in its own process). The latter uses Node’s built-in SQLite on a current Node release and exercises the built worker with synthetic telemetry. Also run the existing `cloud/test.mjs` suite with its two dependencies installed as described above.
+
+## Phase 2: questions, cut profiles, plan back, strategy log, summary
+
+All of it lives in `cloud/src/phase2.js` (built before `server.js`). Pure algorithms; the worker never calls an AI.
+
+| Table / column | Purpose |
+|---|---|
+| `questions` | "What happened here?" moments: cook, time of the moment, kind, probe, detail (JSON with the question text), answer, answered or dismissed. |
+| `cut_profiles` | Editable defaults per cut: target, start-probing temp, typical stall hours (no wrap), rest minutes, wrap default, notes. Seeded with `INSERT OR IGNORE`, so edits survive later migrations. |
+| `pieces` + `wrap_at_temp, wrapped_at, rub, spritz, injection, pit_setting, pulled_at, pulled_temp` | Strategy log and the pulled moment. Added by `migratePhase2` only when missing. |
+| `cooks` + `summary, served_at` | End-of-cook summary text and the served moment. |
+
+**Questions.** Each minute during an active cook, `detectMoments` looks at the last 75 minutes of `readings`: lid open (pit drops 15°+ within 2 min, then recovers within 15 min), meat jump (8°+ in 1–2 min with a steady pit), pit spike (40°+ over its 30-min average), pit sag (10+ min at 25°+ under the hour before, only when no pit alarm is on) and probe dropout (2+ min missing, then back). One question per kind and probe per 20 minutes; a note within ±5 min means the cook already explained it, so no question. Answers (quick, custom or "Not sure") become a note at the moment's time with source `question`. Dismiss adds nothing. Open questions never reach the graph and never send a phone alert. Question wording names the piece and probe spot when assigned.
+
+**Cut profiles** drive new-piece defaults and the stall range used by the estimate (`p.stallHours`). Changing a profile never rewrites existing pieces.
+
+**Plan back.** With an eating time and a planned rest, each estimate carries `plan`: pull-by time, plus on track / running late (best guess 15+ min after pull-by) / early (60+ min before). Text only; it never changes settings.
+
+**Moments.** Reached target (from samples), pulled (`mark_pulled`, button "Pulled now") and served (`mark_served`, Pieces > "Served now") are kept apart, so the summary can show real rest time.
+
+**Summary.** `endCook` builds and stores a plain-text journal: THE RESULT, AT A GLANCE, THE MEAT (one block per piece), TIMELINE. `/cooks?id=N` and `get_cook` show it.
+
+**Connector additions.** `list_questions`, `answer_question`, `dismiss_question`, `get_cut_profiles`, `update_cut_profile`, `mark_wrapped`, `mark_pulled`, `mark_served`. `set_pieces` accepts the strategy fields.
+
+**Tests.** `node cloud/phase2.test.mjs` (separate process): detector shapes, throttling, note-skip, answer note time, open questions off the graph, profile edits surviving a re-migration, pull-by math, pulled/served, the summary, and migration of a database that already holds a Phase 1 cook.
 
 The Mac launcher recognizes both the current **Smoke Book** tab title and the previous **Smoker Monitor** title, including their alarm states.

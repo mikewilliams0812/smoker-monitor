@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.0 — Phase 2
+
+- 2026-11-26 11:30 CST — "What happened here?" questions. The monitor notices lid opens, probe jumps, pit spikes and sags, and probe dropouts during a cook, and asks in plain words (piece and probe named). Quick answers, "Not sure" or your own words become a note at that moment; Dismiss adds nothing. Questions stay off the graph until answered and never ring the phone. Why: the overnight log had moments nobody could explain the next morning.
+- 2026-11-26 11:30 CST — Cut profiles for 13 cuts (ChatGPT's researched table: AmazingRibs, smoking-meat.com, USDA), editable under Pieces > Cut profiles and by the connector. New pieces take their target, start-probing temp, rest and stall range from the profile. Wrap defaults to none. Why: one brisket-shaped default was wrong for the round, ribs and poultry.
+- 2026-11-26 11:30 CST — Plan back from eating time: "To eat at 5:00 PM: pull Brisket by 3:00 PM", with on track, running late (and options) or early (rest in a dry cooler above 140°). Why: the eating time is the real deadline.
+- 2026-11-26 11:30 CST — Strategy log (rub, injection, spritz, pit setting, wrap-at temp) and "Wrapped now" / "Pulled now" / "Served now". Reached target, pulled and served are kept as separate moments. Why: so the next cook can repeat what worked.
+- 2026-11-26 11:30 CST — End-of-cook summary built when a cook ends: the result, at a glance, one block per piece (stall, wrap, pull, rest, rub…), and the timeline. Shown on the cook page and by `get_cook`. Pure algorithm. Why: the next-day review should start with the result, not a graph.
+
 ## 7.0 — Phase 1
 
 - 2026-11-26 10:50 CST — Brought back the original overnight layout as the main view. Dark original colors and Avenir type are the default again, the big piece cards are gone from Advanced (pieces now live behind a Pieces button), probe cards keep the "Past the stall · +15°/hr · done ~11:46 AM" line, and each piece gets a color that shows on its probe cards, sparklines and graph line. Cook controls, Simple/Advanced and Look sit in one slim row; zoom and log filter buttons are smaller; the logo is bigger. Probe cards also recover a stall from history when opened on a new device or address, so they say "Past the stall" instead of "Nearing the stall". Why: Mike found the Phase 1 layout much harder to read than the original that carried him through the night.

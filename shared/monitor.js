@@ -9,7 +9,7 @@ function mountLogFilters(host, names, update) {
     update(e=>matchesLogEntry(e,filter));
   }
   host.replaceChildren();
-  for(const kind of ['All','Notes','Alarms','Monitor events','Stall']){
+  for(const kind of ['All','Notes','Questions','Alarms','Monitor events','Stall']){
     const button=document.createElement('button');button.textContent=kind;button.onclick=()=>{filter.kind=kind;apply()};host.append(button);
   }
   const select=document.createElement('select');select.setAttribute('aria-label','Filter by probe or piece');select.add(new Option('All probes and pieces',''));
@@ -19,7 +19,7 @@ function mountLogFilters(host, names, update) {
   search.oninput=()=>{filter.query=search.value;apply()};host.append(search);apply();
 }
 function matchesLogEntry(e,f){
-  const kind=/stall/i.test(e.text)&&e.kind!=='Note'?'Stall':({Note:'Notes',Alarm:'Alarms',Cleared:'Alarms',Monitor:'Monitor events'})[e.kind];
+  const kind=e.source==='question'?'Questions':/stall/i.test(e.text)&&e.kind!=='Note'?'Stall':({Note:'Notes',Alarm:'Alarms',Cleared:'Alarms',Monitor:'Monitor events'})[e.kind];
   const hay=e.text.toLowerCase();
   return (f.kind==='All'||kind===f.kind)&&hay.includes(f.query.toLowerCase())&&hay.includes(f.name.toLowerCase());
 }
@@ -428,8 +428,42 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
         ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
-        ${p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
+        ${p.estimate?.plan?`<p>${esc(p.estimate.plan.line)}</p>${p.estimate.plan.advice?`<p><b>${esc(p.estimate.plan.advice)}</b></p>`:''}`:p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
+        ${p.wrapped_at?`<p>Wrapped at ${esc(tstr(p.wrapped_at))}</p>`:''}${p.pulled_at?`<p>Pulled at ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' · '+Math.round(p.pulled_temp)+'°':''}</p>`:''}
+        <p>${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped now</button> `}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled now</button>`}</p>
         <button data-piece="${p.id}">Piece options</button></article>`;
+    }
+    function questionsDialog(){
+      const dialog=document.createElement('dialog');
+      const draw=()=>{dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>What happened here?</h2><p>Smoke Book noticed these moments. Your answer becomes a note on the graph at that time. Nothing here sends a phone alert.</p>
+        ${(R.questions||[]).map(q=>`<section style="border-top:1px solid #5c634f;padding:8px 0"><p><b>${esc(tstr(q.ts))}</b> · ${esc(q.question)}</p>
+          <p>${q.options.map(o=>`<button type="button" data-q="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join(' ')} <button type="button" data-q="${q.id}" data-a="Not sure">Not sure</button></p>
+          <p><input data-custom="${q.id}" placeholder="Something else…" aria-label="Your own answer"> <button type="button" data-save="${q.id}">Save</button> <button type="button" data-dismiss="${q.id}">Dismiss</button></p></section>`).join('')||'<p>No open questions.</p>'}
+        <p><button value="close">Done</button></p></fieldset></form>`;
+        const after=async res=>{if(res.status>=400){alert((await res.json()).error);return;}await pollRemote();if(!R.questions?.length)dialog.close();else draw();};
+        dialog.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>after(await R.post('/api/questions/answer',{id:+b.dataset.q,answer:b.dataset.a})));
+        dialog.querySelectorAll('[data-save]').forEach(b=>b.onclick=async()=>{const v=dialog.querySelector(`[data-custom="${b.dataset.save}"]`).value.trim();if(v)after(await R.post('/api/questions/answer',{id:+b.dataset.save,answer:v}));});
+        dialog.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=async()=>after(await R.post('/api/questions/dismiss',{id:+b.dataset.dismiss})));
+      };
+      draw();document.body.append(dialog);dialog.showModal();dialog.onclose=()=>{dialog.remove();render();};
+    }
+    function cutProfilesDialog(){
+      const dialog=document.createElement('dialog'),cuts=Object.values(R.cutProfiles||{});
+      const f=(c,k,step='any')=>`<input type="number" min="0" step="${step}" name="${k}" value="${c[k]??''}" style="width:64px">`;
+      dialog.innerHTML=`<form><fieldset style="border:0;padding:0;margin:0"><h2>Cut profiles</h2><p>Starting values for new pieces. Pieces already on the smoker keep their own numbers. Stall hours assume no wrap.</p>
+        ${cuts.map(c=>`<section data-cut="${esc(c.cut)}" style="border-top:1px solid #5c634f;padding:6px 0"><b>${esc(c.label)}</b>
+          <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px"><span>Target ${f(c,'target')}°</span><span>Start probing ${f(c,'probe_tender_start')}°</span><span>Stall ${f(c,'stall_min_h')}–${f(c,'stall_max_h')} h</span><span>Rest ${f(c,'rest_min',1)} min</span></div>
+          ${c.notes?`<small>${esc(c.notes)}</small>`:''}</section>`).join('')}
+        <p role="alert"></p><button>Save</button> <button type="button" data-close>Cancel</button></fieldset></form>`;
+      document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+      dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+      dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();
+        for(const sec of dialog.querySelectorAll('[data-cut]')){const c=R.cutProfiles[sec.dataset.cut],fields={};
+          for(const i of sec.querySelectorAll('input')){const v=i.value===''?null:+i.value;if(v!==(c[i.name]??null))fields[i.name]=v;}
+          if(!Object.keys(fields).length)continue;
+          const res=await R.post('/api/cut-profiles',{cut:c.cut,fields});
+          if(res.status>=400){dialog.querySelector('[role=alert]').textContent=c.label+': '+(await res.json()).error;return;}}
+        dialog.close();await pollRemote();};
     }
     function editPiece(id) {
       const p=R.pieces.find(x=>x.id===id)||{name:'',cut:'brisket',planned_rest:120,target:203,probe_tender_start:195,probes:[]};
@@ -438,18 +472,18 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const input=(label,key,type='text')=>`<label>${label}<input type="${type}" name="${key}" value="${esc(String(p[key]??''))}" ${type==='number'?'min="0" step="any"':''}></label>`;
       const probes=R.devices.flatMap(d=>Object.keys(d.vals).map(n=>({device_id:d.id,channel:+n,label:d.name+' · CH '+n})));
       const pitIndex=probes.findIndex(x=>x.device_id===R.pit?.device_id && x.channel===R.pit?.channel);
-      dialog.innerHTML=`<form><h2>Piece options</h2>${input('Piece name','name')}<label>Cut<select name="cut">${opts(['brisket','pork butt','pork belly','ribs','chicken','other'],p.cut)}</select></label>
+      dialog.innerHTML=`<form><h2>Piece options</h2>${input('Piece name','name')}<label>Cut<select name="cut">${Object.values(R.cutProfiles||{}).map(c=>`<option value="${esc(c.cut)}" ${c.cut===p.cut?'selected':''}>${esc(c.label)}</option>`).join('')||opts(['brisket','pork butt','pork belly','ribs','chicken','other'],p.cut)}</select></label>
         ${input('Weight (lb)','weight_lb','number')}${input('Thickness (in)','thickness_in','number')}${input('Start probing (°F)','probe_tender_start','number')}${input('Target (°F)','target','number')}
-        ${input('Planned rest (minutes)','planned_rest','number')}<label>Wrap<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Notes','notes')}
+        ${input('Planned rest (minutes)','planned_rest','number')}<label>Wrap<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Wrap at (°F, plan)','wrap_at_temp','number')}${input('Rub','rub')}${input('Injection','injection')}${input('Spritz','spritz')}${input('Pit setting','pit_setting')}${input('Notes','notes')}
         <label>Pit probe<select name="pit">${probes.map((x,i)=>`<option value="${i}" ${i===pitIndex?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label><fieldset><legend>Probes in this piece</legend>
         ${probes.map((x,i)=>{const spot=p.probes.find(a=>a.device_id===x.device_id && a.channel===x.channel);return `<label><input type="checkbox" name="probe" value="${i}" ${spot?'checked':''}>${esc(x.label)}</label><input name="spot${i}" aria-label="Spot for ${esc(x.label)}" placeholder="Spot (flat, point…)" value="${esc(spot?.spot||'')}">`;}).join('')}</fieldset>
         <p role="alert"></p><button>Save piece</button> <button type="button">Cancel</button></form>`;
       document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
       const form=dialog.querySelector('form');form.elements.namedItem('name').required=true;
-      form.elements.cut.onchange=()=>{form.elements.planned_rest.value=({brisket:120,'pork butt':60,'pork belly':30,ribs:15,chicken:15,other:''})[form.elements.cut.value]};
+      form.elements.cut.onchange=()=>{const c=R.cutProfiles?.[form.elements.cut.value];if(!c)return;form.elements.planned_rest.value=c.rest_min??'';form.elements.target.value=c.target;form.elements.probe_tender_start.value=c.probe_tender_start;};
       form.querySelector('[type=button]').onclick=()=>dialog.close();
       form.onsubmit=async e=>{e.preventDefault();const data=new FormData(form),piece={...p};
-        for(const k of ['name','cut','notes','wrap_plan','target','probe_tender_start','weight_lb','thickness_in','planned_rest'])piece[k]=data.get(k)||null;
+        for(const k of ['name','cut','notes','wrap_plan','target','probe_tender_start','weight_lb','thickness_in','planned_rest','wrap_at_temp','rub','injection','spritz','pit_setting'])piece[k]=data.get(k)||null;
         piece.probes=data.getAll('probe').map(i=>({...probes[i],spot:data.get('spot'+i)}));
         const pieces=p.id?R.pieces.map(x=>x.id===p.id?piece:x):[...R.pieces,piece];
         const res=await R.post('/api/pieces',{pieces,pit:probes[data.get('pit')]});
@@ -549,7 +583,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
         ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
-        ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>' : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a>
+        ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>'+(R.questions?.length?'<button id="bmquestions" style="border-color:var(--brass);color:var(--brass)">Questions ('+R.questions.length+')</button>':'') : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a>
           <span class="bm-right"><nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
@@ -585,10 +619,15 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         const dialog=document.createElement('dialog');
         dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>Pieces</h2><p>Each piece of meat owns its probes. Its color shows on the probe cards and the graph.</p>
           ${(R.pieces||[]).map(p=>`<p><span style="color:${pieceColor(p)}">●</span> <b>${esc(p.name)}</b> · ${esc(p.cut)} · ${p.probes.map(x=>'CH '+x.channel+(x.spot?' '+esc(x.spot):'')).join(', ')||'no probes'} <button type="button" data-edit="${p.id}">Edit</button></p>`).join('')||'<p>No pieces yet.</p>'}
-          <p><button type="button" data-edit="0">Add a piece</button> <button value="close">Done</button></p></fieldset></form>`;
+          <p><button type="button" data-edit="0">Add a piece</button> <button type="button" data-cuts>Cut profiles</button> ${R.cook.served_at?'':'<button type="button" data-served>Served now</button>'} <button value="close">Done</button></p></fieldset></form>`;
         document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
         dialog.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{dialog.close();editPiece(+b.dataset.edit);});
+        const sv=dialog.querySelector('[data-served]');if(sv)sv.onclick=async()=>{await R.post('/api/cook/served',{});dialog.close();await pollRemote();};
+        dialog.querySelector('[data-cuts]').onclick=()=>{dialog.close();cutProfilesDialog();};
       };
+      const qb=root.querySelector('#bmquestions');if(qb)qb.onclick=questionsDialog;
+      root.querySelectorAll('[data-wrapped]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const res=await R.post('/api/pieces/wrapped',{id:+b.dataset.wrapped});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      root.querySelectorAll('[data-pulled]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Mark this piece as pulled off the smoker now?'))return;const res=await R.post('/api/pieces/pulled',{id:+b.dataset.pulled});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
@@ -629,7 +668,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     // Everything that happened, newest first: notes, monitor events, and alarm history rebuilt from the minute log
     function cookLog() {
       const out = [], notes = st.notes.slice().sort((a, b) => a.t - b.t);
-      notes.forEach((m, i) => out.push({ t: m.t, kind: 'Note', num: i + 1, text: m.text }));
+      notes.forEach((m, i) => out.push({ t: m.t, kind: 'Note', num: i + 1, text: m.text, source: m.source }));
       const evs = st.events.filter(e => e && typeof e === 'object' && !/^Note: /.test(e.text));
       evs.forEach(e => out.push({ t: e.t, kind: /^Alarm/.test(e.text) ? 'Alarm' : /^Cleared/.test(e.text) ? 'Cleared' : 'Monitor', text: e.text.replace(/^(Alarm|Cleared): /, '') }));
       const first = evs.length ? evs[0].t : Infinity; let prev = '';
