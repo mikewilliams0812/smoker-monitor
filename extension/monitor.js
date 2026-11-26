@@ -255,7 +255,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const r = rate(n, 30), r60 = rate(n, 60);
       const climb = Math.max((r60 != null ? r60 : r) || 0, 8);            // post-stall climb, floor 8°/h
       const out = { phase: '', chip: '', eta: null, rate: r };
-      if (R?.staleDevices?.some(d=>R.devices.find(x=>x.signals)?.id===d.id)) {out.chip='Last reading';out.phase='Estimate paused until fresh readings arrive.';return out;}
+      if (R?.staleDevices?.some(d=>R.primaryId===d.id)) {out.chip='Last reading';out.phase='Estimate paused until fresh readings arrive.';return out;}
       if (v == null) { out.chip = 'No reading'; return out; }
       if (v < 90) { out.chip = 'Warming up'; out.phase = 'Cold meat climbs fast at first, then slows. A finish estimate shows once it passes 90°.'; return out; }
       if (v >= tgt) { out.chip = 'At finish temp'; out.phase = 'At finish temp. Probe for tenderness: it should slide in like butter.'; return out; }
@@ -377,6 +377,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
     }
 
+    function assignedPiece(n){
+      if(!R || n===1)return null;
+      return R.pieces?.find(p=>p.probes.some(x=>x.device_id===R.primaryId && x.channel===n));
+    }
     function card(n) {
       const c = S.ch[n], v = st.vals[n];
       let cls = '', chip = '', line2 = '';
@@ -384,20 +388,23 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       else { const m = meatInfo(n); chip = m.chip; if (st.alarms['ch' + n]) cls = 'bm-alarm'; line2 = [m.rate != null ? `${m.rate >= 0 ? '+' : ''}${m.rate.toFixed(0)}°/hr` : '', m.eta ? `done ~${tstr(m.eta[0])}–${tstr(m.eta[1])}` : ''].filter(Boolean).join('  ·  '); }
       if (st.alarms['ch' + n]) cls = 'bm-alarm';
       if (!c.on) chip = 'Alerts off';
+      const piece=assignedPiece(n);
+      if(piece){chip=piece.stale?'Last reading':piece.estimate?.state||'Waiting for readings';line2=piece.name+' · '+(piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot||'');}
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''}" data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
         <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"><span class="bm-ch">CH ${n}</span></div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>
         <div class="bm-line2">${esc(line2)}</div>
-        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.signals)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
+        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((Date.now()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.id===R.primaryId)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
         ${mini(n)}
       </section>`;
     }
 
     function pieceCard(p) {
       const low=p.low,high=p.high;
-      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.spots.length>1 && high?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':''}</p>
-        ${p.stale?'<p>Last reading · '+(low?Math.max(0,Math.floor((Date.now()-low.ts)/60000))+' min ago':'waiting for a probe')+'</p>':''}
+      const times=p.spots.map(x=>x.ts).filter(Boolean), oldest=times.length?Math.min(...times):0;
+      return `<article class="bm-piece"><h2>${esc(p.name)} · ${low?Math.round(low.value)+'°F':'—'}</h2><p>${low?esc(low.spot)+' is coolest. ':''}${p.spots.length>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
+        ${p.stale?'<p>Last reading · '+(oldest?Math.max(0,Math.floor((Date.now()-oldest)/60000))+' min ago':'waiting for a probe')+'</p>':''}
         <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
         ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
         ${p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
@@ -486,12 +493,14 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <dt>Probing alarm</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
           <p class="bm-note">Unwrapped, the stall runs on the long side: nothing slows the surface evaporation, and a cold night adds time. Keep the lid shut and skip spritzing to shorten it.</p>`;
       }
+      const piece=assignedPiece(n);
+      if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
           ${bigGraph(n)}<div class="bm-zoom"><button data-yzoom=".8">Zoom Y in</button> <button data-yzoom="1.25">Zoom Y out</button> <button data-resetzoom>Reset zoom</button>
         <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
-        <div class="bm-side">${side}${limits(n)}</div>
+        <div class="bm-side">${side}${piece?'':limits(n)}</div>
       </section>`;
     }
 

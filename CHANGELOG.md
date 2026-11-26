@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:30 CST — Aligned Advanced meat cards and alerts with piece assignments and included stall history in cook records.
+
 - 2026-11-26 09:28 CST — Added system, light and dark appearance choices across the dashboard, history and full log.
 
 - 2026-11-26 09:27 CST — Covered migration, lifecycle and retention in real SQLite and added editable cook details and health thresholds.

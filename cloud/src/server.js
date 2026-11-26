@@ -96,7 +96,10 @@ async function evaluate(env, S) {
   const next = {}, warn = {}, lim = S.sustainMin * 60e3;
   const health = await connectionRules(env,S);
   Object.assign(next,health.alarms); Object.assign(warn,health.warnings);
+  const active=await activeCook(env), pieces=await getPieces(env,active?.id);
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   [1, 2, 3, 4].forEach(n => {
+    if(n!==1 && pieces.some(p=>p.probes.length))return;
     const c = S.ch[n], k = 'ch' + n, v = last ? last['c' + n] : null;
     if (!c.on) { delete st.since[k + 'hi']; delete st.since[k + 'lo']; return; }
     if (v == null) return;
@@ -119,9 +122,7 @@ async function evaluate(env, S) {
     if(fo) next.fire=fo;
     else if(st.alarms?.fire && keepFire(rows.map(r=>r.c1).filter(v=>v!=null),S.ch[1])) next.fire=st.alarms.fire;
   }
-  const active=await activeCook(env);
-  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
-  for(const p of await getPieces(env,active?.id)){
+  for(const p of pieces){
     const reading=pieceTemperature(p.probes,devices,now);
     if(reading.stale)continue;
     for(const [kind,limit,msg] of [['tender',p.probe_tender_start,'Start probing for tenderness.'],['target',p.target,'The target has been reached.']]){
@@ -198,7 +199,8 @@ async function state(env, since) {
   const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   const pieces=(await getPieces(env,cook?.id)).map(p=>({...p,...pieceTemperature(p.probes,devices,Date.now())}));
   for (const p of pieces) p.estimate=(await kvGet(env,'estimate/'+p.id,{})).estimate;
-  return {devices,pieces,pit:await pitProbe(env,devices),
+  const primaryId=(devices.find(d=>d.id===env.DEVICE_ID)||devices.find(d=>d.signals)||devices[0])?.id;
+  return {devices,primaryId,pieces,pit:await pitProbe(env,devices),
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
