@@ -2,6 +2,8 @@
 
 ## 7.0 — Phase 1
 
+- 2026-11-26 09:21 CST — Added percentile scaling, outlier markers, pinch and drag time zoom, and manual temperature limits.
+
 - 2026-11-26 09:20 CST — Added persistent log filters to the dashboard and full log.
 
 - 2026-11-26 09:19 CST — Added pit range guidance, editable alarms and individual phone delivery tests. Fixed premature fire-out clearing.

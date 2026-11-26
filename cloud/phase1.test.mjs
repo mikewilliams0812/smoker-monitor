@@ -49,3 +49,5 @@ const dashboard=readFileSync(new URL('../shared/monitor.js',import.meta.url),'ut
 vm.runInContext(dashboard.split('// End shared log filters.')[0],ctx);
 assert.equal(ctx.matchesLogEntry({kind:'Monitor',text:'Brisket · Stall started'},{kind:'Stall',query:'START',name:'Brisket'}),true);
 assert.equal(ctx.matchesLogEntry({kind:'Note',text:'Brisket · Stall started'},{kind:'Stall',query:'',name:''}),false);
+vm.runInContext(dashboard.split('// End shared log filters.')[1].split('// End graph scale.')[0],ctx);
+assert.deepEqual(Array.from(ctx.visibleScale([...Array(200).fill(225),1000])),[215,235]);

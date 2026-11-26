@@ -24,6 +24,12 @@ function matchesLogEntry(e,f){
   return (f.kind==='All'||kind===f.kind)&&hay.includes(f.query.toLowerCase())&&hay.includes(f.name.toLowerCase());
 }
 // End shared log filters.
+function visibleScale(values){
+  const sorted=[...values].sort((a,b)=>a-b);if(!sorted.length)return [0,100];
+  const quantile=q=>{const pos=(sorted.length-1)*q,i=Math.floor(pos);return sorted[i]+(sorted[Math.ceil(pos)]-sorted[i])*(pos-i);};
+  return [quantile(.01)-10,quantile(.99)+10];
+}
+// End graph scale.
 // Smoker Monitor — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
 //  - Extension mode: runs on cloud.thermoworks.com/home, reads the live dashboard, alarms from this computer.
@@ -255,20 +261,19 @@ function matchesLogEntry(e,f){
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
       let t0 = now - spans[st.range];
-      const s = series(n, t0);
-      if (st.range === 'all' && s.length) t0 = s[0].t;
-      if (s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      const end=st.timeZoom?.[1]??now;if(st.timeZoom)t0=st.timeZoom[0];
+      const s = series(n, t0).filter(p=>p.t<=end);
+      if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
+      if (!st.timeZoom && s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
       const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
-      const guides = c.role === 'pit' ? [c.low, c.high, c.hardLow, c.hardHigh].filter(x => x != null) : [STALL_LO, STALL_HI, c.target || 203];
-      const vs = s.map(p => p.v);
-      let lo = Math.min(...vs, ...guides.slice(0, 2)), hi = Math.max(...vs, ...guides.slice(0, 3));
-      if (c.role !== 'pit') lo = Math.min(lo, 40);
-      const step = (hi - lo) > 150 ? 50 : 25; lo = Math.floor((lo - 5) / step) * step; hi = Math.ceil((hi + 5) / step) * step;
-      const x = t => L + (t - t0) / Math.max(1, now - t0) * iw, y = v => T + ih - (v - lo) / (hi - lo) * ih;
+      const [lo,hi]=st.yZoom||visibleScale(s.map(p=>p.v));
+      st.graphBounds={lo,hi,t0,end};
+      const step=Math.max(1,Math.ceil((hi-lo)/8));
+      const x=t=>L+(t-t0)/Math.max(1,end-t0)*iw,y=v=>T+ih-(v-lo)/(hi-lo)*ih;
       let g = '';
-      for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#394030" stroke-width="1"/><text x="${W - 8}" y="${y(v) + 4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
-      const hr = 3600e3, tickEvery = (now - t0) > 8 * hr ? 2 * hr : (now - t0) > 2 * hr ? hr : 15 * 60e3;
-      for (let t = Math.ceil(t0 / tickEvery) * tickEvery; t <= now; t += tickEvery) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + ih}" stroke="#2F3527" stroke-width="1"/><text x="${x(t)}" y="${H - 8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
+      for (let v = Math.ceil(lo/step)*step; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#394030" stroke-width="1"/><text x="${W - 8}" y="${y(v) + 4}" text-anchor="end" fill="#A39E86" font-size="12">${v}°</text>`;
+      const hr = 3600e3, tickEvery = (end - t0) > 8 * hr ? 2 * hr : (end - t0) > 2 * hr ? hr : 15 * 60e3;
+      for (let t = Math.ceil(t0 / tickEvery) * tickEvery; t <= end; t += tickEvery) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + ih}" stroke="#2F3527" stroke-width="1"/><text x="${x(t)}" y="${H - 8}" text-anchor="middle" fill="#A39E86" font-size="12">${tstr(t)}</text>`;
       let bands = '';
       if (c.role === 'pit' && c.low != null && c.high != null) bands += `<rect x="${L}" width="${iw}" y="${y(c.high)}" height="${y(c.low) - y(c.high)}" fill="#8E9A5A" opacity=".13"/><text x="${L + 6}" y="${y(c.high) + 15}" fill="#8E9A5A" font-size="12">safe range ${c.low}–${c.high}°</text>`;
       if (c.role === 'meat') {
@@ -277,9 +282,9 @@ function matchesLogEntry(e,f){
       }
       let marks = '';
       st.marks = [];
-      st.notes.slice().sort((a, b) => a.t - b.t).forEach((m, i) => { if (m.t < t0 || m.t > now) return; const mx = x(m.t); st.marks.push({ x: mx, n: i + 1, t: m.t, text: m.text }); marks += `<g><line x1="${mx}" x2="${mx}" y1="${T + 10}" y2="${T + ih}" stroke="#C9A13B" stroke-dasharray="3 4" stroke-opacity=".7"/><circle cx="${mx}" cy="${T + 9}" r="9" fill="#C9A13B"/><text x="${mx}" y="${T + 13}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text></g>`; });
+      st.notes.slice().sort((a, b) => a.t - b.t).forEach((m, i) => { if (m.t < t0 || m.t > end) return; const mx = x(m.t); st.marks.push({ x: mx, n: i + 1, t: m.t, text: m.text }); marks += `<g><line x1="${mx}" x2="${mx}" y1="${T + 10}" y2="${T + ih}" stroke="#C9A13B" stroke-dasharray="3 4" stroke-opacity=".7"/><circle cx="${mx}" cy="${T + 9}" r="9" fill="#C9A13B"/><text x="${mx}" y="${T + 13}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text></g>`; });
       let line = '', area = '';
-      st.pts = s.map(p => ({ x: x(p.t), y: y(p.v), t: p.t, v: p.v }));
+      st.pts = s.map(p => ({ x: x(p.t), y: y(Math.max(lo,Math.min(hi,p.v))), t: p.t, v: p.v }));
       if (s.length > 1) {
         const d = st.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
         area = `<path d="${d}L${st.pts[st.pts.length - 1].x.toFixed(1)},${T + ih}L${st.pts[0].x.toFixed(1)},${T + ih}Z" fill="url(#bmgrad)"/>`;
@@ -289,12 +294,35 @@ function matchesLogEntry(e,f){
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
       return `<div class="bm-graph"><svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
         <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
-        ${g}${bands}${area}${line}${marks}${empty}
+        <defs><clipPath id="bmclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmclip)">${bands}${area}${line}</g>${st.pts.filter(p=>p.v<lo||p.v>hi).map(p=>`<path d="M${p.x-4},${p.y+(p.v>hi?6:-6)} l4,${p.v>hi?-6:6} l4,${p.v>hi?6:-6}Z" fill="#edbd77"><title>${p.v}° outside graph range</title></path>`).join('')}${marks}${empty}
         <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
       </svg><div class="bm-tip" id="bmtip"></div></div>`;
     }
     function wireGraph() {
       const svg = root.querySelector('svg.bm-big'), tip = root.querySelector('#bmtip'); if (!svg) return;
+      const positions=new Map();let gesture=null;
+      const bounds=st.graphBounds;
+      const at=clientX=>Math.max(0,Math.min(1,(clientX-svg.getBoundingClientRect().left)/Math.max(1,svg.getBoundingClientRect().width)));
+      const timeAt=f=>bounds.t0+f*(bounds.end-bounds.t0);
+      const zoomY=factor=>{const mid=(bounds.lo+bounds.hi)/2, half=Math.max(.5,Math.min(2000,(bounds.hi-bounds.lo)*factor/2));st.yZoom=[mid-half,mid+half];render();};
+      svg.style.touchAction='none';
+      svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);positions.set(e.pointerId,at(e.clientX));
+        if(positions.size===1)gesture={start:at(e.clientX)};
+        if(positions.size===2){const [a,b]=[...positions.values()];gesture={gap:Math.abs(a-b),center:timeAt((a+b)/2)};}
+      };
+      svg.onpointermove=e=>{if(positions.has(e.pointerId))positions.set(e.pointerId,at(e.clientX));};
+      svg.onpointercancel=()=>{positions.clear();gesture=null;};
+      svg.onpointerup=e=>{if(!positions.has(e.pointerId))return;positions.set(e.pointerId,at(e.clientX));
+        if(gesture?.gap && positions.size===2){const [a,b]=[...positions.values()],span=Math.max(60000,(bounds.end-bounds.t0)*gesture.gap/Math.max(.01,Math.abs(a-b)));
+          st.timeZoom=[gesture.center-span*(a+b)/2,gesture.center+span*(1-(a+b)/2)];}
+        else if(gesture?.start!=null && Math.abs(at(e.clientX)-gesture.start)>.025){const a=timeAt(gesture.start),b=timeAt(at(e.clientX));st.timeZoom=[Math.min(a,b),Math.max(a,b)];}
+        else {positions.delete(e.pointerId);return;}
+        positions.clear();gesture=null;render();
+      };
+      svg.addEventListener('wheel',e=>{e.preventDefault();zoomY(e.deltaY<0?.8:1.25);},{passive:false});
+      root.querySelectorAll('[data-yzoom]').forEach(b=>b.onclick=()=>zoomY(+b.dataset.yzoom));
+      root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;render();};
+      root.querySelector('[data-apply-y]').onclick=()=>{const min=root.querySelector('[data-ymin]'),max=root.querySelector('[data-ymax]');if(!min.value||!max.value||+min.value>=+max.value){min.setCustomValidity('Enter a minimum below the maximum.');min.reportValidity();min.setCustomValidity('');return;}st.yZoom=[+min.value,+max.value];render();};
       const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
       svg.addEventListener('mousemove', e => {
         if (!st.pts.length) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
@@ -419,7 +447,8 @@ function matchesLogEntry(e,f){
       return `<section class="bm-detail" aria-live="polite">
         <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}</div></div>
-          ${bigGraph(n)}</div>
+          ${bigGraph(n)}<div class="bm-zoom"><button data-yzoom=".8">Zoom Y in</button> <button data-yzoom="1.25">Zoom Y out</button> <button data-resetzoom>Reset zoom</button>
+        <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
         <div class="bm-side">${side}${limits(n)}</div>
       </section>`;
     }
@@ -459,7 +488,7 @@ function matchesLogEntry(e,f){
         const pick = () => { st.sel = +cd.dataset.card; localStorage.setItem(SEL, st.sel); render(); };
         cd.addEventListener('click', pick); cd.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === cd) { e.preventDefault(); pick(); } });
       });
-      root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
+      root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.timeZoom=null;st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
       const ni = root.querySelector('#bmnote'), addNote = () => { const t = ni.value.trim(); if (!t) return; st.notes.push({ t: Date.now(), text: t }); if (R) R.post('/api/notes', { text: t }); else { try { localStorage.setItem(NOTES, JSON.stringify(st.notes)); } catch (e) {} note('Note: ' + t); } ni.value = ''; ni.blur(); render(); };
       root.querySelector('#bmaddnote').onclick = addNote; ni.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); });
       root.querySelector('#bmtest').onclick = testAll;
