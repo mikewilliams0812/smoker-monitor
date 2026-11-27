@@ -13,7 +13,7 @@
       this.notes.splice(0, this.notes.length, ...r.notes);
       this.events.splice(0, this.events.length, ...r.events);
       this.latest = r.latest; this.latestTs = r.latest ? r.latest.ts : 0;
-      this.primaryId=r.primaryId; this.pieces=r.pieces; this.devices=r.devices; this.pit=r.pit; this.cook = r.cook; this.endPrompt=r.endPrompt; this.questions=r.questions||[]; this.setpoints=r.setpoints||[]; this.setpointStats=r.setpointStats||null; this.others=r.others||[]; this.cutProfiles=r.cutProfiles||{};
+      this.primaryId=r.primaryId; this.pieces=r.pieces; this.devices=r.devices; this.pit=r.pit; this.cook = r.cook; this.endPrompt=r.endPrompt; this.questions=r.questions||[]; this.setpoints=r.setpoints||[]; this.setpointStats=r.setpointStats||null; this.smoker=r.smoker||null; this.others=r.others||[]; this.cutProfiles=r.cutProfiles||{};
       this.staleDevices = r.staleDevices || [];
       this.alarms = r.alarms || {}; this.warn = r.warn || {}; this.silencedUntil = r.silencedUntil || 0; this.alarmsOff = r.alarmsOff || null; this.pieceAlarmsOff = r.pieceAlarmsOff || {};
       this.pushover = r.pushover; this.ntfyTopic = r.ntfyTopic;

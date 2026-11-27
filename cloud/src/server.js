@@ -296,6 +296,7 @@ async function state(env, since) {
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0), alarmsOff: await alarmsOff(env), pieceAlarmsOff: await kvGet(env,'pieceAlarmsOff',{}),
     cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
+    smoker: smokerView(await smokerBook(env)),
     grill: await grillState(env), phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -453,6 +454,7 @@ export default {
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/smokers') { try { return json(await updateSmokers(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }

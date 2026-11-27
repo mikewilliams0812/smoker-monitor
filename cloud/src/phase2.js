@@ -27,7 +27,7 @@ const CUT_SEEDS = [
 // Added to existing tables only when missing (SQLite has no ADD COLUMN IF NOT EXISTS).
 const PHASE2_COLUMNS = {
   pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER',past_probes:'TEXT'},
-  cooks: {summary:'TEXT',served_at:'INTEGER'},
+  cooks: {summary:'TEXT',served_at:'INTEGER',smoker_id:'INTEGER'},
 };
 async function migratePhase2(env){
   await env.DB.batch(CUT_SEEDS.map(s=>env.DB.prepare('INSERT OR IGNORE INTO cut_profiles(cut,label,target,probe_tender_start,stall_min_h,stall_max_h,rest_min,wrap_default,notes) VALUES(?,?,?,?,?,?,?,?,?)').bind(...s)));

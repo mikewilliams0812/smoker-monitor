@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.4 — Smokers
+- **Pick your smoker.** Settings has a Smokers section: name it, add another, and choose which one the cook is on. Each cook is saved with its smoker. Why: the owner may run two smokers, and a PiFire build will behave differently from the dial grill.
+- **It learns.** When a cook ends, how the pit really ran at each dial setting (average, usual range, swing) is folded into that smoker, weighted by readings. The pit panel then says "usually runs 10° hot at 225° (learned from 3 cooks)" before the fire has settled. Why: "runs 10° hot" was only ever measured inside one cook and forgotten after.
+- **It can be told.** A number can be typed in per setting, or set by Claude with the new `update_smoker` tool (`get_smokers` reads it). A typed-in number is used until there are about an hour of settled readings, then what was measured takes over. "Learn from past cooks" rebuilds it from saved cooks.
+- **Cheap to read.** The whole thing is one small row (`kv` key `smokers`), read once per refresh. Why: the 5 million row reads a day limit.
+- **Advanced is the desktop default.** Simple is still there.
+- **Progress ring**: the goal sits closer to the reading.
+- New test: `node cloud/smokers.test.mjs`.
+
 ## 9.3 — Desktop cleanup
 
 - 2026-11-27 1:10 PM CST — The desktop keeps its layout (probe cards, graph with the zoom slider, side numbers, cook log) and gets a proper frame: a left menu on every page (Dashboard, Cook log, History, Thermometers, Settings, Phone view) with the clock and status under it, and a top bar with the cook name and the cook buttons. Why: Mike asked for a cleanup, not a redesign, and "a proper menu system" so settings and the full log are easy to find.

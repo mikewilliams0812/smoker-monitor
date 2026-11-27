@@ -366,7 +366,7 @@ ${SMOKE_SHELL_CSS}
 #bm .bm-ring{position:relative;flex:none;width:92px;height:92px;display:grid;place-items:center;text-align:center}
 #bm .bm-ring svg{position:absolute;inset:0;width:100%;height:100%}#bm .bm-ring circle{fill:none;stroke-width:7}#bm .bm-ring .t{stroke:var(--line)}
 #bm .bm-ring .v{stroke:var(--ember);stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--o);transition:stroke-dashoffset .8s ease}
-#bm .bm-ring b{position:relative;font:700 25px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;margin-top:-4px}#bm .bm-ring b i{position:absolute;left:100%;top:0;font-style:normal}#bm .bm-ring small{position:absolute;left:0;right:0;bottom:21px;color:var(--muted);font-size:9.5px;line-height:1;margin:0}
+#bm .bm-ring b{position:relative;font:700 25px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;margin-top:-8px}#bm .bm-ring b i{position:absolute;left:100%;top:0;font-style:normal}#bm .bm-ring small{position:absolute;left:0;right:0;bottom:26px;color:var(--muted);font-size:9.5px;line-height:1;margin:0}
 #bm[data-shell] .bm-pitlight{border-radius:16px;border-color:var(--line);background:var(--panel);font:600 18px/1.3 "Barlow",sans-serif;padding:16px 20px}
 #bm[data-shell] .bm-finished{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}
 /* cook log */
@@ -857,10 +857,22 @@ ${SMOKE_SHELL_CSS}
         <section class="bm-set"><h2>Pit alarms</h2>${alarmsPanel(true)}</section>
         <section class="bm-set"><h2>Phone alerts</h2>${phoneSettings(true)}<div class="bm-row"><button id="bmtest">Test the alarm on this screen</button></div></section>
         <section class="bm-set"><h2>Probe limits</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
+        ${smokersSection()}
         <section class="bm-set"><h2>Meat</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
         <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div><div class="bm-row"><span class="bm-sub">Dashboard</span>${viewNav()}</div><p class="bm-sub">Simple shows each piece and the pit. Advanced adds every probe, the graphs and the cook log.</p></section>
         <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Past cooks</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a></div></section>
       </div>`;
+    }
+    const smokerHow = o => Math.abs(o) <= 3 ? 'right on it' : o > 0 ? Math.round(o) + '° hot' : Math.round(-o) + '° cool';
+    const smokerSrc = p => p.source === 'learned' ? `learned from ${p.cooks} cook${p.cooks === 1 ? '' : 's'}` : p.source === 'claude' ? 'set by Claude' : 'typed in';
+    // Settings: pick the smoker this cook is on, and see or type how each dial setting runs on it.
+    function smokersSection() {
+      const sm = R.smoker; if (!sm) return '';
+      return `<section class="bm-set" data-smokers><h2>Smokers</h2>
+        <div class="bm-row"><label>Cooking on <select data-smoker-pick aria-label="The smoker this cook is on">${sm.list.map(s => `<option value="${s.id}" ${s.id === sm.active ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><button data-smoker="rename">Rename</button><button data-smoker="add">Add a smoker</button>${sm.list.length > 1 ? '<button data-smoker="delete">Remove</button>' : ''}</div>
+        ${sm.profile.length ? sm.profile.map(p => `<div class="bm-row"><span><b>Set ${p.temp}°</b> · runs ${smokerHow(p.offset)} <span class="bm-sub">(${smokerSrc(p)})</span></span><button data-smoker-offset="${p.temp}" style="margin-left:auto">Change</button></div>`).join('') : '<p class="bm-sub">Nothing learned yet. It fills in at the end of each cook.</p>'}
+        <div class="bm-row"><button data-smoker-offset="">Type in a setting</button><button data-smoker="relearn">Learn from past cooks</button></div>
+        <p class="bm-sub">Each cook teaches this smoker how it really runs at each dial setting. A number you type in is used until there are enough readings.</p></section>`;
     }
     function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
     function smokerPanel() {
@@ -870,7 +882,10 @@ ${SMOKE_SHELL_CSS}
         const off = Math.round(s.offset), how = Math.abs(off) <= 3 ? 'right on it' : off > 0 ? off + '° hot' : -off + '° cool';
         return `<li><span><b>Set ${g.temp}°</b><span class="bm-chip" title="Measured from the pit probe during this cook">runs ${how} this cook</span></span><small>Average ${Math.round(s.average)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · swing ±${Math.round(s.swing)}°</small>
           <details data-d="set${g.temp}"><summary>More</summary><small>Typical ${Math.round(s.typical)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% of the time · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></details></li>`; };
-      return `<h3>Smoker heat setting</h3><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
+      const sm = R.smoker, exp = sp && sm?.profile?.find(p => p.temp === Math.round(sp.temp));
+      const usual = exp ? `<p class="bm-sub" style="margin:4px 0 0">${esc(sm.name)} usually runs ${smokerHow(exp.offset)} at ${exp.temp}° <span>(${smokerSrc(exp)})</span></p>` : '';
+      return `<h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}</h3><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
+        ${usual}
         ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
         ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;min-width:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
         <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. “Runs hot” or “runs cool” is measured from the pit probe on this cook. Nothing is typed in. Tell Claude when you change it, or use Change.</p>`;
@@ -924,7 +939,7 @@ ${SMOKE_SHELL_CSS}
     let view='advanced', VIEW=null, animNext=true; // animNext: the small entrance motion plays once, when the page first loads. Never on a click.
     try { st.unitAll = localStorage.getItem('unit_all') === '1'; } catch {} // VIEW: the other thermometer being drawn, while its tab is open
 
-    if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
+    if(R){try{view=localStorage.getItem('cook_view')==='simple'?'simple':'advanced';}catch{view='advanced';}} // Advanced is the desktop default
     function simpleStatus(){
       const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
       const stale=!pit || Date.now()-(pit.times[R.pit.channel]||0)>=300000;
@@ -1019,6 +1034,17 @@ ${SMOKE_SHELL_CSS}
         const res=await R.post('/api/setpoint',{temp:+temp,time:when.trim()||null});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-setpoint-del]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Remove this setting change?'))return;
         const res=await R.post('/api/setpoint/delete',{id:+b.dataset.setpointDel});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      const smPost = async body => { const res = await R.post('/api/smokers', body); if (res.status >= 400) alert((await res.json()).error); await pollRemote(); };
+      root.querySelectorAll('[data-smoker-pick]').forEach(s => s.onchange = () => smPost({ action: 'select', id: +s.value }));
+      root.querySelectorAll('[data-smoker]').forEach(b => b.onclick = () => { const act = b.dataset.smoker, sm = R.smoker;
+        if (act === 'add') { const n = prompt('Name for the new smoker (for example Traeger Tailgater).', ''); if (n === null || !String(n).trim()) return; return smPost({ action: 'add', name: n }); }
+        if (act === 'rename') { const n = prompt('Name for this smoker.', sm.name); if (n === null || !String(n).trim()) return; return smPost({ action: 'rename', id: sm.active, name: n }); }
+        if (act === 'delete') { if (!confirm('Remove ' + sm.name + ' and what it has learned?')) return; return smPost({ action: 'delete', id: sm.active }); }
+        if (act === 'relearn') { if (!confirm('Rebuild what ' + sm.name + ' has learned from its past cooks? Numbers you typed in are kept.')) return; return smPost({ action: 'relearn', id: sm.active }); } });
+      root.querySelectorAll('[data-smoker-offset]').forEach(b => b.onclick = () => { let t = b.dataset.smokerOffset;
+        if (!t) { t = prompt('Which dial setting? (°F)', '225'); if (t === null || !String(t).trim()) return; }
+        const o = prompt('At ' + t + '°, how many degrees hot does it run? Type a minus number for cool, or 0 for right on it. Leave blank to clear your number.', ''); if (o === null) return;
+        smPost({ action: 'offset', temp: +t, offset: String(o).trim() === '' ? null : +o }); });
       root.querySelectorAll('[data-wrapped]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const res=await R.post('/api/pieces/wrapped',{id:+b.dataset.wrapped});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-pulled]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Mark this piece as pulled off the smoker now?'))return;const res=await R.post('/api/pieces/pulled',{id:+b.dataset.pulled});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});

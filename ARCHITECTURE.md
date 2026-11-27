@@ -211,6 +211,16 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Tests: `node cloud/phone.test.mjs`.
 
 
+## Smokers
+
+`cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
+
+- `cooks.smoker_id` says which smoker a cook was on. It is set when the cook starts and follows the choice if the smoker is changed mid-cook.
+- `endCook()` calls `learnFromCook()`, which folds `cookSetpointStats()` into that smoker with `learnInto()` (weighted by readings; a setting needs 40 settled readings to count).
+- `smokerExpect()` decides what to show for a setting: measured wins once there are 120 settled readings, otherwise a typed-in number, otherwise measured.
+- The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
+- The phone view does not show this yet. When it does, it gets its own tile.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
