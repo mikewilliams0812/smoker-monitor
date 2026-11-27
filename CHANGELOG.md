@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.6 — Green Mountain Grills (guide only, untested)
+- `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, what is confirmed and what is not (older 110V "WF" grills are not), a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
+- `SETUP-GUIDE-FOR-AI.md` has matching steps. Why: a second household has a 2017 Daniel Boone Wi-Fi.
+- No change to the site or `worker.js`. The address already takes grill temp, probe, set temp and mode.
+
 ## 9.5 — Says so when the database is at its daily limit
 - When Cloudflare's free database has used up the day's reads, every page used to say "Could not reach Smoke Book. Check the connection and reload." Now the server answers with a plain line and the time it resets (midnight UTC, shown in local time), and the dashboard, phone view, past cooks, cook log and thermometers pages show it. The dashboard keeps the logo and menu and tries again each minute. Claude gets the same plain line from the connector. Why: the owner saw a blank "could not reach" page and could not tell it from a broken deploy.
 - The message is honest that nothing new is recorded and alarms are paused until the reset.

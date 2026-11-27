@@ -9,6 +9,7 @@ Open **Thermometers** on the site (the button next to Cook history, or `/thermom
 | ThermoWorks Signals, BlueDOT | ThermoWorks Cloud API key (`TW_API_KEY`) | **Tested** | A key with Devices left empty covers every thermometer on the account. BlueDOT only reports while the ThermoWorks phone app is open near it. |
 | ThermoWorks, one computer | Chrome extension in `extension/` | **Tested** | Backup. Reads the ThermoWorks web page. That computer must stay awake. |
 | ThermoWorks Smoke, RFX, Node | Same cloud key, if the device shows in ThermoWorks Cloud | Ready | Smoke needs the Smoke Gateway. |
+| Green Mountain Grills (Wi-Fi models) | A small helper on the home Wi-Fi asks the grill and sends to a Smoke Book address | Needs a helper, untested | Grill temp, food probe, set temp, on/off. See [Green Mountain Grills](#green-mountain-grills). |
 | PiFire | Sends to a Smoke Book address | Ready | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
 | Bluetooth: Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER | A Bluetooth-to-Wi-Fi helper at home sends to a Smoke Book address | Needs a helper | See [Bluetooth thermometers](#bluetooth-thermometers). |
 | Anything else | Sends to a Smoke Book address | Ready | See [The address](#the-address). |
@@ -101,6 +102,99 @@ What you get: the grill probe and food probes as a thermometer, the set temperat
 Not built yet: controlling the grill from Smoke Book or Claude. The plan is for this same script to pick up commands on its once-a-minute call, limited to safe settings and logged in the cook.
 
 Hardware notes: PiFire drops into older pellet grills with AC parts (auger, fan, igniter) and a PT1000 grill probe. Newer Wi-Fi grills with DC parts need part swaps. See https://docs.pifire.io/hardware.
+
+## Green Mountain Grills
+
+Green Mountain Wi-Fi grills (Daniel Boone, Jim Bowie, Davy Crockett / Trek and the Prime models) answer simple questions on the home network. Hobbyists worked the messages out; Green Mountain does not publish or support them. Nothing goes through Green Mountain's servers.
+
+**Not yet tested here.** What is known, and how sure it is:
+
+| | |
+|---|---|
+| Confirmed by others on real grills | Daniel Boone Prime (2021, and a second one on firmware 1.2) and Jim Bowie Prime: grill temp, food probe, set temp and on/off read fine. Reading works while the grill is off. |
+| Likely, not confirmed | Older 110V "Choice" Wi-Fi grills (label ends in **WF**, for example `DBWF`, firmware 6.x). The oldest hobby project dates from this generation, but nobody has written down a test on one. One owner on firmware 7.0 reported the grill did not answer at all. |
+| Unsure | The low-pellet warning. Two projects disagree on which number means it, so Smoke Book does not show it. |
+| Not built | Changing the grill's setting from Smoke Book or Claude. The grill accepts it (`UT225!`), but Smoke Book has no safe command path yet. |
+
+What the grill needs:
+
+- It must be joined to the **home Wi-Fi** ("WiFi mode" in the Green Mountain app). It does not answer in **Server mode** (the one for use away from home), and in point-to-point mode (the grill's own `GMG_…` network) only a device joined to that network can reach it.
+- Old firmware has no WiFi mode. Update the grill in the Green Mountain app first (Settings, **Grill Update Software**, with the grill within about 20 feet of the router).
+- It talks to one thing at a time. While the helper is asking, the Green Mountain app can miss an answer, and the other way round. Asking once a minute keeps this rare.
+
+The helper is any computer in the house that stays on during cooks: a spare laptop, or a Raspberry Pi Zero 2 W (about $15 plus a memory card and charger) left plugged in. A Cloudflare site cannot reach into a home network, so something inside the house has to do the asking.
+
+Save as `gmg_push.py`. Run `python3 gmg_push.py` with `ADDRESS` left empty first: that is the test, it only prints what the grill says and sends nothing. If readings print, create an address on the Thermometers page, put it in, and run it again.
+
+```python
+#!/usr/bin/env python3
+# Asks a Green Mountain Wi-Fi grill for its readings once a minute and sends them to Smoke Book.
+# Read-only: it never changes a grill setting. Uses only the Python standard library.
+import json, socket, time, urllib.request
+
+ADDRESS = ""     # your Smoke Book address. Leave empty to only test and print.
+GRILL_IP = ""    # leave empty to find the grill, or put its address here (like 192.168.1.50)
+PORT = 8080
+POWER = {0: "Off", 1: "On", 2: "Fan (cooling down)", 3: "Cold smoke"}
+
+def ask(ip, message, broadcast=False):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    if broadcast:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    try:
+        s.sendto(message, (ip, PORT))
+        return s.recvfrom(1024)          # (answer, (grill address, port))
+    finally:
+        s.close()
+
+def find_grill():
+    answer, sender = ask("255.255.255.255", b"UL!", broadcast=True)
+    print("Found a grill at", sender[0], "id", answer[:20])
+    return sender[0]
+
+def two(b, i):                            # two bytes, low one first
+    return b[i] + b[i + 1] * 256
+
+ip = GRILL_IP
+while True:
+    try:
+        if not ip:
+            ip = find_grill()
+        b, _ = ask(ip, b"UR001!")
+        if b[:2] != b"UR" or len(b) < 33:
+            raise ValueError("unexpected answer: %r" % b[:40])
+        grill, probe, setpoint, power = two(b, 2), two(b, 4), two(b, 6), b[30]
+        print(time.strftime("%H:%M:%S"), "grill", grill, "probe", probe, "set", setpoint,
+              "state", POWER.get(power, power), "| raw", b.hex())
+        if ADDRESS and power != 0:        # nothing is sent while the grill is off
+            probes = [{"channel": 1, "name": "Grill", "value": grill}]
+            if 0 < probe < 600:           # an unplugged probe reads 0 or nonsense
+                probes.append({"channel": 2, "name": "Food probe", "value": probe})
+            body = {"name": "Green Mountain", "units": "F", "probes": probes,
+                    "grill": {"setpoint": setpoint if power == 1 else None, "mode": POWER.get(power, str(power))}}
+            req = urllib.request.Request(ADDRESS, data=json.dumps(body).encode(),
+                  headers={"content-type": "application/json", "user-agent": "smokebook-gmg"})
+            urllib.request.urlopen(req, timeout=15).read()
+    except Exception as e:
+        print("No answer or send failed:", e)
+        if not GRILL_IP:
+            ip = ""                       # look for the grill again next time
+    time.sleep(60)
+```
+
+Reading the test:
+
+- Lines with sensible numbers (grill near the outside temperature when off, 150 to 500 when cooking): it works. Keep the `raw` text from one line with the grill off and one with it cooking; that is the first record of this model.
+- "No answer" every time: check the grill is in WiFi mode (not Server mode), that the computer is on the same Wi-Fi (not a guest network), and try putting the grill's address in `GRILL_IP`. The router's device list shows it.
+- Numbers that make no sense: this generation lays its answer out differently. Send the `raw` text to whoever maintains your Smoke Book.
+
+Where the messages come from: [brandenc40/green-mountain-grill](https://github.com/brandenc40/green-mountain-grill), [y3klab/gmg-local](https://github.com/y3klab/gmg-local), [Aenima4six2/gmg](https://github.com/Aenima4six2/gmg) and the [Home Assistant thread](https://community.home-assistant.io/t/green-mountain-grill/149007).
+
+**If the grill never answers,** two other routes:
+
+- A separate thermometer (ThermoWorks Signals, or anything in the table above) clipped in the grill. Smoke Book then works as it does on any grill, without the set temp.
+- PiFire in place of the Green Mountain board. The 110V "Choice" grills use a 110V auger motor (Green Mountain part P-1041, "110V only"), which is the kind of grill PiFire is made for. Not confirmed: whether the fan and igniter are also 110V and whether the grill probe is the PT1000 type PiFire expects. Green Mountain is not on PiFire's tested list. Prime grills run on 12V and would need part swaps. This is a rebuild with mains wiring, so it is the last resort.
 
 ## Bluetooth thermometers
 

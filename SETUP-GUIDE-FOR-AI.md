@@ -199,6 +199,18 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 3. Follow the brand's steps in `THERMOMETERS.md` (PiFire script, Home Assistant automation, or a plain web request).
 4. The thermometer shows under Connected within a minute and gets its own tab on the dashboard. Assign its probes under **Pieces** like any other.
 
+### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
+
+The grill itself can be the thermometer: grill temp, its food probe and the set temp. **This is untested on older 110V grills (label ending in WF), so do the test first and do not promise it will work.** Smoke Book only reads the grill. It does not change the setting.
+
+1. Ask what the green label on the grill says (for example `S/N … DBWF`, and the date) and whether the Green Mountain app works on their home Wi-Fi today.
+2. In the Green Mountain app, the grill has to be in **WiFi mode** on the home network, not **Server mode**. If the app has no WiFi mode button, update the grill first: app Settings, **Grill Update Software**, with the grill within about 20 feet of the router.
+3. On a computer on the same Wi-Fi, save the `gmg_push.py` script from `THERMOMETERS.md` (section Green Mountain Grills) and run it with `ADDRESS` left empty. Python 3 is already on a Mac; on Windows install it from python.org.
+4. If a line with grill, probe and set numbers prints every minute, it works. Ask them to keep one `raw` line with the grill off and one while cooking.
+5. Then follow the steps above to create an address (brand: anything else), put it in `ADDRESS` themselves, and run the script again. The grill shows under Connected within a minute of being turned on.
+6. For every cook the script has to be running on a computer that stays awake. A Raspberry Pi Zero 2 W left plugged in is the tidy version.
+7. If nothing ever answers, see "If the grill never answers" in `THERMOMETERS.md`.
+
 A ThermoWorks key is not required when another thermometer is sending. `THERMOMETERS.md` also says which brands cannot be connected (Typhur) and which are possible but not built yet (FireBoard, MEATER cloud, Traeger WiFIRE).
 
 The server creates the extra database tables automatically. Recorded cook readings are kept indefinitely. Outside-cook readings are eligible for cleanup after 60 days. View, appearance and log filter choices are saved in the browser.
