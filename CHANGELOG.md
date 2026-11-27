@@ -1,8 +1,10 @@
 # Changelog
 
-## 9.6 — Green Mountain Grills (guide only, untested)
-- `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, what is confirmed and what is not (older 110V "WF" grills are not), a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
-- `SETUP-GUIDE-FOR-AI.md` has matching steps. Why: a second household has a 2017 Daniel Boone Wi-Fi.
+## 9.6 — Green Mountain Grills (guide only)
+- `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
+- **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) answered, and grill temp, food probe, set temp and on/off matched the Green Mountain app with the grill off and switched on but not lit. Not yet tested through a cook.
+- What the test changed in the script: it asks again when an answer is dropped, and it no longer relies on a network-wide search (the grill ignored it); it takes a fixed address or asks each address on the network.
+- `SETUP-GUIDE-FOR-AI.md` has matching steps. Why: a second household has this grill.
 - No change to the site or `worker.js`. The address already takes grill temp, probe, set temp and mode.
 
 ## 9.5 — Says so when the database is at its daily limit
