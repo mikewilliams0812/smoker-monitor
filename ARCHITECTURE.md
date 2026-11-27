@@ -210,3 +210,16 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Colors are the dashboard's palette. The desktop dashboard has no tiles and is not changed by any of this.
 - Tests: `node cloud/phone.test.mjs`.
 
+
+## Desktop layout
+
+The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
+
+- **Left menu**: `smokeShellNav()` and `SMOKE_SHELL_CSS` sit in the "Appearance" block at the top of `shared/monitor.js`. `cloud/build.mjs` copies that block into the cook log, history and thermometers pages, and each calls `mountSmokeShell('<name>')`. One menu, every page. Phones skip it.
+- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch, Simple or Advanced).
+- **Settings page**: `settingsPage()`, shown when the address ends in `#settings`. It reuses `alarmsPanel(true)`, `phoneSettings(true)` and `limits(n, true)`, the same functions the old fold-out panels used.
+- **Styles**: everything for the frame is scoped to `#bm[data-shell]`, so the extension overlay keeps its plain look.
+- **Motion**: `animNext` is set by a click that changes the view (or on first load). The next `render()` sets `data-anim` for that one draw. The timed refresh never sets it, so nothing moves on its own.
+- **Icons**: `SMOKE_ICONS` are line icons drawn to match Lucide (24 grid, round ends). Standard icons should come from Lucide; custom ones (meats, wrap, grill) are being drawn to match.
+
+Rule: the desktop has no tiles. New features go in the menu, the Settings page or the side panel.

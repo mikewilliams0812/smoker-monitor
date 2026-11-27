@@ -1,26 +1,89 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cook history · Smoke Book</title><style>body{max-width:60rem;margin:auto;padding:1.5rem;background:var(--bg,#1b1e16);color:var(--text,#ece6d6);font:17px system-ui}a{color:var(--brass,#ebba79)}li{margin:1rem 0}svg{width:100%;height:auto}select{font:inherit}[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}body{font-family:"Barlow",system-ui,sans-serif}h1{font:900 32px/1.1 "Fraunces",Georgia,serif;letter-spacing:-.02em}h2{font-family:"League Spartan",system-ui,sans-serif;font-weight:800}button,select{min-height:44px}button{min-width:44px}</style>
-<a href="/">Live dashboard</a><h1>Smoke Book · Cook history</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ul></ul><section hidden><h2></h2><label>Graph <select></select></label><pre id="summary" style="white-space:pre-wrap;font:inherit;background:var(--panel,#23281C);border:1px solid var(--line,#394030);border-radius:12px;padding:14px 16px" hidden></pre><p id="archive-limit" role="status"></p><div id="graph"></div><ol></ol></section>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cook history · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap">
+<style>
+/* Cook history: saved cooks on the left, the chosen cook on the right. Everything lines up left, nothing is centered. */
+:root{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--head:"League Spartan",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1240px;padding:22px 34px 70px;display:grid;gap:16px}
+.bar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.eyebrow,h2,.lab{font:700 12px/1.2 var(--head);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font:800 30px/1.05 var(--head);letter-spacing:.01em;text-transform:uppercase;margin:6px 0 0}
+.bar label{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
+select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:40px}
+.cols{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:18px;align-items:start}
+.cols.solo{grid-template-columns:minmax(0,720px)}
+@media (max-width:1000px){.cols{grid-template-columns:1fr}}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul a{display:grid;gap:4px;padding:13px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s,background .15s}
+ul a:hover{border-color:var(--muted);transform:translateX(3px)}
+ul a[aria-current]{background:var(--panel2);border-color:var(--ember)}
+ul a b{font:700 17px/1.2 var(--head);letter-spacing:.03em;text-transform:uppercase}
+ul a span{color:var(--muted);font-size:13.5px}
+.flames{color:var(--brass);letter-spacing:2px;font-size:13px}.flames i{color:var(--line);font-style:normal}
+.live{color:var(--olive);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px 22px;display:grid;gap:14px;animation:rise .35s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.card h3{font:800 22px/1.1 var(--head);letter-spacing:.03em;text-transform:uppercase;margin:0}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.chips div{background:var(--panel2);border-radius:12px;padding:9px 12px;display:grid;gap:3px}.chips span{color:var(--muted);font-size:12px}.chips b{font:700 18px/1.1 var(--head)}
+#graph svg{width:100%;height:auto;display:block;animation:reveal .9s cubic-bezier(.3,.7,.3,1) both}#graph{color:var(--muted);font-size:13px}
+.ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ghead label{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
+#summary{white-space:pre-wrap;font:inherit;font-size:14.5px;line-height:1.55;margin:0;color:var(--text)}
+ol{list-style:none;margin:0;padding:0}
+ol li{display:grid;grid-template-columns:74px 1fr;gap:12px;padding:8px 6px;border-top:1px solid var(--line);font-size:14.5px;transition:background .12s}ol li:first-child{border-top:0}ol li:hover{background:var(--panel2)}
+ol time{color:var(--muted);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted);margin:0}
+[hidden]{display:none!important}
+@media (max-width:900px){main{padding:16px 16px 60px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<div class="bar"><div><p class="eyebrow">Smoke Book</p><h1>Cook history</h1></div><label>Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<div class="cols solo"><div><ul></ul><p class="muted" id="none" hidden>No past cooks yet. Finished cooks are saved here on their own.</p></div>
+<section hidden style="display:grid;gap:16px">
+ <div class="card"><div><p class="eyebrow" id="when"></p><h3 id="title"></h3></div><div class="chips" id="chips"></div></div>
+ <div class="card"><div class="ghead"><h2>Graph</h2><label>Show <select id="pick"></select></label></div><p id="archive-limit" role="status" class="muted"></p><div id="graph"></div></div>
+ <div class="card" id="sumcard" hidden><h2>Summary</h2><pre id="summary"></pre></div>
+ <div class="card" id="logcard"><h2>Notes and events</h2><ol></ol></div>
+</section></div></main>
 <script>
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
+mountSmokeShell('history');
+const $=s=>document.querySelector(s);
+const day=t=>new Date(t).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const tm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);return h?h+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
+const flames=n=>{const s=document.createElement('span');s.className='flames';s.setAttribute('aria-label',n+' out of 5');s.textContent='●'.repeat(n);const i=document.createElement('i');i.textContent='●'.repeat(5-n);s.append(i);return s};
 async function load(){
  const id=new URLSearchParams(location.search).get('id');
  const cooks=await fetch('/api/cooks').then(r=>r.json());
- for(const c of cooks){const li=document.createElement('li'),a=document.createElement('a');a.href='?id='+c.id;a.textContent=c.title+' · '+new Date(c.started_at).toLocaleString();li.append(a);document.querySelector('ul').append(li)}
+ $('#none').hidden=cooks.length>0;
+ for(const c of cooks){const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');
+  a.href='?id='+c.id;if(String(c.id)===id)a.setAttribute('aria-current','true');b.textContent=c.title;
+  s.textContent=day(c.started_at)+' · '+(c.ended_at?dur(c.ended_at-c.started_at):'');
+  if(!c.ended_at){const l=document.createElement('span');l.className='live';l.textContent='cooking now';s.append(l)}
+  a.append(b,s);if(c.rating)a.append(flames(c.rating));li.append(a);$('ul').append(li)}
  if(!id)return;
  const data=await fetch('/api/cooks/'+encodeURIComponent(id)).then(r=>r.json());if(!data.cook)return;
- document.querySelector('h2').textContent=data.cook.title;document.querySelector('section').hidden=false;
- document.querySelector('#archive-limit').textContent=data.message||'';
- const sum=document.querySelector('#summary');if(data.cook.summary){sum.textContent=data.cook.summary;sum.hidden=false;}else if(data.smoker?.lines?.length){sum.textContent='SMOKER SETTINGS\n'+data.smoker.lines.join('\n');sum.hidden=false;}
- const select=document.querySelector('section select');for(let n=1;n<=4;n++)select.add(new Option('Channel '+n,'c'+n));
+ const c=data.cook;$('.cols').classList.remove('solo');$('section').hidden=false;
+ $('#title').textContent=c.title;$('#when').textContent=day(c.started_at)+' · '+tm(c.started_at)+(c.ended_at?' to '+tm(c.ended_at):'');
+ const chip=(k,v)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('b');s.textContent=k;b.textContent=v;d.append(s,b);$('#chips').append(d)};
+ chip('Length',c.ended_at?dur(c.ended_at-c.started_at):'Still cooking');chip('Pieces',String(data.pieces.length||'—'));
+ if(c.rating)chip('Rating',c.rating+' of 5');if(c.eat_at)chip('Planned to eat',tm(c.eat_at));
+ $('#archive-limit').textContent=data.message||'';
+ const sum=$('#summary');if(c.summary){sum.textContent=c.summary;$('#sumcard').hidden=false;}else if(data.smoker?.lines?.length){sum.textContent='SMOKER SETTINGS\n'+data.smoker.lines.join('\n');$('#sumcard').hidden=false;}
+ const select=$('#pick'),graph=$('#graph');for(let n=1;n<=4;n++)select.add(new Option(n===1?'Pit (channel 1)':'Channel '+n,'c'+n));
  const traces=new Map();for(const sample of data.samples){const k=JSON.stringify([sample.device_id,sample.channel]);if(!traces.has(k))traces.set(k,[]);traces.get(k).push({ts:sample.ts,[k]:sample.value})}
  for(const [k] of traces){const [id,ch]=JSON.parse(k);const piece=data.pieces.find(p=>p.probes.some(x=>x.device_id===id&&x.channel===ch));select.add(new Option((piece?.name||id)+' · CH '+ch,k))}
  function draw(){const rows=(traces.get(select.value)||data.rows).filter(r=>r[select.value]!=null);if(!rows.length){graph.textContent='No readings for this probe.';return}
  let lo=Infinity,hi=-Infinity;for(const r of rows){lo=Math.min(lo,r[select.value]);hi=Math.max(hi,r[select.value])}
  const pts=rows.map(r=>[10+780*(r.ts-rows[0].ts)/Math.max(1,rows.at(-1).ts-rows[0].ts),190-160*(r[select.value]-lo)/Math.max(1,hi-lo)].join(',')).join(' ');
- graph.innerHTML='<svg viewBox="0 0 800 220" role="img" aria-label="Temperature through the cook"><polyline fill="none" stroke="var(--ember)" stroke-width="3" points="'+pts+'"/></svg>';graph.append(document.createTextNode(lo+'° to '+hi+'° · '+new Date(rows[0].ts).toLocaleString()+' – '+new Date(rows.at(-1).ts).toLocaleString()))}
+ graph.innerHTML='<svg viewBox="0 0 800 220" role="img" aria-label="Temperature through the cook"><polyline fill="none" stroke="var(--ember)" stroke-width="3" stroke-linejoin="round" points="'+pts+'"/></svg>';graph.append(document.createTextNode(Math.round(lo)+'° to '+Math.round(hi)+'° · '+tm(rows[0].ts)+' to '+tm(rows.at(-1).ts)))}
  select.onchange=draw;draw();
- for(const e of [...data.notes,...data.events].sort((a,b)=>a.ts-b.ts)){const li=document.createElement('li');li.textContent=new Date(e.ts).toLocaleTimeString()+' · '+e.text;document.querySelector('ol').append(li)}
-}load().catch(()=>document.body.append('Could not load cook history.'));
-</script></html>
+ const list=[...data.notes,...data.events].sort((a,b)=>a.ts-b.ts);$('#logcard').hidden=!list.length;
+ for(const e of list){const li=document.createElement('li'),t=document.createElement('time'),s=document.createElement('span');t.textContent=tm(e.ts);s.textContent=e.text;li.append(t,s);$('ol').append(li)}
+}load().catch(()=>document.querySelector('main').append('Could not load cook history.'));
+</script></body></html>

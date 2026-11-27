@@ -11,3 +11,4 @@
 - The phone layout is its own page, `cloud/src/phone.html` (`/phone`). Change phone things there, not in `shared/monitor.js`. The desktop dashboard must keep working unchanged.
 - On the phone, every new feature gets its own home tile (see "Phone view" in ARCHITECTURE.md). Never bundle features into one tile.
 - Cloudflare's free database allows 5 million row reads a day. Anything read on every page refresh must be small or go through `liveRows` (see CHANGELOG 9.2).
+- The desktop frame (left menu, top bar, Settings page) is described under "Desktop layout" in ARCHITECTURE.md. Keep the menu in one place (`smokeShellNav`). The desktop has no tiles. Motion stays small and never plays on the timed refresh.

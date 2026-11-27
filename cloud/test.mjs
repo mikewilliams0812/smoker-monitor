@@ -67,11 +67,17 @@ search.value='unmatched entry';search.dispatchEvent(new dom.window.Event('input'
 assert.equal(JSON.parse(dom.window.localStorage.getItem('cook_log_filters')).query,'unmatched entry');
 d.querySelector('[data-view-choice=simple]').click();
 assert.ok(d.querySelector('.bm-pitlight'));
+// Colors live on the Settings page now (left menu), together with limits, phone alerts and the log download.
+const goPage=h=>{dom.window.location.hash=h;dom.window.dispatchEvent(new dom.window.Event('hashchange'));};
+goPage('#settings');
+assert.ok(d.querySelector('.bm-setgrid'),'Settings page opens from the menu');assert.ok(d.querySelector('.sb-side a[href="/#settings"][aria-current]'),'menu marks Settings');
+assert.ok(d.querySelector('#bmtest')&&d.querySelector('#bmdl')&&d.querySelector('[data-cutsopen]'),'test alarm, download and cut profiles are in Settings');
 for (const mode of ['dark','light']) {
   const picker=d.querySelector('[data-appearance-choice]');picker.value=mode;picker.dispatchEvent(new dom.window.Event('change'));
   assert.equal(d.querySelector('#bm').dataset.appearance,mode);
   assert.equal(dom.window.localStorage.getItem('smoker_appearance'),mode);
 }
+goPage('');assert.equal(d.querySelector('.bm-setgrid'),null,'back on the dashboard');assert.ok(d.querySelector('.sb-side a[href="/"][aria-current]'),'menu marks Dashboard');
 // Alarm switch: a bell on each card, and a clear banner when every alarm is off.
 const bell=d.querySelector('[data-bell="1"]');assert.ok(bell,'pit card has an alarm bell');assert.equal(bell.getAttribute('aria-pressed'),'true');
 const pick=d.querySelector('#bmoffpick');assert.ok(pick,'turn-all-off control is shown');

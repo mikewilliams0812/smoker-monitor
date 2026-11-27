@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.3 — Desktop cleanup
+
+- 2026-11-27 1:10 PM CST — The desktop keeps its layout (probe cards, graph with the zoom slider, side numbers, cook log) and gets a proper frame: a left menu on every page (Dashboard, Cook log, History, Thermometers, Settings, Phone view) with the clock and status under it, and a top bar with the cook name and the cook buttons. Why: Mike asked for a cleanup, not a redesign, and "a proper menu system" so settings and the full log are easy to find.
+- 2026-11-27 1:10 PM CST — New Settings page (`/#settings`): pit alarms, phone alerts, limits for every probe, cut profiles, colors, Simple or Advanced, log download. Test alarm, Download log, Cook history, Thermometers, Phone view and Look left the top of the dashboard and live in the menu or Settings. Why: the top of the page was two rows of buttons.
+- 2026-11-27 1:10 PM CST — Fewer words. Piece cards show a progress ring (temperature toward target), the state, the done window, then short facts. The side panel shows numbers as chips; explanations fold into "About these numbers". Each smoker setting shows one line, with the rest under "More". Why: Mike said there is "a lot of text everywhere".
+- 2026-11-27 1:10 PM CST — Same type and buttons as the phone: League Spartan headings and numbers, Barlow text, pill buttons. Bells are line icons, not emoji. Cook history is a left-aligned list of saved cooks (date, length, rating) with the chosen cook beside it. The cook log page matches. Why: Mike liked the phone's fonts and wanted them "across the board", and asked that cook history not be centered.
+- 2026-11-27 1:10 PM CST — Small motion, kept light: cards lift on hover, the bell swings on hover, and after a click (or first load) cards settle in, the graph draws in left to right and the ring fills. The 20 second refresh never animates. Phone: tiles settle in once on open, the grill ring fills, a pressed tile gives a little. All of it is off when the device asks for reduced motion. Why: Mike asked for "little micro things", not over the top.
+- 2026-11-27 1:10 PM CST — The extension overlay (no website) keeps its plain header. Tests: `cloud/test.mjs` now opens Settings from the menu.
+
 ## 9.2 — Fewer database reads
 
 - 2026-11-27 1:00 PM CST — A page refresh now reads only the newest few minutes of graph history, not the whole 12 hours or the whole cook each time. The worker remembers what it already read (`liveRows` in `cloud/src/server.js`); a fresh worker reads it all once. New indexes on notes, events and samples. Why: the Thanksgiving cook used 5.37 million row reads in a day, over Cloudflare's free limit of 5 million, and the database stopped answering until 6 PM. Two queries were 6.7 of the 8.7 million reads in 24 hours: the second thermometer's history and the pit history for the setting stats. Tests: `node cloud/reads.test.mjs`.

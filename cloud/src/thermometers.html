@@ -45,6 +45,8 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 .status{border-radius:12px;padding:10px 12px;background:var(--panel2)}
 .status.ok{border-left:4px solid var(--olive)}.status.bad{border-left:4px solid var(--ember)}
 [hidden]{display:none!important}
+/* on a computer the left menu is there, so the page lines up left like the dashboard */
+body.sb-shell main{margin:0;max-width:760px;padding:22px 34px 70px}body.sb-shell .top>a{display:none}
 @media (prefers-reduced-motion:reduce){summary::after{transition:none}}
 </style></head><body><main>
 <div class="top"><a href="/">‹ Dashboard</a><label class="muted">Look <select data-appearance-choice style="font:inherit;min-height:44px;border-radius:10px;background:var(--panel);color:var(--text);border:1px solid var(--line)"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
@@ -59,6 +61,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 <script>
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
+mountSmokeShell('therm');
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DOC='https://github.com/mikewilliams0812/smoker-monitor/blob/main/THERMOMETERS.md';
 async function post(path,body){
