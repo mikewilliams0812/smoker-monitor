@@ -52,6 +52,66 @@ function smokerAppearance(target, updateMeta) {
   return {bind(select){select.value=choice;select.onchange=()=>{choice=select.value;try{localStorage.setItem('smoker_appearance',choice);}catch{}apply();};},
     destroy(){media?.removeEventListener?.('change',apply);}};
 }
+// The left menu every desktop page shares (dashboard, cook log, history, thermometers, settings).
+const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+  fold:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l1.5 2h-13"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>'};
+const smokeIcon=(k,cls)=>'<svg class="sb-ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+SMOKE_ICONS[k]+'</svg>';
+function smokeShellNav(active,foot){
+  // The live cook log sits on the dashboard, so it has no menu line of its own.
+  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
+  return '<a class="sb-brand" href="/"><img src="/logo.svg" alt="Smoke Book" width="112" height="81"></a><nav class="sb-nav" aria-label="Main menu">'
+    +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'" title="'+label+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span></a>').join('')
+    +'</nav><div class="sb-foot">'+(foot||'')+'</div><a class="sb-link sb-quiet" href="/phone" title="Phone view">'+smokeIcon('phone')+'<span>Phone view</span></a>'
+    +'<button type="button" class="sb-link sb-fold" data-sb-fold title="Collapse or open the menu" aria-label="Collapse or open the menu">'+smokeIcon('fold')+'<span>Collapse menu</span></button>';
+}
+// The menu folds down to a narrow strip of icons (the default on a tablet). The choice is remembered.
+function smokeShellFold(){
+  if(window.__sbFold)return;window.__sbFold=1;
+  let v=null;try{v=localStorage.getItem('sb_menu');}catch{}
+  let small=false;try{small=matchMedia('(max-width:1180px)').matches;}catch{}
+  document.documentElement.classList.toggle('sb-mini',v?v==='mini':small);
+  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-sb-fold]'))return;const on=document.documentElement.classList.toggle('sb-mini');try{localStorage.setItem('sb_menu',on?'mini':'full');}catch{}});
+}
+const SMOKE_SHELL_CSS=`
+.sb-side{position:fixed;left:0;top:0;bottom:0;width:216px;z-index:5;background:var(--panel,#23281C);border-right:1px solid var(--line,#394030);padding:18px 12px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto;box-sizing:border-box}
+.sb-side *{box-sizing:border-box}
+.sb-brand{display:flex;justify-content:center;padding:8px 0 20px}.sb-brand img{height:108px;width:auto;display:block;transition:transform .25s ease}.sb-brand:hover img{transform:rotate(-3deg) scale(1.03)}
+.sb-nav{display:grid;gap:2px;border:0!important;padding:0!important}
+.sb-link{position:relative;display:flex;align-items:center;gap:11px;min-height:42px;padding:9px 12px;border-radius:10px;color:var(--muted,#A39E86);font:600 14px/1.1 "Barlow",system-ui,sans-serif;letter-spacing:.01em;text-decoration:none;transition:background .15s,color .15s}
+.sb-link:hover{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6)}.sb-link:hover .sb-ic{transform:translateX(2px)}
+.sb-link[aria-current=page]{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6)}
+.sb-link[aria-current=page]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--ember,#C9672F)}
+.sb-link:focus-visible{outline:2px solid var(--brass,#C9A13B);outline-offset:1px}
+.sb-ic{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.sb-foot{margin-top:auto;padding:12px 12px 8px;display:grid;gap:5px;color:var(--muted,#A39E86);font:400 12px/1.35 "Barlow",system-ui,sans-serif}
+.sb-foot b{color:var(--text,#ECE6D6);font:700 20px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.sb-foot .sb-warn{color:var(--brass,#C9A13B)}
+.sb-quiet{font-weight:500;border-top:1px solid var(--line,#394030);border-radius:0;margin-top:2px}
+button.sb-fold,#bm[data-shell] button.sb-fold{font:500 14px/1.1 "Barlow",system-ui,sans-serif;width:100%;min-height:42px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--muted,#A39E86);cursor:pointer;justify-content:flex-start;text-align:left;min-width:0;padding:9px 12px}
+button.sb-fold:hover,#bm[data-shell] button.sb-fold:hover{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6);transform:none}
+body.sb-shell{padding-left:216px}
+@media (min-width:901px){
+  .sb-mini .sb-side{width:64px;padding:14px 8px}.sb-mini .sb-link span,.sb-mini .sb-foot{display:none}.sb-mini .sb-link,.sb-mini #bm[data-shell] button.sb-fold{justify-content:center;padding:9px 0}
+  .sb-mini .sb-brand{padding:2px 0 12px}.sb-mini .sb-brand img{height:auto;width:46px}.sb-mini .sb-quiet{margin-top:auto}
+  .sb-mini body.sb-shell,.sb-mini #bm[data-shell]{padding-left:64px}.sb-mini #bm[data-shell] .bm-wrap{max-width:none}
+}
+@media (max-width:900px){
+  .sb-side{position:sticky;top:0;bottom:auto;width:auto;flex-direction:row;align-items:center;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line,#394030);overflow-x:auto}
+  .sb-brand{padding:0 8px 0 0}.sb-brand img{height:34px}.sb-nav{display:flex}.sb-link span{display:none}.sb-link{padding:9px 11px}.sb-link[aria-current=page]::before{left:9px;right:9px;top:auto;bottom:3px;width:auto;height:3px}
+  .sb-foot,.sb-fold{display:none!important}.sb-quiet{border:0;margin-left:auto}
+  body.sb-shell{padding-left:0}
+}
+@media (prefers-reduced-motion:reduce){.sb-side *{transition:none!important;animation:none!important}}
+`;
+// For the plain pages (cook log, history, thermometers): add the menu beside the page.
+function mountSmokeShell(active){
+  if(document.querySelector('.sb-side'))return;
+  try{if(matchMedia('(max-width:700px)').matches)return;}catch{}   // phones have their own bar
+  const style=document.createElement('style');style.textContent=SMOKE_SHELL_CSS;document.head.append(style);
+  const side=document.createElement('aside');side.className='sb-side';side.innerHTML=smokeShellNav(active);
+  document.body.prepend(side);document.body.classList.add('sb-shell');smokeShellFold();
+}
 // End appearance.
 // Smoke Book — dashboard for a ThermoWorks Signals (4 channels).
 // Two modes:
@@ -163,7 +223,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
-#bm .bm-hasslider{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;gap:6px}#bm .bm-yslider{writing-mode:vertical-lr;direction:rtl;width:30px;height:auto;min-height:200px;margin:0;accent-color:var(--ember,#C9672F);cursor:ns-resize}#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#bm .bm-hasslider{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;gap:6px}#bm .bm-has2{grid-template-columns:30px minmax(0,1fr) 30px}#bm .bm-tslider{accent-color:var(--olive,#8E9A5A)}#bm .bm-yslider{writing-mode:vertical-lr;direction:rtl;width:30px;height:auto;min-height:200px;margin:0;accent-color:var(--ember,#C9672F);cursor:ns-resize}#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
 #bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
@@ -225,6 +285,119 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm #cook-action,#bmaddnote{background:#233321;color:#FFE8BA;border-color:var(--muted)}
 #bmstart button{font:700 22px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;padding:18px 34px;border-radius:12px;border:0;background:#8E9A5A;color:#1C1F17;cursor:pointer}
 #bmshow{position:fixed;right:20px;bottom:20px;z-index:2147483647;font:600 14px "Avenir Next","Barlow","Helvetica Neue",system-ui,sans-serif;background:#23281C;color:#ECE6D6;border:1px solid #394030;border-radius:999px;padding:10px 16px;cursor:pointer}
+#bm .bm-ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;transform-origin:50% 12%}
+#bm .bm-bell{color:var(--brass)}#bm .bm-bell[aria-pressed=false]{color:var(--muted)}
+#bm .bm-bell:hover .bm-ic,#bm .bm-alarmctl:hover .bm-ic{animation:bmbell .7s ease-in-out}
+@keyframes bmbell{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-11deg)}60%{transform:rotate(7deg)}80%{transform:rotate(-4deg)}}
+#bm dl>div{display:contents}
+#bm .bm-about{margin-top:10px}#bm .bm-about .bm-note{margin:8px 0 0}
+/* ----- website layout: left menu, top bar, tidy panels (the extension overlay keeps the plain layout) ----- */
+${SMOKE_SHELL_CSS}
+#bm[data-shell]{padding-left:216px;--head:"League Spartan","Barlow",system-ui,sans-serif;font-family:"Barlow","Avenir Next","Helvetica Neue",system-ui,sans-serif}
+#bm[data-shell] .bm-wrap{max-width:1240px;margin:0;padding:22px 34px 70px;gap:16px}
+#bm[data-shell][data-view=simple] .bm-wrap{max-width:900px}
+#bm[data-shell] .bm-bar{display:flex;align-items:flex-end;gap:14px 20px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#bm[data-shell] .bm-title{min-width:0;flex:1 1 260px}
+#bm[data-shell] .bm-eyebrow,#bm[data-shell] .bm-side h3,#bm[data-shell] .bm-set h2,#bm[data-shell] .bm-log h2,#bm[data-shell] .bm-devhead b{font:700 12px/1.2 var(--head);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#bm[data-shell] .bm-eyebrow{display:flex;align-items:center;gap:8px}#bm[data-shell] .bm-live{width:8px;height:8px;border-radius:50%;background:var(--olive);box-shadow:0 0 0 0 rgba(142,154,90,.5);animation:bmpulse 2.4s ease-out infinite}
+@keyframes bmpulse{0%{box-shadow:0 0 0 0 rgba(142,154,90,.45)}70%,100%{box-shadow:0 0 0 9px rgba(142,154,90,0)}}
+#bm[data-shell] h1{font:800 30px/1.05 var(--head);letter-spacing:.01em;text-transform:uppercase;margin:6px 0 0;overflow-wrap:anywhere}
+#bm[data-shell] .bm-baract{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bm[data-shell] .bm-hint{color:var(--brass);font-size:14px}
+#bm[data-shell] .bm-tools{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+#bm[data-shell] .bm-tools .bm-right{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#bm[data-shell] .bm-notebar{flex:1 1 300px;max-width:560px}
+#bm[data-shell] button,#bm[data-shell] a.bm-btn{font:600 14px/1 "Barlow",system-ui,sans-serif;border-radius:999px;padding:10px 16px;background:transparent;border:1px solid var(--line);color:var(--text);transition:border-color .15s,background .15s,color .15s,transform .12s;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+#bm[data-shell] button:hover,#bm[data-shell] a.bm-btn:hover{border-color:var(--muted);background:var(--panel2)}
+#bm[data-shell] button:active,#bm[data-shell] a.bm-btn:active{transform:scale(.97)}
+#bm[data-shell] button:disabled{opacity:.45;cursor:default}
+#bm[data-shell] .bm-primary,#bm[data-shell] #bmaddnote{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:700}
+#bm[data-shell] .bm-primary:hover,#bm[data-shell] #bmaddnote:hover{background:var(--text);filter:brightness(1.08)}
+#bm[data-shell] #cook-action:not(.bm-primary){background:transparent;color:var(--text);border-color:var(--line)}
+#bm[data-shell] .bm-attn{border-color:var(--brass);color:var(--brass)}
+#bm[data-shell] input.bm-notein{border-radius:999px;padding:11px 16px;background:var(--panel);min-height:44px;transition:border-color .15s}
+#bm[data-shell] input.bm-notein:focus{border-color:var(--muted);outline:none}
+#bm[data-shell] nav:not(.sb-nav){border-radius:999px;padding:3px}#bm[data-shell] nav:not(.sb-nav) button{border:0;border-radius:999px;min-height:36px;padding:6px 14px}
+#bm[data-shell] nav:not(.sb-nav) [aria-pressed=true]{background:var(--text);color:var(--bg);box-shadow:none}
+#bm[data-shell] .bm-alarmctl{gap:8px;color:var(--brass)}#bm[data-shell] .bm-alarmctl select{border-radius:999px;padding:8px 12px;min-height:40px;color:var(--text)}
+#bm[data-shell] select{border-radius:10px;padding:8px 10px}
+#bm[data-shell] .bm-devrow{gap:8px 14px}#bm[data-shell] .bm-rename{border:0;padding:4px 8px;min-height:30px;min-width:0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:500}
+#bm[data-shell] .bm-devhead{font-size:13px}
+#bm[data-shell] .bm-card{border-radius:18px;padding:16px 18px 14px;transition:border-color .15s,background .15s,transform .18s ease,box-shadow .18s}
+#bm[data-shell] .bm-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px -14px #000}
+#bm[data-shell] .bm-card.bm-sel:hover{box-shadow:inset 0 -3px 0 var(--ember),0 8px 20px -14px #000}#bm[data-shell] .bm-card.bm-haspiece.bm-sel:hover{box-shadow:inset 4px 0 0 var(--pc),inset 0 -3px 0 var(--ember),0 8px 20px -14px #000}#bm[data-shell] .bm-card.bm-haspiece:hover{box-shadow:inset 4px 0 0 var(--pc),0 8px 20px -14px #000}
+#bm[data-shell] input.bm-nm{font:700 13px/1.2 var(--head);letter-spacing:.1em;text-transform:uppercase}
+#bm[data-shell] .bm-temp{font:700 clamp(40px,5vw,58px)/1 var(--head);letter-spacing:0;margin:10px 0 4px}#bm[data-shell] .bm-temp small{font:600 15px/1 "Barlow",sans-serif;vertical-align:1.5em;margin-left:4px}
+#bm .sb-nav{display:grid}#bm[data-shell] .bm-devhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+#bm[data-shell] .bm-card small{color:var(--muted);font-size:12px}
+#bm[data-shell] .bm-card .bm-bell,#bm[data-shell] .bm-piece .bm-bell{border:0;min-width:34px;min-height:34px;padding:0;border-radius:50%;top:10px;right:10px}
+#bm[data-shell] .bm-bell[aria-pressed=false]{background:var(--panel2)}
+#bm[data-shell] .bm-detail{border-radius:20px;padding:20px 22px;grid-template-columns:minmax(0,1fr) 320px;gap:22px}
+@media (max-width:1180px){#bm[data-shell] .bm-detail{grid-template-columns:1fr}}
+#bm[data-shell] .bm-dhead h2{font:800 22px/1.1 var(--head);letter-spacing:.03em;text-transform:uppercase}
+#bm[data-shell] .bm-ranges button,#bm[data-shell] .bm-zoom button{padding:6px 12px;min-height:34px;font-size:13px}
+#bm[data-shell] .bm-ranges button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+#bm[data-shell] .bm-side{border-left:1px solid var(--line);padding-left:22px;display:grid;gap:14px;align-content:start}
+@media (max-width:1180px){#bm[data-shell] .bm-side{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:16px}}
+#bm[data-shell] .bm-side h3{margin:0}#bm[data-shell] .bm-side p{margin:0}
+#bm[data-shell] dl{grid-template-columns:1fr 1fr;gap:8px;margin:0}
+#bm[data-shell] dl>div{display:grid;gap:3px;background:var(--panel2);border-radius:12px;padding:9px 12px;min-width:0}
+#bm[data-shell] dt{font-size:12px}#bm[data-shell] dd{text-align:left;font:700 19px/1.1 var(--head)}#bm[data-shell] dd small{font:400 12px "Barlow",sans-serif;color:var(--muted)}
+#bm[data-shell] .bm-setnow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}#bm[data-shell] .bm-setnow span{color:var(--muted);font-size:13px}#bm[data-shell] .bm-setnow button{margin-left:auto;padding:6px 14px;min-height:34px;font-size:13px;align-self:center}
+#bm[data-shell] .bm-eta{font:700 26px/1.1 var(--head);margin:0}
+#bm[data-shell] .bm-setstats{list-style:none;padding:0!important;margin:0!important;display:grid;gap:8px}
+#bm[data-shell] .bm-setstats li{background:var(--panel2);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:14px}
+#bm[data-shell] .bm-setstats small{color:var(--muted);font-size:12.5px;line-height:1.45}
+#bm[data-shell] .bm-setstats .bm-chip{margin:0 0 0 6px}
+#bm[data-shell] details{margin:0}#bm[data-shell] summary{font-size:13px;color:var(--muted);transition:color .15s}#bm[data-shell] summary:hover{color:var(--text)}
+#bm[data-shell] .bm-note{border-left:0;padding-left:0;font-size:13px}
+/* piece cards */
+#bm[data-shell] .bm-pieces{gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+#bm[data-shell] .bm-piece{border:1px solid var(--line);border-top:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:12px;transition:transform .18s ease,border-color .15s}
+#bm[data-shell] .bm-pieces .bm-piece:hover{transform:translateY(-2px);border-color:var(--muted)}
+#bm[data-shell] .bm-side .bm-piece{border:0;padding:0;border-radius:0}
+#bm[data-shell] .bm-phead{display:flex;align-items:center;gap:16px;padding-right:34px}
+#bm[data-shell] .bm-piece h2,#bm[data-shell] .bm-side .bm-piece h2{font:800 20px/1.1 var(--head);letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px;padding:0}
+#bm[data-shell] .bm-pdone{margin:8px 0 0;font:600 15px/1.3 "Barlow",sans-serif}#bm[data-shell] .bm-sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+#bm[data-shell] .bm-facts{list-style:none;margin:0;padding:0;display:grid;gap:5px;color:var(--muted);font-size:13.5px;line-height:1.4}
+#bm[data-shell] .bm-facts li{padding-left:14px;position:relative}#bm[data-shell] .bm-facts li::before{content:"";position:absolute;left:0;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--line)}
+#bm[data-shell] .bm-facts b{color:var(--text)}
+#bm[data-shell] .bm-pact{display:flex;gap:8px;flex-wrap:wrap;margin:0}#bm[data-shell] .bm-pact button{padding:8px 14px;min-height:38px;font-size:13px}#bm[data-shell] .bm-pact .bm-ghost{border-color:transparent;color:var(--muted);margin-left:auto}
+#bm .bm-ring{position:relative;flex:none;width:92px;height:92px;display:grid;place-items:center;text-align:center}
+#bm .bm-ring svg{position:absolute;inset:0;width:100%;height:100%}#bm .bm-ring circle{fill:none;stroke-width:7}#bm .bm-ring .t{stroke:var(--line)}
+#bm .bm-ring .v{stroke:var(--ember);stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--o);transition:stroke-dashoffset .8s ease}
+#bm .bm-ring b{position:relative;font:700 25px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;margin-top:-8px}#bm .bm-ring b i{position:absolute;left:100%;top:0;font-style:normal}#bm .bm-ring small{position:absolute;left:0;right:0;bottom:26px;color:var(--muted);font-size:9.5px;line-height:1;margin:0}
+#bm[data-shell] .bm-pitlight{border-radius:16px;border-color:var(--line);background:var(--panel);font:600 18px/1.3 "Barlow",sans-serif;padding:16px 20px}
+#bm[data-shell] .bm-finished{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}
+/* cook log */
+#bm[data-shell] .bm-log{border-radius:20px;padding:18px 22px}
+#bm[data-shell] .bm-loghead{display:flex;align-items:center;gap:12px;margin-bottom:12px}#bm[data-shell] .bm-loghead h2{margin:0}#bm[data-shell] .bm-loghead a{margin-left:auto;color:var(--muted);font-size:13px;text-underline-offset:3px}#bm[data-shell] .bm-loghead a:hover{color:var(--text)}
+#bm[data-shell] #bmfilters{gap:6px;margin-bottom:10px}#bm[data-shell] #bmfilters button{padding:6px 13px;min-height:34px;font-size:13px}
+#bm[data-shell] #bmfilters button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+#bm[data-shell] #bmfilters select,#bm[data-shell] #bmfilters input{border-radius:999px;padding:6px 12px;background:var(--panel)}
+#bm[data-shell] .bm-log li{grid-template-columns:74px 76px 1fr;padding:9px 8px;border-top:1px solid var(--line);border-radius:0;transition:background .12s;line-height:1.4}
+#bm[data-shell] .bm-log li:hover{background:var(--panel2)}
+#bm[data-shell] .bm-log li.k-row-Cleared,#bm[data-shell] .bm-log li.k-row-Monitor{color:var(--muted)}
+#bm[data-shell] .bm-kind{font:700 10.5px/1.6 var(--head);letter-spacing:.08em;text-transform:uppercase;padding:2px 9px 0}
+/* settings page */
+#bm[data-shell] .bm-setgrid{columns:2 400px;column-gap:16px}#bm[data-shell] .bm-setgrid .bm-set{break-inside:avoid;margin:0 0 16px}
+#bm[data-shell] .bm-set{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px 22px;display:grid;gap:12px;align-content:start}
+#bm[data-shell] .bm-set h2{margin:0 0 2px;color:var(--text)}#bm[data-shell] .bm-set p{margin:0;line-height:1.9}#bm[data-shell] .bm-set .bm-sub{line-height:1.45}
+#bm[data-shell] .bm-set input[type=number]{border-radius:8px;text-align:center;margin:0 2px}
+#bm[data-shell] .bm-set .bm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#bm[data-shell] .bm-limbox{border-top:1px solid var(--line);padding-top:12px}#bm[data-shell] .bm-limbox h3{margin:0 0 4px;font:700 13px var(--head);letter-spacing:.08em;text-transform:uppercase}
+#bm[data-shell] .bm-set output{color:var(--olive);font-size:13px}
+#bm[data-shell] footer{display:none}
+#bm[data-shell] .bm-alarmsoff{border-width:1px;border-radius:16px}
+/* small motion: only right after a click or on first load, never on the 20 second refresh */
+@keyframes bmrise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes bmring{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:var(--o)}}
+#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set,.bm-detail,.bm-log,.bm-pitlight){animation:bmrise .38s ease-out both}
+#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(2){animation-delay:.05s}#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(3){animation-delay:.1s}#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(4){animation-delay:.15s}
+#bm[data-anim] .bm-detail,#bm[data-anim] .bm-log{animation-delay:.12s}
+#bm[data-anim] .bm-ring .v{animation:bmring 1s cubic-bezier(.3,.7,.3,1) .15s both}
+@media (max-width:900px){#bm .sb-nav{display:flex}#bm[data-shell]{padding-left:0}#bm[data-shell] .bm-wrap{padding:16px 16px 60px}#bm[data-shell] .sb-side{position:sticky}}
+@media (prefers-reduced-motion:reduce){#bm *,#bm *::before{animation:none!important;transition:none!important}}
 `;
     const style = el('style', { id: 'bmstyle' }); style.textContent = css; document.head.appendChild(style);
     const root = el('div', { id: 'bm' }); document.body.appendChild(root); const appearance=smokerAppearance(root,!!R); const oldTitle = document.title; const titleTimer = setInterval(() => { if (!st.siren && document.title !== 'Smoke Book') document.title = 'Smoke Book'; }, 2000); document.title = 'Smoke Book';
@@ -327,11 +500,16 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
       // A probe that moved to a new piece starts fresh there; the old piece keeps its own graph under Finished.
-      let t0 = Math.max(now - spans[st.range], since(n));
-      const end=st.timeZoom?.[1]??now;if(st.timeZoom)t0=st.timeZoom[0];
-      const s = series(n, t0).filter(p=>p.t<=end);
-      if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
-      if (!st.timeZoom && s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      let base0 = Math.max(now - spans[st.range], since(n));
+      const full = series(n, base0);
+      if (st.range === 'all' && full.length) base0 = full[0].t;
+      if (full.length && st.range !== 'all') base0 = Math.max(base0, Math.min(full[0].t, now - 30 * 60e3));
+      // The right slider and dragging the graph pick a window inside the chosen range. A window that ends "now" keeps following the cook.
+      st.timeBase = [base0, now];
+      if (st.timeZoom && st.timeLive) { const sp = st.timeZoom[1] - st.timeZoom[0]; st.timeZoom = [Math.max(base0, now - sp), now]; }
+      let t0 = st.timeZoom ? st.timeZoom[0] : base0; const end = st.timeZoom?.[1] ?? now;
+      const i0 = full.findIndex(p => p.t >= t0), i1 = full.findLastIndex(p => p.t <= end);
+      const s = i0 < 0 || i1 < i0 ? [] : full.slice(Math.max(0, i0 - 1), i1 + 2); // one reading past each edge, so the line runs off the side
       const SP = window.SMOKER_REMOTE?.setpoints || []; // R is the right margin inside this function
       const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
       // On the pit graph, keep the smoker setting line in view too.
@@ -371,39 +549,48 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         const l = st.pts[st.pts.length - 1]; line += `<circle cx="${l.x}" cy="${l.y}" r="5" fill="#C9672F" stroke="#1B1E16" stroke-width="2"/>`;
       }
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
-      return `<div class="bm-graph bm-hasslider">${ySlider()}<svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
+      return `<div class="bm-graph bm-hasslider bm-has2">${ySlider()}<svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
         <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
         <defs><clipPath id="bmclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmclip)">${bands}${area}${line}</g>${st.pts.filter(p=>p.v<lo||p.v>hi).map(p=>`<path d="M${p.x-4},${p.y+(p.v>hi?6:-6)} l4,${p.v>hi?-6:6} l4,${p.v>hi?6:-6}Z" fill="#edbd77"><title>${p.v}° outside graph range</title></path>`).join('')}${marks}${empty}
         <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
-      </svg><div class="bm-tip" id="bmtip"></div></div>`;
+      </svg>${tSlider()}<div class="bm-tip" id="bmtip"></div></div>`;
     }
+    const T_MIN = 600e3; // the shortest window the time slider goes to: 10 minutes
+    function tSlider(){
+      const [b0,b1]=st.timeBase, total=Math.max(T_MIN*1.01,b1-b0), span=st.timeZoom?st.timeZoom[1]-st.timeZoom[0]:total;
+      const v=st.timeZoom?Math.max(0,Math.min(99,Math.round(100*Math.log(Math.max(T_MIN,span)/T_MIN)/Math.log(total/T_MIN)))):100;
+      return `<input type="range" class="bm-yslider bm-tslider" min="0" max="100" step="1" value="${v}" data-tlevel aria-label="How much time the graph shows: up shows more, down shows less" title="How much time the graph shows">`;
+    }
+    function setTimeLevel(v){
+      const [b0,b1]=st.timeBase||[];if(b0==null)return;
+      if(v>=100){st.timeZoom=null;return;}
+      const total=Math.max(T_MIN*1.01,b1-b0), span=Math.min(total,T_MIN*Math.pow(total/T_MIN,v/100)), end=Math.min(b1,st.timeZoom?.[1]??b1), a=Math.max(b0,end-span);
+      st.timeZoom=[a,Math.min(b1,a+span)];st.timeLive=st.timeZoom[1]>=b1-30e3;
+    }
+    // The graph that is on screen now, for redrawing just the graph while a slider or a drag moves.
+    function graphNow(){const dt=devTab();if(dt==='all')return allGraph(false);const d=R?.others?.find(x=>x.id===dt),f=()=>R&&st.unitAll?allGraph(true):bigGraph(st.sel);return d?asDevice(d,f):f();}
     function wireGraph() {
       const svg = root.querySelector('svg.bm-big'), tip = root.querySelector('#bmtip'); if (!svg) return;
-      const positions=new Map();let gesture=null;
       const bounds=st.graphBounds;
-      const at=clientX=>Math.max(0,Math.min(1,(clientX-svg.getBoundingClientRect().left)/Math.max(1,svg.getBoundingClientRect().width)));
-      const timeAt=f=>bounds.t0+f*(bounds.end-bounds.t0);
       const zoomY=factor=>{const mid=(bounds.lo+bounds.hi)/2, half=Math.max(.5,Math.min(2000,(bounds.hi-bounds.lo)*factor/2));st.yZoom=[mid-half,mid+half];render();};
-      svg.style.touchAction='pan-y'; // no pinch or scroll-wheel zoom: the slider and Fit do that
-      svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);positions.set(e.pointerId,at(e.clientX));
-        if(positions.size===1)gesture={start:at(e.clientX)};
-        if(positions.size>1){positions.clear();gesture=null;}
-      };
-      svg.onpointermove=e=>{if(positions.has(e.pointerId))positions.set(e.pointerId,at(e.clientX));};
-      svg.onpointercancel=()=>{positions.clear();gesture=null;};
-      svg.onpointerup=e=>{if(!positions.has(e.pointerId))return;positions.set(e.pointerId,at(e.clientX));
-        if(gesture?.gap && positions.size===2){const [a,b]=[...positions.values()],span=Math.max(60000,(bounds.end-bounds.t0)*gesture.gap/Math.max(.01,Math.abs(a-b)));
-          st.timeZoom=[gesture.center-span*(a+b)/2,gesture.center+span*(1-(a+b)/2)];}
-        else if(gesture?.start!=null && Math.abs(at(e.clientX)-gesture.start)>.025){const a=timeAt(gesture.start),b=timeAt(at(e.clientX));st.timeZoom=[Math.min(a,b),Math.max(a,b)];}
-        else {positions.delete(e.pointerId);return;}
-        positions.clear();gesture=null;render();
-      };
+      svg.style.touchAction='pan-y'; // no pinch or scroll-wheel zoom: the sliders and Fit do that
+      // Drag the graph sideways to move through the cook. It only moves when the time slider shows less than everything.
+      let drag=null, frame=false;
+      const canPan=()=>{const b=st.graphBounds,[b0,b1]=st.timeBase;return (b.end-b.t0)<(b1-b0)-1000;};
+      svg.style.cursor=canPan()?'grab':'';
+      svg.onpointerdown=e=>{if(e.button||!canPan())return;const b=st.graphBounds;drag={x:e.clientX,win:[b.t0,b.end],moved:false};try{svg.setPointerCapture(e.pointerId);}catch{}};
+      svg.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x;if(!drag.moved&&Math.abs(dx)<5)return;drag.moved=true;svg.style.cursor='grabbing';
+        const w=Math.max(1,svg.getBoundingClientRect().width),span=drag.win[1]-drag.win[0],[b0,b1]=st.timeBase;
+        const a=Math.max(b0,Math.min(b1-span,drag.win[0]-dx/w*(900/838)*span));st.timeZoom=[a,a+span];st.timeLive=a+span>=b1-30e3;
+        if(frame)return;frame=true;requestAnimationFrame(()=>{frame=false;const tmp=document.createElement('div');tmp.innerHTML=graphNow();const next=tmp.querySelector('svg.bm-big');if(next)svg.innerHTML=next.innerHTML;});};
+      svg.onpointerup=svg.onpointercancel=()=>{const moved=drag?.moved;drag=null;if(moved)render();};
       root.querySelectorAll('[data-yzoom]').forEach(b=>b.onclick=()=>zoomY(+b.dataset.yzoom));
       root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;st.yLevel=50;render();};
       root.querySelector('[data-apply-y]').onclick=()=>{const min=root.querySelector('[data-ymin]'),max=root.querySelector('[data-ymax]');if(!min.value||!max.value||+min.value>=+max.value){min.setCustomValidity('Enter a minimum below the maximum.');min.reportValidity();min.setCustomValidity('');return;}st.yZoom=[+min.value,+max.value];render();};
-      const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
+      let cx, cd;
       svg.addEventListener('mousemove', e => {
-        if (!st.pts.length) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
+        cx = svg.querySelector('#bmcx'); cd = svg.querySelector('#bmcd');
+        if (!st.pts.length || !cx) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
         let best = st.pts[0]; for (const p of st.pts) if (Math.abs(p.x - vx) < Math.abs(best.x - vx)) best = p;
         cx.setAttribute('x1', best.x); cx.setAttribute('x2', best.x); cx.setAttribute('visibility', 'visible');
         cd.setAttribute('cx', best.x); cd.setAttribute('cy', best.y); cd.setAttribute('visibility', 'visible');
@@ -412,7 +599,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         if (mk) { tip.classList.add('bm-tipnote'); tip.style.left = (mk.x / 900 * r.width) + 'px'; tip.style.top = '30px'; tip.innerHTML = `<b>${mk.n}. ${esc(tstr(mk.t))}</b><br>${esc(mk.text)}<br><span>${best.v.toFixed(1)}° at ${esc(tstr(best.t))}</span>`; }
         else { tip.classList.remove('bm-tipnote'); tip.textContent = `${best.v.toFixed(1)}°  at ${tstr(best.t)}`; }
       });
-      svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
+      svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; if (!cx) return; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
     }
 
     const PIECE_COLORS=['#7FB3D5','#E0B84F','#B79BDB','#8FC27A','#E58FA0'];
@@ -437,7 +624,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       if(piece&&piece.stale)chip='Last reading';
       const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
       return `<section class="bm-card ${cls} ${n === st.sel ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" tabindex="0" role="button" aria-pressed="${n === st.sel}">
-        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">CH ${n}</span>${R && (piece || !VIEW) ? `<button class="bm-bell" data-bell="${n}" ${piece ? `data-bellpiece="${piece.id}"` : ''} aria-pressed="${alertsOn}" aria-label="${alertsOn ? 'Turn off alarms for' : 'Turn on alarms for'} ${esc(piece ? piece.name : c.name)}" title="${alertsOn ? 'Alarms on. Tap to turn off.' : 'Alarms off. Tap to turn on.'}">${alertsOn ? '🔔' : '🔕'}</button>` : ''}</div>
+        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">CH ${n}</span>${R && (piece || !VIEW) ? `<button class="bm-bell" data-bell="${n}" ${piece ? `data-bellpiece="${piece.id}"` : ''} aria-pressed="${alertsOn}" aria-label="${alertsOn ? 'Turn off alarms for' : 'Turn on alarms for'} ${esc(piece ? piece.name : c.name)}" title="${alertsOn ? 'Alarms on. Tap to turn off.' : 'Alarms off. Tap to turn on.'}">${smokeIcon(alertsOn?'bell':'belloff','bm-ic')}</button>` : ''}</div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>${tag}
         <div class="bm-line2">${esc(line2)}</div>
@@ -477,7 +664,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const d=R?.devices?.find(x=>x.id===R.primaryId); if(!d)return '';
       const label=VIEW?VIEW.label:(R.primaryLabel||'Smoker');
       const bits=[d.name,d.battery!=null?`battery ${Math.round(d.battery)}%`:'battery not reported',wifiWord(d.wifi)].filter(Boolean);
-      return `<p class="bm-devhead"><b>${esc(label)}</b> · ${bits.map(esc).join(' · ')}</p>`;
+      return `<p class="bm-devhead"><b>${esc(label)}</b> · ${bits.map(esc).join(' · ')}${R.others?.length?'':` <button class="bm-rename" data-rename="${esc(R.primaryId||'')}">Rename</button>`}</p>`;
     }
     // Every probe on every multi-probe thermometer on one graph, colored by piece. Not the default view.
     // unit=true: every live probe on the thermometer whose tab is open. unit=false: every live probe on every thermometer.
@@ -518,16 +705,24 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     function pieceCard(p) {
       const low=p.low,high=p.high;
       const missing=p.spots.filter(s=>s.value==null).map(s=>`<p>${esc(s.spot)} probe not reading</p>`).join('');
-      const pOn=!R?.pieceAlarmsOff?.[p.id], pBell=R&&!p.pulled_at?`<button class="bm-bell" data-bell="0" data-bellpiece="${p.id}" aria-pressed="${pOn}" aria-label="${pOn?'Turn off alarms for':'Turn on alarms for'} ${esc(p.name)}" title="${pOn?'Alarms on. Tap to turn off.':'Alarms off. Tap to turn on.'}">${pOn?'🔔':'🔕'}</button>`:'';
-      return `<article class="bm-piece">${pBell}<h2>${esc(p.name)} · <strong>${low?Math.round(low.value)+'°F':'—'}</strong></h2><p>${low && p.readingCount>1?esc(low.spot)+' is coolest. ':''}${p.readingCount>1 && high?(p.spread?esc(high.spot)+' is '+Math.round(p.spread)+'° hotter.':'The probes agree.'):''}</p>
-        ${missing}
-        ${p.stale?'<p>Last reading · '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'</p>':''}
-        <p>${esc(p.estimate?.state || 'Waiting for readings')}</p>
-        ${p.stale?'<p>Estimate paused until fresh readings arrive.</p>':`<p>${esc(p.estimate?.message||'')}</p>${p.estimate?.window?`<p>Done ${esc(tstr(p.estimate.window[0]))}–${esc(tstr(p.estimate.window[1]))}${p.estimate.best?', best guess '+esc(tstr(p.estimate.best)):''}</p>`:''}`}
-        ${p.estimate?.plan?`<p>${esc(p.estimate.plan.line)}</p>${p.estimate.plan.advice?`<p><b>${esc(p.estimate.plan.advice)}</b></p>`:''}`:p.estimate?.pullBy!=null?`<p>Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°).</p>`:''}
-        ${p.wrapped_at?`<p>Wrapped at ${esc(tstr(p.wrapped_at))}</p>`:''}${p.pulled_at?`<p>Pulled at ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' · '+Math.round(p.pulled_temp)+'°':''}</p>`:''}
-        <p>${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped now</button> `}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled now</button>`}</p>
-        ${pOn?'':'<p><b>Alarms off for this piece</b></p>'}<button data-piece="${p.id}">Piece options</button></article>`;
+      const pOn=!R?.pieceAlarmsOff?.[p.id], pBell=R&&!p.pulled_at?`<button class="bm-bell" data-bell="0" data-bellpiece="${p.id}" aria-pressed="${pOn}" aria-label="${pOn?'Turn off alarms for':'Turn on alarms for'} ${esc(p.name)}" title="${pOn?'Alarms on. Tap to turn off.':'Alarms off. Tap to turn on.'}">${smokeIcon(pOn?'bell':'belloff','bm-ic')}</button>`:'';
+      const v=low?low.value:null, C=2*Math.PI*34, pct=v==null?0:Math.max(0,Math.min(1,(v-40)/Math.max(1,p.target-40)));
+      const facts=[
+        low&&p.readingCount>1?`${esc(low.spot)} is coolest${high&&p.spread?', '+esc(high.spot)+' is '+Math.round(p.spread)+'° hotter':high?', the probes agree':''}`:'',
+        ...p.spots.filter(x=>x.value==null).map(x=>esc(x.spot)+' probe not reading'),
+        p.stale?'Last reading '+(p.readingTs?Math.max(0,Math.floor((Date.now()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'. Estimate paused until fresh readings arrive.':esc(p.estimate?.message||''),
+        p.estimate?.plan?esc(p.estimate.plan.line):p.estimate?.pullBy!=null?`Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°)`:'',
+        p.estimate?.plan?.advice?`<b>${esc(p.estimate.plan.advice)}</b>`:'',
+        p.wrapped_at?`Wrapped at ${esc(tstr(p.wrapped_at))}`:'',
+        p.pulled_at?`Pulled at ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' · '+Math.round(p.pulled_temp)+'°':''}`:'',
+        pOn?'':'<b>Alarms off for this piece</b>'].filter(Boolean);
+      const win=!p.stale&&p.estimate?.window;
+      return `<article class="bm-piece" style="--pc:${pieceColor(p)}">${pBell}
+        <div class="bm-phead"><span class="bm-ring" style="--c:${C.toFixed(1)};--o:${(C*(1-pct)).toFixed(1)}" title="${v==null?'No reading yet':Math.round(pct*100)+'% of the way to '+Math.round(p.target)+'°'}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="t" cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" style="stroke:${pieceColor(p)}" transform="rotate(-90 40 40)"/></svg><b>${v==null?'—':Math.round(v)+'<i>°</i>'}</b><small>goal ${Math.round(p.target)}°</small></span>
+          <div><h2>${esc(p.name)}</h2><span class="bm-chip">${esc(p.estimate?.state || 'Waiting for readings')}</span>
+          ${win?`<p class="bm-pdone">Done ${esc(tstr(win[0]))}–${esc(tstr(win[1]))}</p>${p.estimate.best?`<p class="bm-sub">Best guess ${esc(tstr(p.estimate.best))}</p>`:''}`:''}</div></div>
+        ${facts.length?`<ul class="bm-facts">${facts.map(f=>`<li>${f}</li>`).join('')}</ul>`:''}
+        <p class="bm-pact">${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped</button>`}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled</button>`}<button class="bm-ghost" data-piece="${p.id}">Options</button></p></article>`;
     }
     function finishedDialog(id){
       const p=R.pieces.find(x=>x.id===id);if(!p)return;
@@ -608,18 +803,19 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       };
     }
 
-    function limits(n) {
+    function limits(n, flat) {
       const c = S.ch[n];
       const meat = c.role === 'meat';
-      return `<details data-d="lim"><summary>Alert limits for ${esc(c.name)}</summary><div class="bm-lims">
+      return `${flat?`<div class="bm-limbox"><h3>${esc(c.name)}</h3>`:`<details data-d="lim"><summary>Alert limits for ${esc(c.name)}</summary>`}<div class="bm-lims">
           <label style="grid-column:1/-1"><input type="checkbox" data-n="${n}" data-k="on" ${c.on ? 'checked' : ''}> Alerts on</label>
           <span>Alarm right away</span><span>below <input type="number" data-n="${n}" data-k="hardLow" value="${c.hardLow ?? ''}"></span><span>above <input type="number" data-n="${n}" data-k="hardHigh" value="${c.hardHigh ?? ''}"></span>
           ${meat ? '' : `<label style="grid-column:1/-1"><input type="checkbox" data-flame="1" ${S.flameout ? 'checked' : ''}> Warn early if the fire looks like it is going out</label>`}
           ${meat ? '' : `<span>Alarm after ${S.sustainMin} min</span><span>below <input type="number" data-n="${n}" data-k="low" value="${c.low ?? ''}"></span><span>above <input type="number" data-n="${n}" data-k="high" value="${c.high ?? ''}"></span>`}
           ${meat ? `<span>Finish temp for estimate</span><span></span><span><input type="number" data-n="${n}" data-k="target" value="${c.target ?? 203}"></span>` : ''}
-        </div></details>`;
+        </div>${flat?'</div>':'</details>'}`;
     }
-    function phoneSettings() {
+    function phoneSettings(flat) {
+      if(R&&flat)return `${[['Pushover','rings through silent mode',R.pushover],['ntfy','free backup',R.ntfyTopic]].filter(x=>x[0]==='Pushover'||x[2]).map(([name,what,on])=>`<div class="bm-row"><span><b>${name}</b> · ${on?'on':'not set up'} <span class="bm-sub">(${what})</span></span><button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'} style="margin-left:auto">Test ${name}</button></div>`).join('')}<output aria-live="polite"></output>`;
       if(R)return `<details data-d="phone"><summary>Phone alerts</summary>${[['Pushover',R.pushover],['ntfy',R.ntfyTopic]].map(([name,on])=>`<p>${name}: ${on?'on':'not set up'} <button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'}>Test ${name}</button></p>`).join('')}<output aria-live="polite"></output></details>`;
       const p = S.pushover || {}; const on = p.user && p.token;
       return `<details data-d="phone"><summary>Phone alerts: ${on ? 'Pushover + ntfy' : 'ntfy only'}</summary>
@@ -628,31 +824,71 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       </details>`;
     }
 
-    function alarmsPanel(){
+    function alarmsPanel(flat){
       const c=S.ch[1];const field=k=>`<input type="number" aria-label="${k} pit limit" data-n="1" data-k="${k}" value="${c[k]??''}" style="width:5em">`;
       const healthField=k=>`<input type="number" data-health="${k}" aria-label="${k} threshold" value="${S.health?.[k]??''}" style="width:4em">`;
       const duration=k=>`<input type="number" min="1" data-duration="${k}" aria-label="${k} minutes" value="${S[k]}" style="width:4em">`;
-      return `<details data-d="alarms"><summary>Alarms</summary>
+      return `${flat?'':'<details data-d="alarms"><summary>Alarms</summary>'}
         <p>Alarm if the pit stays under ${field('low')}° or over ${field('high')}° for ${duration('sustainMin')} minutes.</p>
         <p>Alarm right away if the pit drops under ${field('hardLow')}° or goes over ${field('hardHigh')}°.</p>
         ${R?`<p>Warn if no signal arrives for ${healthField('lostWarn')} minutes.</p><p>Warn if battery is below ${healthField('battery')}% or Wi-Fi is below ${healthField('wifi')} dBm for ${healthField('weakMin')} minutes.</p><p>Alarm if the thermometer service fails ${healthField('apiFailures')} checks in a row.</p>`:''}
         <p>Alarm if there is no signal for ${duration('staleMin')} minutes.</p>
         <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.</label>
         ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
-        ${phoneSettings()}</details>`;
+        ${flat?'':phoneSettings()+'</details>'}`;
+    }
+    // ---------- website layout (cloud mode): top bar, tools row, settings page ----------
+    const page = () => R && location.hash === '#settings' ? 'settings' : 'dash';
+    function sideFoot(ageTxt, late, po) {
+      return `<b id="bmclock"></b><span class="${late ? 'sb-warn' : ''}">Last reading ${ageTxt}</span>${R.statusText ? `<span class="sb-warn">${esc(R.statusText)}</span>` : ''}<span class="${po ? '' : 'sb-warn'}">${po ? 'Phone alerts on' : R.ntfyTopic ? 'Phone: ntfy only (may not ring)' : 'Phone alerts not set up'}</span>${st.wake ? '' : '<span class="sb-warn">Screen may sleep: click anywhere</span>'}`;
+    }
+    function shellTop() {
+      const c = R.cook, q = R.questions?.length, set = page() === 'settings';
+      return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">${set ? 'Smoke Book' : c ? '<i class="bm-live"></i>Cooking now · started ' + esc(tstr(c.started_at)) : 'No cook running'}</span><h1>${set ? 'Settings' : esc(c ? c.title : 'Ready when you are')}</h1></div>
+        <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
+    }
+    const viewNav = () => `<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`;
+    function shellTools() {
+      return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
+        <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>`}${viewNav()}</span></section>`;
+    }
+    function settingsPage() {
+      return `<div class="bm-setgrid">
+        <section class="bm-set"><h2>Pit alarms</h2>${alarmsPanel(true)}</section>
+        <section class="bm-set"><h2>Phone alerts</h2>${phoneSettings(true)}<div class="bm-row"><button id="bmtest">Test the alarm on this screen</button></div></section>
+        <section class="bm-set"><h2>Probe limits</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
+        ${smokersSection()}
+        <section class="bm-set"><h2>Meat</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
+        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div><div class="bm-row"><span class="bm-sub">Dashboard</span>${viewNav()}</div><p class="bm-sub">Simple shows each piece and the pit. Advanced adds every probe, the graphs and the cook log.</p></section>
+        <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Past cooks</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a></div></section>
+      </div>`;
+    }
+    const smokerHow = o => Math.abs(o) <= 3 ? 'right on it' : o > 0 ? Math.round(o) + '° hot' : Math.round(-o) + '° cool';
+    const smokerSrc = p => p.source === 'learned' ? `learned from ${p.cooks} cook${p.cooks === 1 ? '' : 's'}` : p.source === 'claude' ? 'set by Claude' : 'typed in';
+    // Settings: pick the smoker this cook is on, and see or type how each dial setting runs on it.
+    function smokersSection() {
+      const sm = R.smoker; if (!sm) return '';
+      return `<section class="bm-set" data-smokers><h2>Smokers</h2>
+        <div class="bm-row"><label>Cooking on <select data-smoker-pick aria-label="The smoker this cook is on">${sm.list.map(s => `<option value="${s.id}" ${s.id === sm.active ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><button data-smoker="rename">Rename</button><button data-smoker="add">Add a smoker</button>${sm.list.length > 1 ? '<button data-smoker="delete">Remove</button>' : ''}</div>
+        ${sm.profile.length ? sm.profile.map(p => `<div class="bm-row"><span><b>Set ${p.temp}°</b> · runs ${smokerHow(p.offset)} <span class="bm-sub">(${smokerSrc(p)})</span></span><button data-smoker-offset="${p.temp}" style="margin-left:auto">Change</button></div>`).join('') : '<p class="bm-sub">Nothing learned yet. It fills in at the end of each cook.</p>'}
+        <div class="bm-row"><button data-smoker-offset="">Type in a setting</button><button data-smoker="relearn">Learn from past cooks</button></div>
+        <p class="bm-sub">Each cook teaches this smoker how it really runs at each dial setting. A number you type in is used until there are enough readings.</p></section>`;
     }
     function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
     function smokerPanel() {
       if (!R) return '';
       const sp = smokerSetting(), stats = R.setpointStats?.by_setting || [], segs = R.setpointStats?.segments || [];
-      const row = g => { const s = g.stats; if (!s) return `<li><b>Set ${g.temp}°</b> · not enough settled readings yet.</li>`;
+      const row = g => { const s = g.stats; if (!s) return `<li><span><b>Set ${g.temp}°</b></span><small>Not enough settled readings yet.</small></li>`;
         const off = Math.round(s.offset), how = Math.abs(off) <= 3 ? 'right on it' : off > 0 ? off + '° hot' : -off + '° cool';
-        return `<li><b>Set ${g.temp}°</b> · runs ${how}<br><small>Average ${Math.round(s.average)}° · typical ${Math.round(s.typical)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · swing ±${Math.round(s.swing)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></li>`; };
-      return `<h3>Smoker setting</h3><p class="bm-eta">${sp ? 'Set to ' + Math.round(sp.temp) + '°' : 'Not recorded'}</p>
-        <p>${sp ? 'Since ' + esc(tstr(sp.t)) + '. ' : ''}<button data-setpoint>Set smoker temp</button></p>
+        return `<li><span><b>Set ${g.temp}°</b><span class="bm-chip" title="Measured from the pit probe during this cook">runs ${how} this cook</span></span><small>Average ${Math.round(s.average)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · swing ±${Math.round(s.swing)}°</small>
+          <details data-d="set${g.temp}"><summary>More</summary><small>Typical ${Math.round(s.typical)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% of the time · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></details></li>`; };
+      const sm = R.smoker, exp = sp && sm?.profile?.find(p => p.temp === Math.round(sp.temp));
+      const usual = exp ? `<p class="bm-sub" style="margin:4px 0 0">${esc(sm.name)} usually runs ${smokerHow(exp.offset)} at ${exp.temp}° <span>(${smokerSrc(exp)})</span></p>` : '';
+      return `<h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}</h3><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
+        ${usual}
         ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
-        ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
-        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. Tell Claude when you change it, or tap the button.</p>`;
+        ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;min-width:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
+        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. “Runs hot” or “runs cool” is measured from the pit probe on this cook. Nothing is typed in. Tell Claude when you change it, or use Change.</p>`;
     }
     function detail(n) {
       const c = S.ch[n], now = Date.now();
@@ -673,7 +909,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
-          <dt>Pit in range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '% of the last hour'}</dd></dl><p>How much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
+          <dt>In range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
           ${smokerPanel()}
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
@@ -686,6 +922,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           <dt>Probing alarm</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
           <p class="bm-note">Unwrapped, the stall runs on the long side: nothing slows the surface evaporation, and a cold night adds time. Keep the lid shut and skip spritzing to shorten it.</p>`;
       }
+      // Numbers first. The explanations fold into one "About these numbers" line.
+      const about=[];side=side.replace(/<p class="bm-note"[^>]*>[\s\S]*?<\/p>/g,m=>{about.push(m);return '';}).replace(/<dt>([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g,'<div><dt>$1</dt><dd>$2</dd></div>');
+      if(about.length)side+=`<details class="bm-about" data-d="about"><summary>About these numbers</summary>${about.join('')}</details>`;
       const piece=assignedPiece(n);
       if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
@@ -697,10 +936,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       </section>`;
     }
 
-    let view='advanced', VIEW=null;
+    let view='advanced', VIEW=null, animNext=true; // animNext: the small entrance motion plays once, when the page first loads. Never on a click.
     try { st.unitAll = localStorage.getItem('unit_all') === '1'; } catch {} // VIEW: the other thermometer being drawn, while its tab is open
 
-    if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
+    if(R){try{view=localStorage.getItem('cook_view')==='simple'?'simple':'advanced';}catch{view='advanced';}} // Advanced is the desktop default
     function simpleStatus(){
       const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
       const stale=!pit || Date.now()-(pit.times[R.pit.channel]||0)>=300000;
@@ -719,24 +958,29 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
-      root.innerHTML = `<div class="bm-wrap">
-        <header>${R?'<img class="bm-logo" src="/logo.svg" alt="" width="94" height="68">':''}<h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
+      if(R){root.dataset.shell='';smokeShellFold();}
+      if(animNext){root.dataset.anim='';animNext=false;}else delete root.dataset.anim;
+      const alarmsOffBar = R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : '';
+      if (R && page() === 'settings') {
+        root.innerHTML = `<aside class="sb-side">${smokeShellNav('settings', sideFoot(ageTxt, age > 180, po))}</aside><div class="bm-wrap">${shellTop()}${alarmsOffBar}${settingsPage()}</div>`;
+      } else
+      root.innerHTML = `${R ? `<aside class="sb-side">${smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
+        ${R ? `${shellTop()}${alarmsOffBar}
+        ${R.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px 16px;border-radius:14px">No signal from ${esc(d.name)} since ${esc(tstr(d.since))}</aside>`).join('') || ''}
+        ${shellTools()}` : `<header><h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
-          <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button>${R ? '<a class="bm-btn" href="/log">Full log</a>' : '<button id="bmhide">Hide monitor</button>'}</div></header>
-        ${R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>🔕 All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : ''}
-        ${R?.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px">NO SIGNAL since ${esc(tstr(d.since))} · ${esc(d.name)}</aside>`).join('') || ''}
-        ${R ? `<section class="bm-cookbar">${R.cook ? '<b>'+esc(R.cook.title)+'</b><button id="cook-edit">Edit cook</button><button id="bmpieces">Pieces</button>'+(R.questions?.length?'<button id="bmquestions" style="border-color:var(--brass);color:var(--brass)">Questions ('+R.questions.length+')</button>':'') : 'No cook running.'} ${R.endPrompt ? 'Looks like the cook is over. End it?' : ''}<button id="cook-action">${R.cook?'End cook':'Start cook'}</button><a class="bm-btn" href="/cooks">Cook history</a><a class="bm-btn" href="/thermometers">Thermometers</a><a class="bm-btn" id="bm-phoneview" href="/phone">Phone view</a>
-          <span class="bm-right">${R && !alarmsAllOff() ? `<label class="bm-alarmctl">🔔 Alarms on <select id="bmoffpick" aria-label="Turn all alarms off"><option value="">Turn all off…</option><option value="forever">Until I turn them back on</option><option value="30">For 30 min</option><option value="60">For 1 hour</option><option value="120">For 2 hours</option><option value="240">For 4 hours</option><option value="480">For 8 hours</option></select></label>` : ''}<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav><label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></span></section>` : '<label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>'}
+          <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button><button id="bmhide">Hide monitor</button></div></header>
+        <label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>`}
         ${R?.cook&&R.pieces?.some(p=>p.pulled_at)?`<section class="bm-finished" aria-label="Finished pieces"><b>Finished</b> ${R.pieces.filter(p=>p.pulled_at).map(p=>`<span><span style="color:${pieceColor(p)}">●</span> ${esc(p.name)} · off ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''} <button data-finished="${p.id}">Graph</button></span>`).join('')}</section>`:''}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${spotChecks()}
-        ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:R?`<div class="bm-devrow"><button class="bm-rename" data-rename="${esc(R.primaryId||'')}">Rename</button></div>`:''}
+        ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:''}
         ${devTab()==='all'?allGraph(false):(()=>{const main=()=>`${R?devHead():''}${R && view==='simple' && !(VIEW && assignedPiece(1))?simpleStatus():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${R&&st.unitAll?allGraph(true):detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
-        ${alarmsPanel()}
-        <section class="bm-log" aria-label="Cook log"><h2>Cook log</h2><div id="bmfilters"></div><ol>${cookLog().map(e => `<li><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
+        ${R ? '' : alarmsPanel()}
+        <section class="bm-log" aria-label="Cook log"><div class="bm-loghead"><h2>Cook log</h2>${R ? '<a href="/log">Open the full log</a>' : ''}</div><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
           <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
@@ -766,9 +1010,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       });
       root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { st.timeZoom=null;st.range = b.dataset.range; localStorage.setItem(RANGE, st.range); render(); }));
       const ni = root.querySelector('#bmnote'), addNote = () => { const t = ni.value.trim(); if (!t) return; st.notes.push({ t: Date.now(), text: t }); if (R) R.post('/api/notes', { text: t }); else { try { localStorage.setItem(NOTES, JSON.stringify(st.notes)); } catch (e) {} note('Note: ' + t); } ni.value = ''; ni.blur(); render(); };
-      root.querySelector('#bmaddnote').onclick = addNote; ni.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); });
-      root.querySelector('#bmtest').onclick = testAll;
-      root.querySelector('#bmdl').onclick = downloadLog;
+      if (ni) { root.querySelector('#bmaddnote').onclick = addNote; ni.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); }); }
+      { const tb = root.querySelector('#bmtest'); if (tb) tb.onclick = testAll; }
+      { const db = root.querySelector('#bmdl'); if (db) db.onclick = downloadLog; }
+      root.querySelectorAll('[data-cutsopen]').forEach(b => b.onclick = cutProfilesDialog);
       const hb = root.querySelector('#bmhide'); if (hb) hb.onclick = hide;
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=e=>{e.stopPropagation();editPiece(+b.dataset.piece);});
       const pb=root.querySelector('#bmpieces');if(pb)pb.onclick=()=>{
@@ -789,12 +1034,23 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
         const res=await R.post('/api/setpoint',{temp:+temp,time:when.trim()||null});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-setpoint-del]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Remove this setting change?'))return;
         const res=await R.post('/api/setpoint/delete',{id:+b.dataset.setpointDel});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      const smPost = async body => { const res = await R.post('/api/smokers', body); if (res.status >= 400) alert((await res.json()).error); await pollRemote(); };
+      root.querySelectorAll('[data-smoker-pick]').forEach(s => s.onchange = () => smPost({ action: 'select', id: +s.value }));
+      root.querySelectorAll('[data-smoker]').forEach(b => b.onclick = () => { const act = b.dataset.smoker, sm = R.smoker;
+        if (act === 'add') { const n = prompt('Name for the new smoker (for example Traeger Tailgater).', ''); if (n === null || !String(n).trim()) return; return smPost({ action: 'add', name: n }); }
+        if (act === 'rename') { const n = prompt('Name for this smoker.', sm.name); if (n === null || !String(n).trim()) return; return smPost({ action: 'rename', id: sm.active, name: n }); }
+        if (act === 'delete') { if (!confirm('Remove ' + sm.name + ' and what it has learned?')) return; return smPost({ action: 'delete', id: sm.active }); }
+        if (act === 'relearn') { if (!confirm('Rebuild what ' + sm.name + ' has learned from its past cooks? Numbers you typed in are kept.')) return; return smPost({ action: 'relearn', id: sm.active }); } });
+      root.querySelectorAll('[data-smoker-offset]').forEach(b => b.onclick = () => { let t = b.dataset.smokerOffset;
+        if (!t) { t = prompt('Which dial setting? (°F)', '225'); if (t === null || !String(t).trim()) return; }
+        const o = prompt('At ' + t + '°, how many degrees hot does it run? Type a minus number for cool, or 0 for right on it. Leave blank to clear your number.', ''); if (o === null) return;
+        smPost({ action: 'offset', temp: +t, offset: String(o).trim() === '' ? null : +o }); });
       root.querySelectorAll('[data-wrapped]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const res=await R.post('/api/pieces/wrapped',{id:+b.dataset.wrapped});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-pulled]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Mark this piece as pulled off the smoker now?'))return;const res=await R.post('/api/pieces/pulled',{id:+b.dataset.pulled});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-health]').forEach(i=>i.onchange=()=>{S.health[i.dataset.health]=Number(i.value);save();i.blur();render();});
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
-      root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});b.closest('details').querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
-      appearance.bind(root.querySelector('[data-appearance-choice]'));
+      root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});(b.closest('details')||b.closest('section')).querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
+      { const ap = root.querySelector('[data-appearance-choice]'); if (ap) appearance.bind(ap); }
       // The slider redraws just the graph while it moves (once per frame), then the whole page when let go.
       let sliderFrame=false;
       const graphHTML=()=>{const dt=devTab();if(dt==='all')return allGraph(false);const d=R?.others?.find(x=>x.id===dt),f=()=>R&&st.unitAll?allGraph(true):bigGraph(st.sel);return d?asDevice(d,f):f();};
@@ -803,6 +1059,10 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
           requestAnimationFrame(()=>{sliderFrame=false;const tmp=document.createElement('div');tmp.innerHTML=graphHTML();
             const next=tmp.querySelector('svg.bm-big,svg.bm-allsvg'),cur=root.querySelector('svg.bm-big,svg.bm-allsvg');if(next&&cur){cur.replaceWith(next);if(next.matches('svg.bm-big'))wireGraph();}});};
         i.onchange=()=>{st.yLevel=+i.value;st.yZoom=null;i.blur();render();};});
+      root.querySelectorAll('[data-tlevel]').forEach(i=>{
+        i.oninput=()=>{setTimeLevel(+i.value);if(sliderFrame)return;sliderFrame=true;
+          requestAnimationFrame(()=>{sliderFrame=false;const tmp=document.createElement('div');tmp.innerHTML=graphNow();const next=tmp.querySelector('svg.bm-big'),cur=root.querySelector('svg.bm-big');if(next&&cur)cur.innerHTML=next.innerHTML;});};
+        i.onchange=()=>{setTimeLevel(+i.value);i.blur();render();};});
       root.querySelectorAll('[data-unitall]').forEach(b=>b.onclick=()=>{st.unitAll=!st.unitAll;try{localStorage.setItem('unit_all',st.unitAll?'1':'')}catch{}render();});
       root.querySelectorAll('[data-fitall]').forEach(b=>b.onclick=()=>{st.yLevel=50;st.yZoom=null;render();});
       root.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.rename;if(!id)return;const d=R.devices?.find(x=>x.id===id);
@@ -813,7 +1073,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
-        const list=root.querySelector('.bm-log ol');[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
+        const list=root.querySelector('.bm-log ol');if(!list)return;[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});
       });
       const editCook=root.querySelector('#cook-edit');
       if(editCook)editCook.onclick=async()=>{
@@ -1024,6 +1284,9 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
     const vis = () => { if (document.visibilityState === 'visible') wake(); };
     document.addEventListener('visibilitychange', vis);
     root.addEventListener('click', () => { ensureAudio(); wake(); });
+    // A click that changes what is on screen gets the small entrance motion; the timed refresh never does.
+    const onHash = () => { root.scrollTop = 0; render(); };
+    if (R) window.addEventListener('hashchange', onHash);
 
     // ---------- start ----------
     const go = () => { ensureAudio(); wake(); if (gate) gate.remove(); gate = null; if (!R) { note('Monitor started'); } if (!R) push('Monitor running', `Watching ${[1, 2, 3, 4].map(n => S.ch[n].name).join(', ')}.`, 'info'); poll(); };
@@ -1047,7 +1310,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
       version: VERSION, st, S, poll, push, render,
       destroy() {
         st.timers.forEach(clearInterval); clearInterval(titleTimer); document.title = oldTitle; sirenOff(); if (banner) banner.remove();
-        appearance.destroy(); [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
+        window.removeEventListener('hashchange', onHash); appearance.destroy(); [root, flash, style, gate, showBtn].forEach(x => x && x.remove());
         document.removeEventListener('visibilitychange', vis); window.removeEventListener('beforeunload', unload);
         try { st.audio && st.audio.close(); } catch (e) {}
         try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id === ME) localStorage.removeItem(LEAD); } catch (e) {}

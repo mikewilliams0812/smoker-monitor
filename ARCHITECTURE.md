@@ -210,3 +210,29 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Colors are the dashboard's palette. The desktop dashboard has no tiles and is not changed by any of this.
 - Tests: `node cloud/phone.test.mjs`.
 
+
+## Smokers
+
+`cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
+
+- `cooks.smoker_id` says which smoker a cook was on. It is set when the cook starts and follows the choice if the smoker is changed mid-cook.
+- `endCook()` calls `learnFromCook()`, which folds `cookSetpointStats()` into that smoker with `learnInto()` (weighted by readings; a setting needs 40 settled readings to count).
+- `smokerExpect()` decides what to show for a setting: measured wins once there are 120 settled readings, otherwise a typed-in number, otherwise measured.
+- The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
+- The phone view does not show this yet. When it does, it gets its own tile.
+
+## Desktop layout
+
+The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
+
+- **Left menu**: `smokeShellNav()` and `SMOKE_SHELL_CSS` sit in the "Appearance" block at the top of `shared/monitor.js`. `cloud/build.mjs` copies that block into the cook log, history and thermometers pages, and each calls `mountSmokeShell('<name>')`. One menu, every page. Phones skip it.
+- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch, Simple or Advanced).
+- **Settings page**: `settingsPage()`, shown when the address ends in `#settings`. It reuses `alarmsPanel(true)`, `phoneSettings(true)` and `limits(n, true)`, the same functions the old fold-out panels used.
+- **Styles**: everything for the frame is scoped to `#bm[data-shell]`, so the extension overlay keeps its plain look.
+- **Motion**: `animNext` is true only for the first draw after the page loads. `render()` sets `data-anim` for that one draw. Clicks and the timed refresh never set it. Hover effects stay.
+- **Folding the menu**: `smokeShellFold()` toggles `sb-mini` on `<html>` (a narrow strip of icons, full-width page). The choice is kept in `localStorage` as `sb_menu`. Under 1180px wide (a tablet) it starts folded.
+- **Menu names**: Dashboard, Past cooks (`/cooks`), Thermometers, Settings. The cook log has no menu line: it is on the dashboard, with a link to the full page (`/log`).
+- **Graph window**: the left slider zooms temperature (`st.yLevel`). The right slider sets how much time shows (`setTimeLevel`, `st.timeZoom`), and dragging the graph moves that window. A window that ends at "now" keeps following the cook (`st.timeLive`). Fit puts both back.
+- **Icons**: `SMOKE_ICONS` are line icons drawn to match Lucide (24 grid, round ends). Standard icons should come from Lucide; custom ones (meats, wrap, grill) are being drawn to match.
+
+Rule: the desktop has no tiles. New features go in the menu, the Settings page or the side panel.

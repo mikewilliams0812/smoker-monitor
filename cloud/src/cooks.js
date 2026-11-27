@@ -10,6 +10,8 @@ async function startCook(env,title,eat,automatic=false,startedAt=null) {
   const r=await env.DB.prepare('INSERT OR IGNORE INTO cooks(title,started_at,eat_at) VALUES(?,?,?)')
     .bind(String(title || 'Untitled cook').slice(0,120),now,eat ?? null).run();
   if (r.meta.changes) await logEvent(env,automatic?'Cook started automatically at '+tstr(now):'Cook started at '+tstr(now),now);
+  // The cook belongs to the smoker picked in Settings, so it teaches that one when it ends.
+  if (r.meta.changes) try { await env.DB.prepare('UPDATE cooks SET smoker_id=? WHERE ended_at IS NULL').bind(activeSmoker(await smokerBook(env)).id).run(); } catch {}
   return activeCook(env);
 }
 async function endCook(env,id,rating,outcome) {
@@ -19,6 +21,7 @@ async function endCook(env,id,rating,outcome) {
   if(!changed.meta.changes)return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
   await kvSet(env,'pitCycle',{blocked:true});
   await kvSet(env,'endPrompt',false);
+  try { await learnFromCook(env,await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first()); } catch (e) { console.log('Smoker profile was not updated',e); }
   return saveSummary(env,id);
 }
 // Start a new cook from a saved one: same name and the same pieces (cut, target, weight, wrap plan, rub). Probes are left off

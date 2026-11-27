@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cook log · Smoke Book</title>
-<link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="icon" href="/icon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap"><meta name="theme-color" content="#1B1E16">
 <style>
 :root{--bg:#1B1E16;--panel:#23281C;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 "Avenir Next","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -19,13 +19,27 @@ time{color:var(--muted);font-variant-numeric:tabular-nums}
 .k.Note{color:#1B1E16;background:var(--brass);border-color:var(--brass)} .k.Alarm{color:#F2B8A8;border-color:#8E2A24} .k.Cleared{color:var(--olive);border-color:rgba(142,154,90,.45)}
 .temps{display:block;color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
 @media (max-width:600px){li{grid-template-columns:70px 1fr}li>span:last-child{grid-column:1/-1}}
-[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}body{font-family:"Barlow",system-ui,sans-serif}h1{font:900 32px/1.1 "Fraunces",Georgia,serif;letter-spacing:-.02em}h2{font-family:"League Spartan",system-ui,sans-serif;font-weight:800}button,select{min-height:44px}button{min-width:44px}</style></head><body><main>
-<header><h1>Smoke Book · Cook log</h1><label class="bm-appearance">Appearance <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="/">Back to the dashboard</a>
+[data-appearance=light] .k.Alarm{color:#862d22}[data-appearance=light] .k.Note{color:#fff}select{font:inherit;padding:4px;border:1px solid var(--line);border-radius:6px;color:var(--text);background:var(--panel)}body{font-family:"Barlow",system-ui,sans-serif}h1{font:800 30px/1.05 "League Spartan",system-ui,sans-serif;letter-spacing:.01em;text-transform:uppercase;margin:6px 0 0}h2{font:700 12px/1.2 "League Spartan",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}button,select{min-height:40px}button{min-width:44px}
+/* same frame as the dashboard: left menu, left-aligned page, pill buttons */
+main{max-width:1000px;margin:0;padding:22px 34px 70px}
+header{align-items:flex-end;padding-bottom:14px;border-bottom:1px solid var(--line);gap:12px 16px}
+.eyebrow{font:700 12px/1.2 "League Spartan",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
+header label{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
+.filters{margin-left:0;flex-basis:100%}
+.filters button{border-radius:999px;padding:6px 13px;transition:border-color .15s,background .15s}.filters button:hover{border-color:var(--muted)}
+.filters button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.filters select,.filters input{font:inherit;font-size:13px;border-radius:999px;padding:6px 12px;min-height:40px;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+ol{border-radius:18px;overflow:hidden}li{transition:background .12s}li:hover{background:var(--panel2,#2B3123)}
+.k{font:700 10.5px/1.6 "League Spartan",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:2px 9px 0}
+@media (max-width:900px){main{padding:16px 16px 60px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}</style></head><body><main>
+<header><div><p class="eyebrow">Smoke Book</p><h1>Cook log</h1></div><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <div class="filters" id="filters" aria-label="Filter cook log"></div></header>
 <p class="muted" id="sub">Loading…</p><div id="out"></div></main>
 <script>
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
+mountSmokeShell('log');
 /* SHARED_LOG_FILTERS */
 let data = null, match=()=>true;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

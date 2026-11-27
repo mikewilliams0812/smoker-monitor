@@ -23,7 +23,7 @@ try{
   assert.equal(manifest.name,'Smoke Book');assert.equal(manifest.short_name,'Smoke Book');
   for(const path of ['/','/log','/cooks']){
     const page=await (await call(path)).text();assert.match(page,/<title>[^<]*Smoke Book[^<]*<\/title>/);
-    assert.match(page,/<h1>Smoke Book/);
+    assert.match(page,/<h1>Smoke Book|class="eyebrow">Smoke Book/);   // the name sits above the page title since the desktop cleanup
   }
   await json('/api/state');assert.equal(db.prepare('SELECT c1 FROM readings WHERE ts=42').get().c1,210);assert.equal(db.prepare('SELECT text FROM notes WHERE id=1').get().text,'Before upgrade');
   Math.random=()=>.5;

@@ -1,5 +1,38 @@
 # Changelog
 
+## 9.4 — Smokers
+- **Pick your smoker.** Settings has a Smokers section: name it, add another, and choose which one the cook is on. Each cook is saved with its smoker. Why: the owner may run two smokers, and a PiFire build will behave differently from the dial grill.
+- **It learns.** When a cook ends, how the pit really ran at each dial setting (average, usual range, swing) is folded into that smoker, weighted by readings. The pit panel then says "usually runs 10° hot at 225° (learned from 3 cooks)" before the fire has settled. Why: "runs 10° hot" was only ever measured inside one cook and forgotten after.
+- **It can be told.** A number can be typed in per setting, or set by Claude with the new `update_smoker` tool (`get_smokers` reads it). A typed-in number is used until there are about an hour of settled readings, then what was measured takes over. "Learn from past cooks" rebuilds it from saved cooks.
+- **Cheap to read.** The whole thing is one small row (`kv` key `smokers`), read once per refresh. Why: the 5 million row reads a day limit.
+- **Advanced is the desktop default.** Simple is still there.
+- **Progress ring**: the goal sits closer to the reading.
+- New test: `node cloud/smokers.test.mjs`.
+
+## 9.3 — Desktop cleanup
+
+- 2026-11-27 1:10 PM CST — The desktop keeps its layout (probe cards, graph with the zoom slider, side numbers, cook log) and gets a proper frame: a left menu on every page (Dashboard, Cook log, History, Thermometers, Settings, Phone view) with the clock and status under it, and a top bar with the cook name and the cook buttons. Why: Mike asked for a cleanup, not a redesign, and "a proper menu system" so settings and the full log are easy to find.
+- 2026-11-27 1:10 PM CST — New Settings page (`/#settings`): pit alarms, phone alerts, limits for every probe, cut profiles, colors, Simple or Advanced, log download. Test alarm, Download log, Cook history, Thermometers, Phone view and Look left the top of the dashboard and live in the menu or Settings. Why: the top of the page was two rows of buttons.
+- 2026-11-27 1:10 PM CST — Fewer words. Piece cards show a progress ring (temperature toward target), the state, the done window, then short facts. The side panel shows numbers as chips; explanations fold into "About these numbers". Each smoker setting shows one line, with the rest under "More". Why: Mike said there is "a lot of text everywhere".
+- 2026-11-27 1:10 PM CST — Same type and buttons as the phone: League Spartan headings and numbers, Barlow text, pill buttons. Bells are line icons, not emoji. Cook history is a left-aligned list of saved cooks (date, length, rating) with the chosen cook beside it. The cook log page matches. Why: Mike liked the phone's fonts and wanted them "across the board", and asked that cook history not be centered.
+- 2026-11-27 1:10 PM CST — Small motion, kept light: cards lift on hover, the bell swings on hover, and after a click (or first load) cards settle in, the graph draws in left to right and the ring fills. The 20 second refresh never animates. Phone: tiles settle in once on open, the grill ring fills, a pressed tile gives a little. All of it is off when the device asks for reduced motion. Why: Mike asked for "little micro things", not over the top.
+- 2026-11-27 1:10 PM CST — The extension overlay (no website) keeps its plain header. Tests: `cloud/test.mjs` now opens Settings from the menu.
+
+### 9.3 round 2 (after the owner tried the preview)
+- **Logo** is centered and bigger in the menu. Why: asked for.
+- **The menu folds** to a strip of icons, and the page then uses the full width. It starts folded on a tablet. Why: a full-screen view, and a sensible iPad layout.
+- **Motion only on first load.** Nothing draws in on a click any more. Hover effects stay. Why: the draw-in on every click was too much.
+- **Progress ring**: the reading sits dead center (the degree mark no longer pushes it left) and the goal is smaller underneath.
+- **Graph**: a second slider on the right sets how much time shows, and dragging the graph moves through the cook, like the phone. This replaces drag-to-select. Why: asked for the same controls as the phone.
+- **ntfy** only shows when it is set up. Why: Pushover is the phone alert path.
+- **Names**: "History" is now "Past cooks" on desktop and phone. "Cook log" left the menu because it lives on the dashboard. The phone's "Classic view" button now says "Desktop view". Settings has a Desktop or Phone layout switch. Why: "History" and "Cook log" read as the same thing.
+- **Past cooks** cards have a bigger title, like the phone cards.
+- **"Runs 10° hot"** now says "this cook", with a line that it is measured from the pit probe. Why: it looked typed in.
+
+## 9.2 — Fewer database reads
+
+- 2026-11-27 1:00 PM CST — A page refresh now reads only the newest few minutes of graph history, not the whole 12 hours or the whole cook each time. The worker remembers what it already read (`liveRows` in `cloud/src/server.js`); a fresh worker reads it all once. New indexes on notes, events and samples. Why: the Thanksgiving cook used 5.37 million row reads in a day, over Cloudflare's free limit of 5 million, and the database stopped answering until 6 PM. Two queries were 6.7 of the 8.7 million reads in 24 hours: the second thermometer's history and the pit history for the setting stats. Tests: `node cloud/reads.test.mjs`.
+
 ## 9.1 — Phone view
 
 - 2026-11-27 1:10 PM CST — Phone graphs do what the dashboard graphs do. Drag a finger across a graph to read any moment (time, each line's temperature, and the note at that spot). A slider on the left zooms the temperature scale, with Fit to reset. A matching slider on the right sets how much time shows, with quick picks for 2, 4, 6 and 12 hours and the whole cook. The grill graph shows the safe zone band and the set-temperature line; piece graphs show the finish line and the stall. Why: Mike used these on the dashboard and did not want to lose them on the phone.
