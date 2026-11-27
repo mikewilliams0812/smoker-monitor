@@ -89,7 +89,10 @@ async function deleteSetpoint(env,id){
   return {ok:true,deleted:id};
 }
 async function pitRows(env,from,to){
-  return (await env.DB.prepare('SELECT ts,c1 FROM readings WHERE ts>=? AND ts<? AND c1 IS NOT NULL ORDER BY ts').bind(from,to).all()).results;
+  const q=async(f,t)=>(await env.DB.prepare('SELECT ts,c1 FROM readings WHERE ts>=? AND ts<? AND c1 IS NOT NULL ORDER BY ts').bind(f,t).all()).results;
+  // A cook that is still running asks for "from the start until now" on every refresh: only read what is new.
+  if(Math.abs(to-Date.now())<5000)return (await liveRows(env,'pit/'+from,from-1,since=>q(since+1,to+60e3))).filter(r=>r.ts<to);
+  return q(from,to);
 }
 // Stats for one cook (default: the active one).
 async function cookSetpointStats(env,cook){

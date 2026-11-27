@@ -1,5 +1,9 @@
 # Changelog
 
+## 9.2 — Fewer database reads
+
+- 2026-11-27 1:00 PM CST — A page refresh now reads only the newest few minutes of graph history, not the whole 12 hours or the whole cook each time. The worker remembers what it already read (`liveRows` in `cloud/src/server.js`); a fresh worker reads it all once. New indexes on notes, events and samples. Why: the Thanksgiving cook used 5.37 million row reads in a day, over Cloudflare's free limit of 5 million, and the database stopped answering until 6 PM. Two queries were 6.7 of the 8.7 million reads in 24 hours: the second thermometer's history and the pit history for the setting stats. Tests: `node cloud/reads.test.mjs`.
+
 ## 9.1 — Phone view
 
 - 2026-11-27 1:10 PM CST — Phone graphs do what the dashboard graphs do. Drag a finger across a graph to read any moment (time, each line's temperature, and the note at that spot). A slider on the left zooms the temperature scale, with Fit to reset. A matching slider on the right sets how much time shows, with quick picks for 2, 4, 6 and 12 hours and the whole cook. The grill graph shows the safe zone band and the set-temperature line; piece graphs show the finish line and the stall. Why: Mike used these on the dashboard and did not want to lose them on the phone.

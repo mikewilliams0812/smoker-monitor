@@ -31,7 +31,31 @@ const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SC
   'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL, source TEXT)',
   'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+  // Without these, every page refresh read the whole table (Cloudflare bills by rows read).
+  'CREATE INDEX IF NOT EXISTS notes_ts ON notes(ts)',
+  'CREATE INDEX IF NOT EXISTS events_ts ON events(ts)',
+  'CREATE INDEX IF NOT EXISTS samples_device_time ON samples(device_id,ts)',
 ];
+// ---------- remembered rows ----------
+// Graph history is read on every refresh of every open page. Reading 12 hours of it each time used up
+// Cloudflare's free daily allowance during a long cook. So the worker keeps what it already read in memory
+// and only asks the database for the newest few minutes. A fresh worker (or a new start time) reads it all once.
+const ROW_OVERLAP = 5 * 60e3;   // re-read the last 5 minutes, in case a late reading landed out of order
+const rowCaches = new WeakMap();
+async function liveRows(env, key, from, fetchSince) {
+  let m = rowCaches.get(env.DB); if (!m) rowCaches.set(env.DB, m = new Map());
+  const c = m.get(key), now = Date.now();
+  if (!c || c.from > from || !c.rows.length || c.at > now || now - c.at > 30 * 60e3) {
+    const rows = await fetchSince(from); m.set(key, { from, rows, at: now }); return rows;
+  }
+  const since = Math.max(from, c.rows[c.rows.length - 1].ts - ROW_OVERLAP);
+  const fresh = await fetchSince(since);
+  let i = 0; while (i < c.rows.length && c.rows[i].ts <= from) i++;
+  let j = c.rows.length; while (j > i && c.rows[j - 1].ts > since) j--;
+  const rows = c.rows.slice(i, j).concat(fresh);
+  m.set(key, { from, rows, at: now }); if (m.size > 40) m.delete(m.keys().next().value);
+  return rows;
+}
 const readyDatabases=new WeakMap();
 async function ensureSchema(env) {
   if(!readyDatabases.has(env.DB)){

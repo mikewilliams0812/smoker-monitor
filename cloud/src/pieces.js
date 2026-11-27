@@ -109,7 +109,7 @@ async function otherDevices(env,devices,primaryId){
     const label=labels[d.id]||defaultLabel(d,list,primary,primaryId);
     if(isSpotCheck(d)){spot.push({id:d.id,label,vals:d.vals,times:d.times,ts:d.ts,battery:d.battery});continue;}
     const from=now-12*3600e3;
-    const rows=(await env.DB.prepare('SELECT channel,ts,value FROM samples WHERE device_id=? AND ts>? AND value IS NOT NULL ORDER BY ts').bind(d.id,from).all()).results;
+    const rows=await liveRows(env,'samples/'+d.id,from,async since=>(await env.DB.prepare('SELECT channel,ts,value FROM samples WHERE device_id=? AND ts>? AND value IS NOT NULL ORDER BY ts').bind(d.id,since).all()).results);
     const hist={};
     for(const r of rows)(hist[r.channel]??=[]).push([r.ts,Math.round(r.value*10)/10]);
     for(const k in hist){const h=hist[k];if(h.length>720){const step=h.length/720;hist[k]=Array.from({length:720},(_,i)=>h[Math.floor(i*step)]).concat([h[h.length-1]]);}}
