@@ -21,6 +21,32 @@ async function endCook(env,id,rating,outcome) {
   await kvSet(env,'endPrompt',false);
   return saveSummary(env,id);
 }
+// Start a new cook from a saved one: same name and the same pieces (cut, target, weight, wrap plan, rub). Probes are left off
+// on purpose, because they will not be in the same meat this time.
+async function cookAgain(env,id) {
+  const old=await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
+  if (!old) throw Error('That cook was not found.');
+  if (await activeCook(env)) throw Error('Finish the cook that is running first.');
+  const cook=await startCook(env,old.title,null);
+  const pieces=(await getPieces(env,id)).map(p=>({name:p.name,cut:p.cut,weight_lb:p.weight_lb,thickness_in:p.thickness_in,target:p.target,probe_tender_start:p.probe_tender_start,
+    wrap_plan:p.wrap_plan,planned_rest:p.planned_rest,rub:p.rub??'',spritz:p.spritz??'',injection:p.injection??'',probes:[]}));
+  if (pieces.length) await savePieces(env,cook,pieces);
+  return {ok:true,cook,pieces:pieces.length};
+}
+// Remove a finished cook from history. Readings and notes are a plain timeline and stay; only the cook, its pieces and its questions go.
+async function deleteCook(env,id) {
+  const cook=await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
+  if (!cook) throw Error('That cook was not found.');
+  if (cook.ended_at==null) throw Error('That cook is still running. Finish it first.');
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM piece_probes WHERE piece_id IN (SELECT id FROM pieces WHERE cook_id=?)').bind(id),
+    env.DB.prepare('DELETE FROM pieces WHERE cook_id=?').bind(id),
+    env.DB.prepare('DELETE FROM questions WHERE cook_id=?').bind(id),
+    env.DB.prepare('DELETE FROM cooks WHERE id=?').bind(id),
+  ]);
+  await logEvent(env,'Saved cook deleted: '+cook.title);
+  return {ok:true};
+}
 function pitCycle(old,reading,active,now) {
   const s={...old}, ts=reading?.ts, value=reading?.value;
   if (!ts || value==null || now-ts>120000) return {blocked:s.blocked};

@@ -445,6 +445,8 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
+        if (p === '/api/cooks/again') { try { return json(await cookAgain(env, Number(body.id))); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/cooks/delete') { try { return json(await deleteCook(env, Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/layout') { try { return json(await savePhoneLayout(env, body.layout)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/alarms') { try { return json(await setAlarmsOff(env, !!body.off, body.minutes)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/alarms/piece') { try { return json(await setPieceAlarm(env, Number(body.id), !!body.on)); } catch(e) { return json({error:e.message},400); } }

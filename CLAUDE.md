@@ -9,3 +9,4 @@
 - The owner deploys secrets himself in Cloudflare. Don't type keys into any field.
 - Thermometer brands, what is tested and the send-readings format live in THERMOMETERS.md. Keep it and the catalog in `cloud/src/thermometers.html` in step.
 - The phone layout is its own page, `cloud/src/phone.html` (`/phone`). Change phone things there, not in `shared/monitor.js`. The desktop dashboard must keep working unchanged.
+- On the phone, every new feature gets its own home tile (see "Phone view" in ARCHITECTURE.md). Never bundle features into one tile.

@@ -184,7 +184,7 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 
 ### On a phone
 
-A phone opens the phone view on its own (`/phone`): tiles for the grill and each piece, and a bottom bar with Home, History, +, Devices and Settings. Press and hold a tile to move it, change its size, remove it or add more. To get the old layout on a phone, open Settings and tap **Classic view**; the dashboard's **Phone view** button switches back. For a home-screen icon on an iPhone: open the site in Safari, tap Share, then **Add to Home Screen**.
+A phone opens the phone view on its own (`/phone`): tiles for the grill and each piece, and a bottom bar with Home, History, +, Devices and Settings. Press and hold a tile to move it, change its size, remove it or add more. On any graph, drag a finger to read a moment, use the left slider to zoom the temperatures and the right slider (or 2, 4, 6, 12 h) for the time shown. In History, swipe a cook left to cook it again or delete it. To get the old layout on a phone, open Settings and tap **Classic view**; the dashboard's **Phone view** button switches back. For a home-screen icon on an iPhone: open the site in Safari, tap Share, then **Add to Home Screen**.
 
 ### Adding another thermometer
 

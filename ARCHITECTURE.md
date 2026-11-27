@@ -197,10 +197,16 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 
 - `cloud/src/phone.html` is a second, self-contained page at `/phone`. It reads the same `/api/state` and posts to the same `/api/*` routes as the dashboard. It does not use `shared/monitor.js`, so the desktop dashboard is untouched.
 - A small script in the head of the dashboard page (in `cloud/build.mjs`) sends screens 700 px wide or less to `/phone`, unless the address has `?classic` or the cook chose Classic view (`localStorage sb_view`). The dashboard has a "Phone view" button to go back.
-- Home is a 4-column grid of tiles. Sizes: Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1. Each kind of tile lists the sizes it allows in `SIZES`. Tile keys: `grill`, `piece:<name>`, `probe|<device>|<channel>`, `actions`, `alarms`, `notes`, `plan`, `claude`, `pellets`.
+- Home is a 4-column grid of tiles. Sizes: Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1. Each kind of tile lists the sizes it allows in `SIZES`. Tile keys: `grill`, `piece:<name>`, `probe|<device>|<channel>`, `wrapped`, `pulled`, `addnote`, `alarms`, `notes`, `plan`, `claude`, `pellets`.
 - Press and hold a tile to rearrange: drag to move, tap the size chip to change size, x to remove, "Add a tile" to add. A Medium tile dropped beside a Wide one shrinks the Wide one so they sit side by side.
 - The layout is one per site, not per phone: `POST /api/layout` cleans it and saves KV `phoneLayout`; `/api/state` returns it as `phoneLayout`. A copy in `localStorage sb_layout` makes the first paint instant.
 - Pieces key by name, so a layout survives from cook to cook ("Brisket" stays where it was put).
 - Notes are saved with the time picked in the note sheet (`/api/notes {text,t}`), default now.
+- **Every feature gets its own tile.** A new feature on the phone adds a tile kind: an entry in `SIZES`, a branch in `tileHtml`, and a row in the "Add a tile" sheet. Do not bundle features into one tile; the cook places each one himself. Wrapped, Pulled, Note and Alarms are separate tiles for this reason.
+- One interactive graph per page (`chartBox` and `chart`): finger scrub (`scrub`), left slider for temperature zoom (`U.gz`), right slider and chips for the time span (`U.range`, hours or `'all'`). The grill graph draws the safe zone band (pit channel low and high) and the set-temperature steps; piece graphs draw the finish line and stall.
+- Notes on graphs (`noteAbout`, `pinsFor`): a note that contains a piece's name belongs to that piece; a note starting "Grill:" or a setting change belongs to the grill; anything else is about the whole cook and shows on every graph. The note sheet's "About" choice adds the prefix. There is no piece column on notes.
+- Grill page stats (10-minute and hour average, low and high, share of time in the safe zone) are computed in the page from the minute rows, like the dashboard's pit panel.
+- Saved cooks: `POST /api/cooks/again {id}` (`cookAgain`) starts a new cook with the same name and pieces, no probes. `POST /api/cooks/delete {id}` (`deleteCook`) removes a finished cook with its pieces and questions; readings and notes are a plain timeline and stay.
+- Colors are the dashboard's palette. The desktop dashboard has no tiles and is not changed by any of this.
 - Tests: `node cloud/phone.test.mjs`.
 

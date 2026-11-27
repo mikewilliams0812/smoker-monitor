@@ -57,4 +57,25 @@ assert.equal((await (await call('/api/notes',{text:'Spritzed',t:when})).json()).
 s=await (await call('/api/state?since=0')).json();
 assert.equal(s.notes.find(n=>n.text==='Spritzed').t,when);
 
+// Saved cooks: cook it again copies the name and pieces without probes; delete removes a finished cook only.
+let ck=await (await call('/api/cook/start',{title:'Test brisket'})).json();
+assert.equal(ck.title,'Test brisket');
+r=await (await call('/api/pieces',{pieces:[{name:'Brisket',cut:'brisket',target:200,weight_lb:12,probes:[{device_id:'7c:9e:smoker',channel:2,spot:'Flat'}]}]})).json();
+assert.equal(r.error,undefined);
+assert.equal((await call('/api/cooks/delete',{id:ck.id})).status,400,'a running cook cannot be deleted');
+assert.equal((await call('/api/cooks/again',{id:ck.id})).status,400,'cannot start a copy while a cook is running');
+await call('/api/cook/end',{id:ck.id,rating:4,outcome:'Good'});
+now+=60000;
+r=await (await call('/api/cooks/again',{id:ck.id})).json();
+assert.equal(r.ok,true);assert.equal(r.pieces,1);assert.notEqual(r.cook.id,ck.id);assert.equal(r.cook.title,'Test brisket');
+s=await (await call('/api/state?since=0')).json();
+assert.equal(s.pieces.length,1);assert.equal(s.pieces[0].name,'Brisket');assert.equal(s.pieces[0].target,200);assert.equal(s.pieces[0].weight_lb,12);assert.equal(s.pieces[0].probes.length,0,'probes are not copied');
+r=await (await call('/api/cooks/delete',{id:ck.id})).json();
+assert.equal(r.ok,true);
+let all=await (await call('/api/cooks')).json();
+assert.equal(all.some(c=>c.id===ck.id),false);assert.equal(all.length,1);
+assert.equal(db.prepare('SELECT COUNT(*) n FROM pieces WHERE cook_id=?').get(ck.id).n,0);
+assert.equal((await call('/api/cooks/delete',{id:99999})).status,400);
+assert.equal((await call('/api/cooks/delete',{id:all[0].id},locked)).status,401);
+
 console.log('phone tests passed');
