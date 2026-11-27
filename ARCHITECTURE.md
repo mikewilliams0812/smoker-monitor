@@ -58,6 +58,8 @@ smoker-monitor/
 │   ├── src/server.js       ← server: polling, alarms, phone alerts, API, Claude connector
 │   ├── src/boot.js         ← loads data from the server into the dashboard (cloud mode)
 │   ├── src/log.html        ← the /log page
+│   ├── src/thermometers.html ← the /thermometers page (connected list + add a thermometer)
+│   ├── src/sources.js      ← thermometers that send their own readings (/ingest/<token>), grill data
 │   ├── src/icon.svg        ← app icon
 │   ├── build.mjs           ← stitches the above + shared/monitor.js into worker.js
 │   └── test.mjs            ← offline test with a fake ThermoWorks and fake database
@@ -66,6 +68,7 @@ smoker-monitor/
 ├── mac-helpers/            ← "Smoker Monitor.app" and "Install Extension.app"
 ├── README.md               ← what it is and quick setup
 ├── SETUP-GUIDE-FOR-AI.md   ← step-by-step setup for someone else's AI (the "READ ME FIRST")
+├── THERMOMETERS.md         ← every thermometer brand: what works, what is tested, how to connect
 ├── ARCHITECTURE.md         ← this file
 └── CHANGELOG.md            ← what changed and why
 ```
@@ -177,3 +180,15 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - `others` holds multi-probe thermometers (tabs); single-probe ones (BlueDOT) go to `spotChecks`. Labels come from KV `deviceLabels` (`setDeviceLabel`, route /api/device-label, tool `rename_thermometer`); the smoker defaults to "Smoker" (`primaryLabel`).
 - The dashboard draws another thermometer's tab with the smoker's own code: `asDevice(d, fn)` in shared/monitor.js swaps that device's readings, probe names and pieces into `st`/`S.ch`/`R` while the page is drawn, then restores them. `allGraph` is the "All probes" tab. Pieces can use any device's probes (a pulled piece can move to the oven); estimates and alerts work per device.
 - Tests: `node cloud/devices.test.mjs` (separate process).
+
+## Thermometers that send their own readings
+
+`cloud/src/sources.js` (built after `setpoints.js`), page `cloud/src/thermometers.html` (`/thermometers`). Reference for people: `THERMOMETERS.md`.
+
+- Table `sources(id, kind, label, token_hash, created_at, last_seen, readings)`. `POST /api/sources {kind,label}` creates one and returns the token once; only its SHA-256 hash is stored. `POST /api/sources/delete {id}` removes it (refused while a piece on the smoker uses its probes). Both sit behind the PIN like every other POST.
+- `POST /ingest/<token>` takes readings (see THERMOMETERS.md for the format). The token is the only credential, so this route is outside `/api/` and its PIN check. It saves `samples` right away and keeps the latest snapshot per device in KV `pushDevices`. Device ids are `push:<source id>` (or `push:<id>:<device>`).
+- `readDevices` (health.js) appends `pushDevices` to the ThermoWorks device list each minute (`withPushedDevices`), so everything downstream (primary pick, tabs, pieces, estimates, health alarms) treats them alike. With no `TW_API_KEY` the ThermoWorks call is skipped; the "key is not set" message only shows when nothing else is connected.
+- KV `grill` holds the last `{setpoint, mode, pellets, at, source_id}` from a sender. A changed set temperature calls `setSmokerTemp(…, 'device')`. `grillState` hides it after 15 minutes without an update.
+- `GET /api/thermometers` feeds the page: ThermoWorks key status, devices with probes, addresses (never tokens) and the grill.
+- Not built yet: direct FireBoard and MEATER connections, PiFire commands, probe names from senders on the dashboard, channels 5 to 8 on the dashboard.
+- Tests: `node cloud/sources.test.mjs` (separate process).

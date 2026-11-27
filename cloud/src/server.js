@@ -23,7 +23,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -49,7 +49,6 @@ const tstr = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', min
 
 // ---------- ThermoWorks ----------
 async function pollThermoWorks(env) {
-  if (!env.TW_API_KEY) { await kvSet(env, 'status', { error: 'TW_API_KEY is not set yet', at: Date.now() }); return null; }
   const health = await readDevices(env);
   const d = await primaryDevice(env,health.devices);
   await kvSet(env,'status',{ at:health.at, error:health.error, ok:!health.error, device:d?.name, battery:d?.battery, wifi:d?.wifi });
@@ -236,7 +235,7 @@ async function tick(env) {
   await ensureSchema(env);
   const S = await getSettings(env);
   const r = await pollThermoWorks(env);
-  if (r) await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4) VALUES (?,?,?,?,?)').bind(r.ts, r.vals[1], r.vals[2], r.vals[3], r.vals[4]).run();
+  if (r) await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4) VALUES (?,?,?,?,?)').bind(r.ts, r.vals[1] ?? null, r.vals[2] ?? null, r.vals[3] ?? null, r.vals[4] ?? null).run();
   const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
   const pit=await pitProbe(env,devices), d=devices.find(d=>d.id===pit?.device_id);
   await checkCook(env,{ts:d?.times[pit?.channel],value:d?.vals[pit?.channel]});
@@ -273,6 +272,7 @@ async function state(env, since) {
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0), alarmsOff: await alarmsOff(env), pieceAlarmsOff: await kvGet(env,'pieceAlarmsOff',{}),
     cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
+    grill: await grillState(env),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
 }
@@ -318,8 +318,8 @@ async function callTool(env, name, a = {}) {
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
     const pit10 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 10 * 60e3).map(r => r.c1); const pit60 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 60 * 60e3).map(r => r.c1);
     const av = xs => xs.length ? +(xs.reduce((p, q) => p + q, 0) / xs.length).toFixed(0) : null;
-    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, alarmSwitch: await alarmSwitch(env), api: await kvGet(env, 'status', null), thermometers: await (async()=>{const devs=(await kvGet(env,'deviceHealth',{devices:[]})).devices, pid=(await primaryDevice(env,devs))?.id, labels=await deviceLabels(env), now=Date.now();
-      return devs.filter(d=>d.id===pid||d.ts>now-864e5).map(d=>({device_id:d.id,label:labels[d.id]||(d.id===pid?'Smoker':d.name),main:d.id===pid,spot_check:isSpotCheck(d),battery:d.battery??null,wifi:d.wifi??null,channels:Object.fromEntries(Object.entries(d.vals).map(([n,v])=>[n,{value:v,minutes_old:d.times[n]?Math.round((now-d.times[n])/60000):null}]))}));})() };
+    return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, alarmSwitch: await alarmSwitch(env), grill: await grillState(env), api: await kvGet(env, 'status', null), thermometers: await (async()=>{const devs=(await kvGet(env,'deviceHealth',{devices:[]})).devices, pid=(await primaryDevice(env,devs))?.id, labels=await deviceLabels(env), now=Date.now();
+      return devs.filter(d=>d.id===pid||d.ts>now-864e5).map(d=>({device_id:d.id,label:labels[d.id]||(d.id===pid?'Smoker':d.name),main:d.id===pid,source:d.pushed?(SOURCE_KINDS[d.kind]||'push'):'ThermoWorks Cloud',spot_check:isSpotCheck(d),battery:d.battery??null,wifi:d.wifi??null,channels:Object.fromEntries(Object.entries(d.vals).map(([n,v])=>[n,{value:v,minutes_old:d.times[n]?Math.round((now-d.times[n])/60000):null}]))}));})() };
   }
   if (name === 'get_readings') {
     const from = a.from ? parseTime(a.from) : Date.now() - 3 * 3600e3, to = a.to ? parseTime(a.to) : Date.now(), every = Math.max(1, +a.every_minutes || 1);
@@ -381,6 +381,14 @@ export default {
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p === '/logo.svg') return new Response(LOGO_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
+      if (p === '/thermometers') return new Response(THERMOMETERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p === '/api/thermometers' && req.method === 'GET') { await ensureSchema(env); return json(await thermometerOverview(env)); }
+      if (p.startsWith('/ingest/')) {
+        if (req.method !== 'POST') return json({ error: 'Send readings here with POST.' }, 405);
+        await ensureSchema(env);
+        const r = await ingest(env, p.slice(8), await req.json().catch(() => null));
+        const { status, ...rest } = r; return json(rest, status);
+      }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
         await ensureSchema(env);
@@ -409,6 +417,8 @@ export default {
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint/delete') { try { return json(await deleteSetpoint(env,body.id)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));

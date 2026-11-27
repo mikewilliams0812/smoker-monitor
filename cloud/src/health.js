@@ -16,6 +16,8 @@ async function readDevices(env) {
   const previous = await kvGet(env,'deviceHealth',{ devices: [], failures: 0 });
   const status = { ...previous, at: Date.now() };
   try {
+    // No ThermoWorks key: skip the call. Thermometers that send their own readings still work.
+    if (!env.TW_API_KEY) throw 0;
     const headers = { Authorization: 'Bearer ' + env.TW_API_KEY, Accept: 'application/json' };
     if (previous.etag) headers['If-None-Match'] = previous.etag;
     const res = await fetch(TW + '/devices',{headers});
@@ -30,9 +32,12 @@ async function readDevices(env) {
     status.failures = 0;
     delete status.error;
   } catch (e) {
-    status.failures = previous.failures + 1;
-    status.error = 'Could not reach the ThermoWorks service.';
+    if (env.TW_API_KEY) { status.failures = previous.failures + 1; status.error = 'Could not reach the ThermoWorks service.'; }
+    else { status.failures = 0; delete status.error; }
   }
+  // sources.js adds thermometers that send their own readings (absent when this file is tested alone).
+  if (typeof withPushedDevices === 'function') status.devices = await withPushedDevices(env, status.devices || []);
+  if (!env.TW_API_KEY && !(status.devices || []).length) status.error = 'TW_API_KEY is not set yet';
   await kvSet(env,'deviceHealth',status);
   return status;
 }
