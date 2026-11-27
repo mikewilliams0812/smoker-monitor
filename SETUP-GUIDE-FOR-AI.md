@@ -182,6 +182,10 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 10. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
 11. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. The cook page in **Cook history** shows the summary and the graph.
 
+### On a phone
+
+A phone opens the phone view on its own (`/phone`): tiles for the grill and each piece, and a bottom bar with Home, History, +, Devices and Settings. Press and hold a tile to move it, change its size, remove it or add more. On any graph, drag a finger to read a moment, use the left slider to zoom the temperatures and the right slider (or 2, 4, 6, 12 h) for the time shown. In History, swipe a cook left to cook it again or delete it. To get the old layout on a phone, open Settings and tap **Classic view**; the dashboard's **Phone view** button switches back. For a home-screen icon on an iPhone: open the site in Safari, tap Share, then **Add to Home Screen**.
+
 ### Adding another thermometer
 
 1. Confirm the second device and its readings are visible in the ThermoWorks Cloud account. A Bluetooth-only device needs a supported route into that account.
