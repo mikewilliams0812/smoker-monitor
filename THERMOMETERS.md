@@ -10,7 +10,7 @@ Open **Thermometers** on the site (the button next to Cook history, or `/thermom
 | ThermoWorks, one computer | Chrome extension in `extension/` | **Tested** | Backup. Reads the ThermoWorks web page. That computer must stay awake. |
 | ThermoWorks Smoke, RFX, Node | Same cloud key, if the device shows in ThermoWorks Cloud | Ready | Smoke needs the Smoke Gateway. |
 | PiFire | Sends to a Smoke Book address | Ready | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
-| Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER over Bluetooth | Home Assistant sends to a Smoke Book address | Needs a helper | See [Home Assistant](#home-assistant). |
+| Bluetooth: Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER | A Bluetooth-to-Wi-Fi helper at home sends to a Smoke Book address | Needs a helper | See [Bluetooth thermometers](#bluetooth-thermometers). |
 | Anything else | Sends to a Smoke Book address | Ready | See [The address](#the-address). |
 | FireBoard | FireBoard Cloud API | Not built yet | See [FireBoard](#fireboard). |
 | MEATER (cloud) | MEATER Cloud REST API | Not built yet | See [MEATER](#meater). |
@@ -102,9 +102,45 @@ Not built yet: controlling the grill from Smoke Book or Claude. The plan is for 
 
 Hardware notes: PiFire drops into older pellet grills with AC parts (auger, fan, igniter) and a PT1000 grill probe. Newer Wi-Fi grills with DC parts need part swaps. See https://docs.pifire.io/hardware.
 
+## Bluetooth thermometers
+
+Bluetooth reaches about a room. Smoke Book runs on the internet, so something near the grill has to hear the thermometer and pass readings along over Wi-Fi. **None of this is tested here yet.**
+
+| Way | What you need | Good for |
+|---|---|---|
+| 1. Bluetooth-to-Wi-Fi module (ESPHome Bluetooth proxy) | A plain ESP32 board (about $10), USB cable and charger, and Home Assistant running in the house | Inkbird, ThermoPro, Combustion. The grill is far from the house computer. |
+| 2. Home Assistant's own Bluetooth | A Home Assistant box within Bluetooth range of the grill (a Raspberry Pi has Bluetooth built in; others take a USB adapter) | Same brands, grill close to the box. |
+| 3. The brand's own bridge | MEATER Block or a spare phone running the MEATER app; ThermoWorks phone app (BlueDOT) or Smoke Gateway (Smoke) | MEATER and ThermoWorks. |
+
+### 1. The module
+
+1. Buy a plain ESP32 board. The easy installer supports the plain ESP32 only, not C3 or S3 versions.
+2. Plug it into a computer and open https://esphome.io/projects/ in Chrome, Edge or Firefox on a desktop. Choose **Bluetooth Proxy**, install, and give it your Wi-Fi.
+3. Move it to a USB charger near the grill. Home Assistant discovers it; accept it.
+4. Add the thermometer in Home Assistant: [Inkbird](https://www.home-assistant.io/integrations/inkbird/) IBT-2X/4XS/6XS, [ThermoPro TempSpike](https://www.home-assistant.io/integrations/thermopro) TP960/TP962/TP970, or [Combustion](https://github.com/legrego/homeassistant-combustion) (community add-on).
+5. On the Thermometers page, open **Bluetooth thermometers**, create an address and copy it.
+6. Add the `rest_command` and automation from [Home Assistant](#home-assistant) with that address.
+
+The module does nothing by itself: it only relays Bluetooth to Home Assistant. Inkbird's page says most of its devices need active scans, which the proxy supports. The Combustion add-on's page does not mention proxies, so that pairing is the least certain; it does read through Combustion's own Booster or Display.
+
+### 2. Home Assistant's own Bluetooth
+
+Same as steps 4 to 6, with no module. Works when the box is within range of the grill.
+
+### 3. The brand's own bridge
+
+- **MEATER:** the Block, or a phone running the MEATER app near the grill, sends to MEATER Cloud. Home Assistant's [MEATER integration](https://www.home-assistant.io/integrations/meater/) reads MEATER Cloud (not Bluetooth), then steps 5 and 6. A direct MEATER Cloud connection is described under [MEATER](#meater) and is not built.
+- **ThermoWorks:** BlueDOT goes through the ThermoWorks phone app; Smoke goes through the Smoke Gateway. Both arrive through the ThermoWorks Cloud key, no address needed.
+- **Combustion:** the Booster and Display repeat Bluetooth only. Use way 1 or 2.
+
+### What does not work
+
+- An iPhone as the helper from the Smoke Book page: Safari gives web pages no Bluetooth access.
+- A module that posts straight to a Smoke Book address with no Home Assistant: possible with custom ESP32 firmware per brand, not built.
+
 ## Home Assistant
 
-Home Assistant reads Bluetooth thermometers that have no cloud of their own: [Combustion](https://github.com/legrego/homeassistant-combustion) (community add-on), [Inkbird](https://www.home-assistant.io/integrations/inkbird/) IBT-2X/4XS/6XS, [ThermoPro TempSpike](https://www.home-assistant.io/integrations/thermopro) TP960/TP962/TP970, and MEATER. It needs a Bluetooth adapter or an ESPHome Bluetooth proxy near the grill. **Untested here.**
+Home Assistant reads Bluetooth thermometers that have no cloud of their own: [Combustion](https://github.com/legrego/homeassistant-combustion) (community add-on), [Inkbird](https://www.home-assistant.io/integrations/inkbird/) IBT-2X/4XS/6XS and [ThermoPro TempSpike](https://www.home-assistant.io/integrations/thermopro) TP960/TP962/TP970. It reads MEATER through MEATER Cloud. How to get Bluetooth to it is under [Bluetooth thermometers](#bluetooth-thermometers). **Untested here.**
 
 In `configuration.yaml` (change the sensor names to yours):
 

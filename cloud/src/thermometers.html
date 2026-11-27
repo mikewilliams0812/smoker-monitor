@@ -99,13 +99,24 @@ const CATALOG=[
    <li>On the Pi, save the script from <a href="${DOC}#pifire" target="_blank" rel="noopener">the PiFire section of the guide</a> and paste the address into it.</li>
    <li>Run it. The PiFire shows under Connected within a minute, with set temp and pellets.</li>
   </ol>${addressForm('pifire','PiFire')}`},
- {id:'ha',name:'Combustion, Inkbird, ThermoPro, MEATER (Bluetooth)',sub:'Through Home Assistant at home',badge:'bridge',body:()=>`
-  <p class="muted">These only talk over Bluetooth, so something at home has to listen. Home Assistant already reads all of them. It then passes the readings to this address. Untested here.</p>
+ {id:'ha',name:'Bluetooth thermometers',sub:'Combustion, Inkbird, ThermoPro, MEATER. Needs a Bluetooth-to-Wi-Fi helper',badge:'bridge',body:()=>`
+  <p class="muted">Bluetooth only reaches about a room. Smoke Book lives on the internet, so something near the grill has to hear the thermometer and pass the readings along over Wi-Fi. There are three ways. None are tested here yet.</p>
+  <p><b>Option 1. A Bluetooth-to-Wi-Fi module (the pick)</b></p>
+  <p class="muted">A small ESP32 board, about $10, plugged into any USB charger near the grill. It listens for Bluetooth and relays it over Wi-Fi to Home Assistant. Sold separately: the board, a USB cable and charger, and a Home Assistant box in the house (a Raspberry Pi or Home Assistant Green). The module does nothing on its own.</p>
   <ol class="steps">
-   <li>In Home Assistant, add the thermometer with its own integration so its probes show as sensors.</li>
-   <li>Here, name it and tap Create address. Copy the address.</li>
+   <li>Buy a plain ESP32 board (not a C3 or S3 for the easy installer).</li>
+   <li>On a computer, plug it in and open <a href="https://esphome.io/projects/" target="_blank" rel="noopener">esphome.io/projects</a> in Chrome, Edge or Firefox. Pick <b>Bluetooth Proxy</b> and tap Install. Give it your Wi-Fi when asked.</li>
+   <li>Move it to a charger within about 30 feet of the grill. Home Assistant finds it on its own. Accept it.</li>
+   <li>In Home Assistant, add the thermometer: <a href="https://www.home-assistant.io/integrations/inkbird/" target="_blank" rel="noopener">Inkbird</a> (IBT-2X, 4XS, 6XS), <a href="https://www.home-assistant.io/integrations/thermopro" target="_blank" rel="noopener">ThermoPro TempSpike</a> (TP960, TP962, TP970) or <a href="https://github.com/legrego/homeassistant-combustion" target="_blank" rel="noopener">Combustion</a> (a community add-on). Its probes show up as sensors.</li>
+   <li>Below, name it and tap Create address. Copy the address.</li>
    <li>Add the short automation from <a href="${DOC}#home-assistant" target="_blank" rel="noopener">the Home Assistant section of the guide</a> and paste the address into it.</li>
-  </ol>${addressForm('homeassistant','Combustion probe')}`},
+  </ol>
+  <p><b>Option 2. Home Assistant with its own Bluetooth</b></p>
+  <p class="muted">If the Home Assistant box sits within Bluetooth range of the grill, skip the module. A Raspberry Pi has Bluetooth built in; other boxes take a USB Bluetooth adapter. Then do steps 4 to 6 above.</p>
+  <p><b>Option 3. The brand's own bridge</b></p>
+  <p class="muted"><b>MEATER:</b> a MEATER Block, or a spare phone left by the grill running the MEATER app, sends to MEATER Cloud. Home Assistant's <a href="https://www.home-assistant.io/integrations/meater/" target="_blank" rel="noopener">MEATER connection</a> reads it from there, then steps 5 and 6 above. <b>ThermoWorks:</b> a BlueDOT sends through the ThermoWorks phone app, and a Smoke through the Smoke Gateway. Both then arrive through ThermoWorks Cloud at the top of this list. <b>Combustion:</b> its Booster and Display only stretch Bluetooth. They do not reach Wi-Fi, so use option 1 or 2.</p>
+  <p class="muted">Good to know: an iPhone cannot be the helper from this page, because Safari does not let web pages use Bluetooth. A module that sends straight to Smoke Book with no Home Assistant is possible but not built. More in <a href="${DOC}#bluetooth-thermometers" target="_blank" rel="noopener">the Bluetooth section of the guide</a>.</p>
+  ${addressForm('homeassistant','Combustion probe')}`},
  {id:'other',name:'Something else',sub:'Anything that can send a web request',badge:'ready',body:()=>`
   <p class="muted">An ESP32, a script, another app. Send the temperatures to the address as JSON. Channels are 1 to 8, in °F unless you add "units":"C".</p>
   ${addressForm('other','Garage thermometer')}
