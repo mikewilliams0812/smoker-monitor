@@ -1,0 +1,181 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Thermometers · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@700;800&display=swap">
+<style>
+:root{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 80px max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
+a{color:var(--brass)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font:800 28px/1.05 "League Spartan",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.02em;margin:0}
+h2{font:700 14px/1.2 "League Spartan",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:14px 0 0}
+.muted{color:var(--muted);font-size:15px;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px}
+.card header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.card header b{font:700 19px "League Spartan",system-ui,sans-serif}
+.card header span.sub{display:block;color:var(--muted);font-size:14px}
+.badge{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:4px 9px;white-space:nowrap;border:1px solid currentColor;flex:none}
+.b-tested,.b-live{color:var(--olive)}.b-ready{color:var(--brass)}.b-bridge{color:var(--text)}.b-no{color:var(--ember)}.b-idle{color:var(--muted)}
+.probe{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.card header + .probe{margin-top:10px}
+.probe i{width:26px;height:26px;border-radius:8px;background:var(--ember);color:#fff;font:700 14px "League Spartan",sans-serif;font-style:normal;display:grid;place-items:center}
+.probe b{font:700 24px "League Spartan",sans-serif;font-variant-numeric:tabular-nums}
+.probe small{display:block;color:var(--muted);font-size:13px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:0 14px}
+summary{list-style:none;cursor:pointer;padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary .name{flex:1;min-width:0}
+summary .name b{display:block;font-weight:600}
+summary .name span{color:var(--muted);font-size:14px}
+summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;flex:none;margin:0 4px 4px 2px}
+details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.body{padding:0 0 14px;display:grid;gap:12px}
+ol.steps{counter-reset:s;display:grid;gap:8px;margin:0;padding:0;list-style:none}
+ol.steps li{counter-increment:s;background:var(--panel2);border-radius:12px;padding:10px 12px 10px 46px;position:relative}
+ol.steps li::before{content:counter(s);position:absolute;left:11px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--ember);color:#fff;font:700 13px "League Spartan",sans-serif;display:grid;place-items:center}
+button,.btn{font:600 16px "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 16px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-block}
+button.pri{background:var(--ember);border-color:var(--ember);color:#fff}
+button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text]{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;flex:1;min-width:140px}
+.addr{background:var(--bg);border:1px dashed var(--brass);border-radius:12px;padding:12px;display:grid;gap:8px}
+.addr code,pre{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
+.status{border-radius:12px;padding:10px 12px;background:var(--panel2)}
+.status.ok{border-left:4px solid var(--olive)}.status.bad{border-left:4px solid var(--ember)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){summary::after{transition:none}}
+</style></head><body><main>
+<div class="top"><a href="/">‹ Dashboard</a><label class="muted">Look <select data-appearance-choice style="font:inherit;min-height:44px;border-radius:10px;background:var(--panel);color:var(--text);border:1px solid var(--line)"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<h1>Thermometers</h1>
+<p class="muted" id="lead">Loading…</p>
+<div id="connected" style="display:grid;gap:12px"></div>
+<h2>Add a thermometer</h2>
+<p class="muted">Pick what you have. Each one opens its steps.</p>
+<div id="catalog" style="display:grid;gap:8px"></div>
+<p class="muted">Full notes on every brand, what is tested and what is not: <a href="https://github.com/mikewilliams0812/smoker-monitor/blob/main/THERMOMETERS.md" target="_blank" rel="noopener">THERMOMETERS.md</a></p>
+</main>
+<script>
+/* APPEARANCE */
+smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DOC='https://github.com/mikewilliams0812/smoker-monitor/blob/main/THERMOMETERS.md';
+async function post(path,body){
+  const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
+  let pin='';try{pin=localStorage.getItem('sm_pin')||'';}catch{}
+  let res=await send(pin);
+  if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};try{localStorage.setItem('sm_pin',pin);}catch{}res=await send(pin);}
+  return res.json().catch(()=>({error:'The server did not answer.'}));
+}
+const ago=m=>m==null?'no reading yet':m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago';
+let O=null;
+const BADGE={tested:['Tested','b-tested'],ready:['Ready','b-ready'],bridge:['Needs a helper','b-bridge'],later:['Not built yet','b-idle'],no:['Not possible','b-no']};
+// The address form: one tap makes a private address for a thermometer that sends its own readings.
+const addressForm=(kind,placeholder)=>`<div class="row"><input type="text" id="label-${kind}" placeholder="${esc(placeholder)}" aria-label="Name for this thermometer" maxlength="40"><button class="pri" data-create="${kind}">Create address</button></div><div id="made-${kind}"></div>`;
+const CATALOG=[
+ {id:'tw-cloud',name:'ThermoWorks Cloud',sub:'Signals, BlueDOT, Smoke, RFX, Node',badge:'tested',body:o=>`
+  <div class="status ${o.thermoworks.ok?'ok':'bad'}">${o.thermoworks.ok?`Connected. Smoke Book can see ${o.thermoworks.devices} thermometer${o.thermoworks.devices===1?'':'s'} on this account.`:o.thermoworks.key_set?esc(o.thermoworks.error||'The key is set, but ThermoWorks has not answered yet.'):'Not connected yet. No ThermoWorks key is set.'}</div>
+  <ol class="steps">
+   <li>On a computer, open <a href="https://cloud.thermoworks.com" target="_blank" rel="noopener">cloud.thermoworks.com</a> and sign in.</li>
+   <li>Open your account name (top right), then <b>Integrations</b>, then <b>Create API key</b>.</li>
+   <li>Name it "Smoke Book". Leave <b>Devices</b> empty so every thermometer is included, now and later. Copy the key (it starts with twk_).</li>
+   <li>In Cloudflare, open the <b>smoker-monitor</b> Worker, then Settings, then Variables and secrets. Add a secret named <b>TW_API_KEY</b> and paste the key. Never paste a key into a chat.</li>
+   <li>Come back here and tap Check now. Thermometers show up within a minute.</li>
+  </ol>
+  <div class="row"><button class="pri" data-check>Check now</button><span class="muted" id="checkmsg"></span></div>
+  <p class="muted">A thermometer must be online in the ThermoWorks app first. The Signals sends on its own over Wi-Fi. A BlueDOT only sends while the ThermoWorks phone app is open near it.</p>`},
+ {id:'tw-local',name:'ThermoWorks on one computer',sub:'Chrome extension. No key, no cloud',badge:'tested',body:()=>`
+  <ol class="steps">
+   <li>Download this project from GitHub and unzip it.</li>
+   <li>In Chrome, open <b>chrome://extensions</b>, turn on Developer mode, tap <b>Load unpacked</b> and pick the <b>extension</b> folder.</li>
+   <li>Open <a href="https://cloud.thermoworks.com/home" target="_blank" rel="noopener">cloud.thermoworks.com/home</a>, sign in, and tap <b>Start</b> on the Smoke Book panel.</li>
+  </ol>
+  <p class="muted">A backup. It reads the numbers off the ThermoWorks page, so that computer must stay awake with the tab open. Alarms come from that computer only.</p>`},
+ {id:'pifire',name:'PiFire grill controller',sub:'Grill temp, probes, set temp, pellet level',badge:'ready',body:()=>`
+  <p class="muted">PiFire stays on your home network. A small script on the Pi sends its readings out to this address about once a minute. Not yet tested on a real PiFire.</p>
+  <ol class="steps">
+   <li>Name it and tap Create address. Copy the address that appears.</li>
+   <li>On the Pi, save the script from <a href="${DOC}#pifire" target="_blank" rel="noopener">the PiFire section of the guide</a> and paste the address into it.</li>
+   <li>Run it. The PiFire shows under Connected within a minute, with set temp and pellets.</li>
+  </ol>${addressForm('pifire','PiFire')}`},
+ {id:'ha',name:'Bluetooth thermometers',sub:'Combustion, Inkbird, ThermoPro, MEATER. Needs a Bluetooth-to-Wi-Fi helper',badge:'bridge',body:()=>`
+  <p class="muted">Bluetooth only reaches about a room. Smoke Book lives on the internet, so something near the grill has to hear the thermometer and pass the readings along over Wi-Fi. There are three ways. None are tested here yet.</p>
+  <p><b>Option 1. A Bluetooth-to-Wi-Fi module (the pick)</b></p>
+  <p class="muted">A small ESP32 board, about $10, plugged into any USB charger near the grill. It listens for Bluetooth and relays it over Wi-Fi to Home Assistant. Sold separately: the board, a USB cable and charger, and a Home Assistant box in the house (a Raspberry Pi or Home Assistant Green). The module does nothing on its own.</p>
+  <ol class="steps">
+   <li>Buy a plain ESP32 board (not a C3 or S3 for the easy installer).</li>
+   <li>On a computer, plug it in and open <a href="https://esphome.io/projects/" target="_blank" rel="noopener">esphome.io/projects</a> in Chrome, Edge or Firefox. Pick <b>Bluetooth Proxy</b> and tap Install. Give it your Wi-Fi when asked.</li>
+   <li>Move it to a charger within about 30 feet of the grill. Home Assistant finds it on its own. Accept it.</li>
+   <li>In Home Assistant, add the thermometer: <a href="https://www.home-assistant.io/integrations/inkbird/" target="_blank" rel="noopener">Inkbird</a> (IBT-2X, 4XS, 6XS), <a href="https://www.home-assistant.io/integrations/thermopro" target="_blank" rel="noopener">ThermoPro TempSpike</a> (TP960, TP962, TP970) or <a href="https://github.com/legrego/homeassistant-combustion" target="_blank" rel="noopener">Combustion</a> (a community add-on). Its probes show up as sensors.</li>
+   <li>Below, name it and tap Create address. Copy the address.</li>
+   <li>Add the short automation from <a href="${DOC}#home-assistant" target="_blank" rel="noopener">the Home Assistant section of the guide</a> and paste the address into it.</li>
+  </ol>
+  <p><b>Option 2. Home Assistant with its own Bluetooth</b></p>
+  <p class="muted">If the Home Assistant box sits within Bluetooth range of the grill, skip the module. A Raspberry Pi has Bluetooth built in; other boxes take a USB Bluetooth adapter. Then do steps 4 to 6 above.</p>
+  <p><b>Option 3. The brand's own bridge</b></p>
+  <p class="muted"><b>MEATER:</b> a MEATER Block, or a spare phone left by the grill running the MEATER app, sends to MEATER Cloud. Home Assistant's <a href="https://www.home-assistant.io/integrations/meater/" target="_blank" rel="noopener">MEATER connection</a> reads it from there, then steps 5 and 6 above. <b>ThermoWorks:</b> a BlueDOT sends through the ThermoWorks phone app, and a Smoke through the Smoke Gateway. Both then arrive through ThermoWorks Cloud at the top of this list. <b>Combustion:</b> its Booster and Display only stretch Bluetooth. They do not reach Wi-Fi, so use option 1 or 2.</p>
+  <p class="muted">Good to know: an iPhone cannot be the helper from this page, because Safari does not let web pages use Bluetooth. A module that sends straight to Smoke Book with no Home Assistant is possible but not built. More in <a href="${DOC}#bluetooth-thermometers" target="_blank" rel="noopener">the Bluetooth section of the guide</a>.</p>
+  ${addressForm('homeassistant','Combustion probe')}`},
+ {id:'other',name:'Something else',sub:'Anything that can send a web request',badge:'ready',body:()=>`
+  <p class="muted">An ESP32, a script, another app. Send the temperatures to the address as JSON. Channels are 1 to 8, in °F unless you add "units":"C".</p>
+  ${addressForm('other','Garage thermometer')}
+  <pre>curl -X POST YOUR-ADDRESS \\
+  -H "content-type: application/json" \\
+  -d '{"probes":{"1":231.5,"2":150}}'</pre>`},
+ {id:'fireboard',name:'FireBoard',sub:'FireBoard cloud account',badge:'later',body:()=>`<p class="muted">FireBoard has a documented cloud connection, so this can be built as a direct link like ThermoWorks. It is not built yet because nobody here owns one to test. Until then, FireBoard can come in through "Something else". Details in <a href="${DOC}#fireboard" target="_blank" rel="noopener">the guide</a>.</p>`},
+ {id:'meater',name:'MEATER (cloud)',sub:'MEATER Cloud account',badge:'later',body:()=>`<p class="muted">MEATER has a beta cloud connection that works while the MEATER app or Block is online. A direct link can be built. It is not built yet because nobody here owns one to test. Details in <a href="${DOC}#meater" target="_blank" rel="noopener">the guide</a>.</p>`},
+ {id:'traeger',name:'Traeger WiFIRE grill',sub:'Grill temp, set temp, pellets',badge:'later',body:()=>`<p class="muted">There is an unofficial way to read a Wi-Fi Traeger that some people use with Home Assistant. Traeger does not support it and it can stop working. Not built or tested here. Details in <a href="${DOC}#traeger-wifire" target="_blank" rel="noopener">the guide</a>.</p>`},
+ {id:'typhur',name:'Typhur Sync',sub:'Typhur does not share its data',badge:'no',body:()=>`<p class="muted">Typhur has said it has no plans to open its thermometers to other apps, and had a community-made reader taken down. There is no dependable way to connect one today.</p>`},
+];
+function connected(o){
+  const cards=o.devices.map(d=>`<section class="card"><header><div><b>${esc(d.label)}</b><span class="sub">${esc(d.source)}${d.name&&d.name!==d.label?' · '+esc(d.name):''}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · main smoker thermometer':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
+   ${d.probes.map(p=>`<div class="probe"><i>${p.channel}</i><div>${esc(p.name||'Probe '+p.channel)}<small>${esc(ago(p.minutes_old))}</small></div><b>${p.value==null?'—':Math.round(p.value)+'°'}</b></div>`).join('')}</section>`);
+  if(o.grill)cards.push(`<section class="card"><header><div><b>Grill</b><span class="sub">From ${esc(o.grill.label)} · ${esc(ago(o.grill.minutes_old))}</span></div><span class="badge b-live">Live</span></header>
+   ${o.grill.setpoint!=null?`<div class="probe"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.mode?`<div class="probe"><i>M</i><div>Mode</div><b style="font-size:19px">${esc(o.grill.mode)}</b></div>`:''}${o.grill.pellets!=null?`<div class="probe"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</section>`);
+  const waiting=o.sources.filter(s=>!o.devices.some(d=>d.source_id===s.id));
+  const src=o.sources.length?`<section class="card"><header><div><b>Addresses</b><span class="sub">Private addresses that thermometers send to</span></div></header>
+   ${o.sources.map(s=>`<div class="probe" style="grid-template-columns:1fr auto"><div>${esc(s.label)}<small>${s.last_seen?'Last heard from '+esc(ago(Math.round((Date.now()-s.last_seen)/60000)))+' · '+s.readings+(s.readings===1?' reading':' readings'):'Waiting for the first reading'}</small></div><button data-remove="${s.id}">Remove</button></div>`).join('')}</section>`:'';
+  $('#connected').innerHTML=cards.join('')+src;
+  $('#lead').textContent=o.devices.length?`${o.devices.length} connected${waiting.length?' · '+waiting.length+' waiting for a first reading':''}.`:'Nothing connected yet. Pick one below.';
+}
+function catalog(o){
+  const open=[...document.querySelectorAll('#catalog details[open]')].map(d=>d.id);
+  $('#catalog').innerHTML=CATALOG.map(c=>`<details id="${c.id}"${open.includes(c.id)?' open':''}><summary><span class="name"><b>${esc(c.name)}</b><span>${esc(c.sub)}</span></span><span class="badge ${BADGE[c.badge][1]}">${BADGE[c.badge][0]}</span></summary><div class="body">${c.body(o)}</div></details>`).join('');
+}
+async function load(first){
+  O=await fetch('/api/thermometers',{cache:'no-store'}).then(r=>r.json());
+  connected(O);
+  // Keep typed names and a freshly made address on screen: only redraw the catalog on first load.
+  if(first)catalog(O);
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.create){
+    const kind=t.dataset.create, out=$('#made-'+kind);t.disabled=true;
+    const r=await post('/api/sources',{kind,label:$('#label-'+kind).value});t.disabled=false;
+    if(r.error){out.innerHTML=`<div class="status bad">${esc(r.error)}</div>`;return;}
+    const url=location.origin+r.path;
+    out.innerHTML=`<div class="addr"><b>Address for ${esc(r.label)}</b><code id="addr-${kind}">${esc(url)}</code><div class="row"><button class="pri" data-copy="addr-${kind}">Copy address</button><span class="muted" id="copied-${kind}"></span></div><p class="muted">Copy it now. It is shown once. Treat it like a password: anyone who has it can send readings. If it gets lost, remove it above and create a new one.</p></div>`;
+    load(false);
+  }
+  if(t.dataset.copy){
+    const el=$('#'+t.dataset.copy), msg=t.parentElement.querySelector('.muted');
+    try{await navigator.clipboard.writeText(el.textContent);msg.textContent='Copied';}
+    catch{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);msg.textContent='Selected. Press copy.';}
+  }
+  if(t.dataset.remove){
+    if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to remove';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Remove';}},4000);return;}
+    const r=await post('/api/sources/delete',{id:+t.dataset.remove});
+    if(r.error){t.textContent='Remove';t.dataset.sure='';const p=document.createElement('div');p.className='status bad';p.textContent=r.error;t.closest('.card').append(p);return;}
+    load(false);
+  }
+  if('check' in t.dataset){
+    const m=$('#checkmsg');m.textContent='Checking…';t.disabled=true;
+    const r=await post('/api/run',{});await load(false);t.disabled=false;
+    m.textContent=r.error?r.error:O.thermoworks.ok?`Connected. ${O.thermoworks.devices} thermometer${O.thermoworks.devices===1?'':'s'} found.`:(O.thermoworks.key_set?(O.thermoworks.error||'No answer from ThermoWorks yet.'):'No key is set in Cloudflare yet.');
+  }
+});
+load(true).catch(()=>{$('#lead').textContent='Could not load. Check the connection and reload.';});
+setInterval(()=>load(false).catch(()=>{}),30000);
+</script></body></html>

@@ -188,4 +188,13 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 2. Under the account’s **Integrations**, grant the read-only API key access to both devices. If the service requires a replacement key, the owner enters it directly into the existing Worker secret.
 3. Open **Piece options** after the next scheduled reading. Select the device and channel together. The same channel number on another thermometer is a separate probe.
 
+### Thermometers that are not ThermoWorks (PiFire, Combustion, Inkbird, ThermoPro, MEATER, anything else)
+
+1. Open the site and tap **Thermometers** (next to Cook history). The page lists what is connected and has an **Add a thermometer** list with steps for each brand and a label saying whether it is tested.
+2. For a thermometer that sends its own readings: open the brand, type a name, tap **Create address**, and copy the address. It is shown once. Treat it like a password. The owner copies it into the device or helper themselves; do not ask them to paste it into chat.
+3. Follow the brand's steps in `THERMOMETERS.md` (PiFire script, Home Assistant automation, or a plain web request).
+4. The thermometer shows under Connected within a minute and gets its own tab on the dashboard. Assign its probes under **Pieces** like any other.
+
+A ThermoWorks key is not required when another thermometer is sending. `THERMOMETERS.md` also says which brands cannot be connected (Typhur) and which are possible but not built yet (FireBoard, MEATER cloud, Traeger WiFIRE).
+
 The server creates the extra database tables automatically. Recorded cook readings are kept indefinitely. Outside-cook readings are eligible for cleanup after 60 days. View, appearance and log filter choices are saved in the browser.
