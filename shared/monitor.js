@@ -54,18 +54,29 @@ function smokerAppearance(target, updateMeta) {
 }
 // The left menu every desktop page shares (dashboard, cook log, history, thermometers, settings).
 const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+  fold:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
   bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l1.5 2h-13"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>'};
 const smokeIcon=(k,cls)=>'<svg class="sb-ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+SMOKE_ICONS[k]+'</svg>';
 function smokeShellNav(active,foot){
-  const items=[['dash','/','Dashboard'],['log','/log','Cook log'],['history','/cooks','History'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
+  // The live cook log sits on the dashboard, so it has no menu line of its own.
+  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
   return '<a class="sb-brand" href="/"><img src="/logo.svg" alt="Smoke Book" width="112" height="81"></a><nav class="sb-nav" aria-label="Main menu">'
-    +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span></a>').join('')
-    +'</nav><div class="sb-foot">'+(foot||'')+'</div><a class="sb-link sb-quiet" href="/phone">'+smokeIcon('phone')+'<span>Phone view</span></a>';
+    +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'" title="'+label+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span></a>').join('')
+    +'</nav><div class="sb-foot">'+(foot||'')+'</div><a class="sb-link sb-quiet" href="/phone" title="Phone view">'+smokeIcon('phone')+'<span>Phone view</span></a>'
+    +'<button type="button" class="sb-link sb-fold" data-sb-fold title="Collapse or open the menu" aria-label="Collapse or open the menu">'+smokeIcon('fold')+'<span>Collapse menu</span></button>';
+}
+// The menu folds down to a narrow strip of icons (the default on a tablet). The choice is remembered.
+function smokeShellFold(){
+  if(window.__sbFold)return;window.__sbFold=1;
+  let v=null;try{v=localStorage.getItem('sb_menu');}catch{}
+  let small=false;try{small=matchMedia('(max-width:1180px)').matches;}catch{}
+  document.documentElement.classList.toggle('sb-mini',v?v==='mini':small);
+  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-sb-fold]'))return;const on=document.documentElement.classList.toggle('sb-mini');try{localStorage.setItem('sb_menu',on?'mini':'full');}catch{}});
 }
 const SMOKE_SHELL_CSS=`
 .sb-side{position:fixed;left:0;top:0;bottom:0;width:216px;z-index:5;background:var(--panel,#23281C);border-right:1px solid var(--line,#394030);padding:18px 12px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto;box-sizing:border-box}
 .sb-side *{box-sizing:border-box}
-.sb-brand{display:block;padding:2px 10px 16px}.sb-brand img{height:62px;width:auto;display:block;transition:transform .25s ease}.sb-brand:hover img{transform:rotate(-3deg) scale(1.03)}
+.sb-brand{display:flex;justify-content:center;padding:8px 0 20px}.sb-brand img{height:108px;width:auto;display:block;transition:transform .25s ease}.sb-brand:hover img{transform:rotate(-3deg) scale(1.03)}
 .sb-nav{display:grid;gap:2px;border:0!important;padding:0!important}
 .sb-link{position:relative;display:flex;align-items:center;gap:11px;min-height:42px;padding:9px 12px;border-radius:10px;color:var(--muted,#A39E86);font:600 14px/1.1 "Barlow",system-ui,sans-serif;letter-spacing:.01em;text-decoration:none;transition:background .15s,color .15s}
 .sb-link:hover{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6)}.sb-link:hover .sb-ic{transform:translateX(2px)}
@@ -76,12 +87,19 @@ const SMOKE_SHELL_CSS=`
 .sb-foot{margin-top:auto;padding:12px 12px 8px;display:grid;gap:5px;color:var(--muted,#A39E86);font:400 12px/1.35 "Barlow",system-ui,sans-serif}
 .sb-foot b{color:var(--text,#ECE6D6);font:700 20px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .sb-foot .sb-warn{color:var(--brass,#C9A13B)}
-.sb-quiet{font-weight:500;border-top:1px solid var(--line,#394030);border-radius:0 0 10px 10px;margin-top:2px}
+.sb-quiet{font-weight:500;border-top:1px solid var(--line,#394030);border-radius:0;margin-top:2px}
+button.sb-fold,#bm[data-shell] button.sb-fold{font:500 14px/1.1 "Barlow",system-ui,sans-serif;width:100%;min-height:42px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--muted,#A39E86);cursor:pointer;justify-content:flex-start;text-align:left;min-width:0;padding:9px 12px}
+button.sb-fold:hover,#bm[data-shell] button.sb-fold:hover{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6);transform:none}
 body.sb-shell{padding-left:216px}
+@media (min-width:901px){
+  .sb-mini .sb-side{width:64px;padding:14px 8px}.sb-mini .sb-link span,.sb-mini .sb-foot{display:none}.sb-mini .sb-link,.sb-mini #bm[data-shell] button.sb-fold{justify-content:center;padding:9px 0}
+  .sb-mini .sb-brand{padding:2px 0 12px}.sb-mini .sb-brand img{height:auto;width:46px}.sb-mini .sb-quiet{margin-top:auto}
+  .sb-mini body.sb-shell,.sb-mini #bm[data-shell]{padding-left:64px}.sb-mini #bm[data-shell] .bm-wrap{max-width:none}
+}
 @media (max-width:900px){
   .sb-side{position:sticky;top:0;bottom:auto;width:auto;flex-direction:row;align-items:center;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line,#394030);overflow-x:auto}
   .sb-brand{padding:0 8px 0 0}.sb-brand img{height:34px}.sb-nav{display:flex}.sb-link span{display:none}.sb-link{padding:9px 11px}.sb-link[aria-current=page]::before{left:9px;right:9px;top:auto;bottom:3px;width:auto;height:3px}
-  .sb-foot{display:none}.sb-quiet{border:0;margin-left:auto}
+  .sb-foot,.sb-fold{display:none!important}.sb-quiet{border:0;margin-left:auto}
   body.sb-shell{padding-left:0}
 }
 @media (prefers-reduced-motion:reduce){.sb-side *{transition:none!important;animation:none!important}}
@@ -92,7 +110,7 @@ function mountSmokeShell(active){
   try{if(matchMedia('(max-width:700px)').matches)return;}catch{}   // phones have their own bar
   const style=document.createElement('style');style.textContent=SMOKE_SHELL_CSS;document.head.append(style);
   const side=document.createElement('aside');side.className='sb-side';side.innerHTML=smokeShellNav(active);
-  document.body.prepend(side);document.body.classList.add('sb-shell');
+  document.body.prepend(side);document.body.classList.add('sb-shell');smokeShellFold();
 }
 // End appearance.
 // Smoke Book — dashboard for a ThermoWorks Signals (4 channels).
@@ -205,7 +223,7 @@ dialog:has(form fieldset) label{display:block;margin:9px 0}dialog:has(form field
 #bm .bm-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:1000px){#bm .bm-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){#bm .bm-wrap{padding:16px 14px 70px;gap:14px}#bm .bm-temp{font-size:46px}#bm .bm-card{padding:12px 12px 10px}#bm .bm-actions{margin-left:0}#bm .bm-notebar{max-width:none}#bm svg.bm-big{height:240px}#bm .bm-log li{grid-template-columns:70px 1fr;}#bm .bm-log li span:last-child{grid-column:1/-1}}
-#bm .bm-hasslider{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;gap:6px}#bm .bm-yslider{writing-mode:vertical-lr;direction:rtl;width:30px;height:auto;min-height:200px;margin:0;accent-color:var(--ember,#C9672F);cursor:ns-resize}#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#bm .bm-hasslider{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;gap:6px}#bm .bm-has2{grid-template-columns:30px minmax(0,1fr) 30px}#bm .bm-tslider{accent-color:var(--olive,#8E9A5A)}#bm .bm-yslider{writing-mode:vertical-lr;direction:rtl;width:30px;height:auto;min-height:200px;margin:0;accent-color:var(--ember,#C9672F);cursor:ns-resize}#bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#bm .bm-rename{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}#bm .bm-devhead{margin:0;color:var(--muted);font-size:14px}#bm .bm-devhead b{color:var(--text)}#bm .bm-allsvg{width:100%;height:auto;display:block}#bm .bm-allprobes{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}#bm .bm-allprobes .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:8px 0 0}#bm .bm-finished small{flex-basis:100%;font-size:12px}#bm .bm-devtabs{margin:0}#bm .bm-devtabs button{min-width:96px}#bm .bm-ovencards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media (max-width:1000px){#bm .bm-ovencards{grid-template-columns:repeat(2,minmax(0,1fr))}}#bm .bm-oven .bm-card{cursor:default}#bm .bm-oven .bm-legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:13px;margin:6px 0 0}#bm .bm-oven svg{width:100%;height:300px;display:block;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 #bm .bm-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;cursor:pointer;transition:border-color .15s,background .15s}
 #bm .bm-card:hover{border-color:#566048}
 #bm .bm-card.bm-sel{border-color:var(--ember);background:var(--selected);box-shadow:inset 0 -3px 0 var(--ember)}
@@ -345,10 +363,10 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] .bm-facts li{padding-left:14px;position:relative}#bm[data-shell] .bm-facts li::before{content:"";position:absolute;left:0;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--line)}
 #bm[data-shell] .bm-facts b{color:var(--text)}
 #bm[data-shell] .bm-pact{display:flex;gap:8px;flex-wrap:wrap;margin:0}#bm[data-shell] .bm-pact button{padding:8px 14px;min-height:38px;font-size:13px}#bm[data-shell] .bm-pact .bm-ghost{border-color:transparent;color:var(--muted);margin-left:auto}
-#bm .bm-ring{position:relative;flex:none;width:92px;height:92px;display:grid;place-content:center;justify-items:center;text-align:center}
+#bm .bm-ring{position:relative;flex:none;width:92px;height:92px;display:grid;place-items:center;text-align:center}
 #bm .bm-ring svg{position:absolute;inset:0;width:100%;height:100%}#bm .bm-ring circle{fill:none;stroke-width:7}#bm .bm-ring .t{stroke:var(--line)}
 #bm .bm-ring .v{stroke:var(--ember);stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--o);transition:stroke-dashoffset .8s ease}
-#bm .bm-ring b{position:relative;font:700 24px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums}#bm .bm-ring small{position:relative;color:var(--muted);font-size:11px;margin-top:3px}
+#bm .bm-ring b{position:relative;font:700 25px/1 "League Spartan","Barlow",sans-serif;font-variant-numeric:tabular-nums;margin-top:-4px}#bm .bm-ring b i{position:absolute;left:100%;top:0;font-style:normal}#bm .bm-ring small{position:absolute;left:0;right:0;bottom:21px;color:var(--muted);font-size:9.5px;line-height:1;margin:0}
 #bm[data-shell] .bm-pitlight{border-radius:16px;border-color:var(--line);background:var(--panel);font:600 18px/1.3 "Barlow",sans-serif;padding:16px 20px}
 #bm[data-shell] .bm-finished{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}
 /* cook log */
@@ -373,12 +391,10 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] .bm-alarmsoff{border-width:1px;border-radius:16px}
 /* small motion: only right after a click or on first load, never on the 20 second refresh */
 @keyframes bmrise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes bmreveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes bmring{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:var(--o)}}
 #bm[data-anim] :is(.bm-card,.bm-piece,.bm-set,.bm-detail,.bm-log,.bm-pitlight){animation:bmrise .38s ease-out both}
 #bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(2){animation-delay:.05s}#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(3){animation-delay:.1s}#bm[data-anim] :is(.bm-card,.bm-piece,.bm-set):nth-child(4){animation-delay:.15s}
 #bm[data-anim] .bm-detail,#bm[data-anim] .bm-log{animation-delay:.12s}
-#bm[data-anim] svg.bm-big,#bm[data-anim] svg.bm-allsvg,#bm[data-anim] svg.bm-mini{animation:bmreveal .9s cubic-bezier(.3,.7,.3,1) .1s both}
 #bm[data-anim] .bm-ring .v{animation:bmring 1s cubic-bezier(.3,.7,.3,1) .15s both}
 @media (max-width:900px){#bm .sb-nav{display:flex}#bm[data-shell]{padding-left:0}#bm[data-shell] .bm-wrap{padding:16px 16px 60px}#bm[data-shell] .sb-side{position:sticky}}
 @media (prefers-reduced-motion:reduce){#bm *,#bm *::before{animation:none!important;transition:none!important}}
@@ -484,11 +500,16 @@ ${SMOKE_SHELL_CSS}
       const c = S.ch[n], now = Date.now();
       const spans = { '1h': 3600e3, '3h': 3 * 3600e3, '12h': 12 * 3600e3, 'all': 72 * 3600e3 };
       // A probe that moved to a new piece starts fresh there; the old piece keeps its own graph under Finished.
-      let t0 = Math.max(now - spans[st.range], since(n));
-      const end=st.timeZoom?.[1]??now;if(st.timeZoom)t0=st.timeZoom[0];
-      const s = series(n, t0).filter(p=>p.t<=end);
-      if (!st.timeZoom && st.range === 'all' && s.length) t0 = s[0].t;
-      if (!st.timeZoom && s.length && st.range !== 'all') t0 = Math.max(t0, Math.min(s[0].t, now - 30 * 60e3));
+      let base0 = Math.max(now - spans[st.range], since(n));
+      const full = series(n, base0);
+      if (st.range === 'all' && full.length) base0 = full[0].t;
+      if (full.length && st.range !== 'all') base0 = Math.max(base0, Math.min(full[0].t, now - 30 * 60e3));
+      // The right slider and dragging the graph pick a window inside the chosen range. A window that ends "now" keeps following the cook.
+      st.timeBase = [base0, now];
+      if (st.timeZoom && st.timeLive) { const sp = st.timeZoom[1] - st.timeZoom[0]; st.timeZoom = [Math.max(base0, now - sp), now]; }
+      let t0 = st.timeZoom ? st.timeZoom[0] : base0; const end = st.timeZoom?.[1] ?? now;
+      const i0 = full.findIndex(p => p.t >= t0), i1 = full.findLastIndex(p => p.t <= end);
+      const s = i0 < 0 || i1 < i0 ? [] : full.slice(Math.max(0, i0 - 1), i1 + 2); // one reading past each edge, so the line runs off the side
       const SP = window.SMOKER_REMOTE?.setpoints || []; // R is the right margin inside this function
       const W = 900, H = 320, L = 10, R = 52, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
       // On the pit graph, keep the smoker setting line in view too.
@@ -528,39 +549,48 @@ ${SMOKE_SHELL_CSS}
         const l = st.pts[st.pts.length - 1]; line += `<circle cx="${l.x}" cy="${l.y}" r="5" fill="#C9672F" stroke="#1B1E16" stroke-width="2"/>`;
       }
       const empty = s.length < 2 ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39E86" font-size="14">Collecting readings — the graph fills in over the next few minutes</text>` : '';
-      return `<div class="bm-graph bm-hasslider">${ySlider()}<svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
+      return `<div class="bm-graph bm-hasslider bm-has2">${ySlider()}<svg class="bm-big" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(c.name)} temperature graph">
         <defs><linearGradient id="bmgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C9672F" stop-opacity=".28"/><stop offset="1" stop-color="#C9672F" stop-opacity="0"/></linearGradient></defs>
         <defs><clipPath id="bmclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmclip)">${bands}${area}${line}</g>${st.pts.filter(p=>p.v<lo||p.v>hi).map(p=>`<path d="M${p.x-4},${p.y+(p.v>hi?6:-6)} l4,${p.v>hi?-6:6} l4,${p.v>hi?6:-6}Z" fill="#edbd77"><title>${p.v}° outside graph range</title></path>`).join('')}${marks}${empty}
         <line id="bmcx" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".5" visibility="hidden"/><circle id="bmcd" r="4.5" fill="#ECE6D6" visibility="hidden"/>
-      </svg><div class="bm-tip" id="bmtip"></div></div>`;
+      </svg>${tSlider()}<div class="bm-tip" id="bmtip"></div></div>`;
     }
+    const T_MIN = 600e3; // the shortest window the time slider goes to: 10 minutes
+    function tSlider(){
+      const [b0,b1]=st.timeBase, total=Math.max(T_MIN*1.01,b1-b0), span=st.timeZoom?st.timeZoom[1]-st.timeZoom[0]:total;
+      const v=st.timeZoom?Math.max(0,Math.min(99,Math.round(100*Math.log(Math.max(T_MIN,span)/T_MIN)/Math.log(total/T_MIN)))):100;
+      return `<input type="range" class="bm-yslider bm-tslider" min="0" max="100" step="1" value="${v}" data-tlevel aria-label="How much time the graph shows: up shows more, down shows less" title="How much time the graph shows">`;
+    }
+    function setTimeLevel(v){
+      const [b0,b1]=st.timeBase||[];if(b0==null)return;
+      if(v>=100){st.timeZoom=null;return;}
+      const total=Math.max(T_MIN*1.01,b1-b0), span=Math.min(total,T_MIN*Math.pow(total/T_MIN,v/100)), end=Math.min(b1,st.timeZoom?.[1]??b1), a=Math.max(b0,end-span);
+      st.timeZoom=[a,Math.min(b1,a+span)];st.timeLive=st.timeZoom[1]>=b1-30e3;
+    }
+    // The graph that is on screen now, for redrawing just the graph while a slider or a drag moves.
+    function graphNow(){const dt=devTab();if(dt==='all')return allGraph(false);const d=R?.others?.find(x=>x.id===dt),f=()=>R&&st.unitAll?allGraph(true):bigGraph(st.sel);return d?asDevice(d,f):f();}
     function wireGraph() {
       const svg = root.querySelector('svg.bm-big'), tip = root.querySelector('#bmtip'); if (!svg) return;
-      const positions=new Map();let gesture=null;
       const bounds=st.graphBounds;
-      const at=clientX=>Math.max(0,Math.min(1,(clientX-svg.getBoundingClientRect().left)/Math.max(1,svg.getBoundingClientRect().width)));
-      const timeAt=f=>bounds.t0+f*(bounds.end-bounds.t0);
       const zoomY=factor=>{const mid=(bounds.lo+bounds.hi)/2, half=Math.max(.5,Math.min(2000,(bounds.hi-bounds.lo)*factor/2));st.yZoom=[mid-half,mid+half];render();};
-      svg.style.touchAction='pan-y'; // no pinch or scroll-wheel zoom: the slider and Fit do that
-      svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);positions.set(e.pointerId,at(e.clientX));
-        if(positions.size===1)gesture={start:at(e.clientX)};
-        if(positions.size>1){positions.clear();gesture=null;}
-      };
-      svg.onpointermove=e=>{if(positions.has(e.pointerId))positions.set(e.pointerId,at(e.clientX));};
-      svg.onpointercancel=()=>{positions.clear();gesture=null;};
-      svg.onpointerup=e=>{if(!positions.has(e.pointerId))return;positions.set(e.pointerId,at(e.clientX));
-        if(gesture?.gap && positions.size===2){const [a,b]=[...positions.values()],span=Math.max(60000,(bounds.end-bounds.t0)*gesture.gap/Math.max(.01,Math.abs(a-b)));
-          st.timeZoom=[gesture.center-span*(a+b)/2,gesture.center+span*(1-(a+b)/2)];}
-        else if(gesture?.start!=null && Math.abs(at(e.clientX)-gesture.start)>.025){const a=timeAt(gesture.start),b=timeAt(at(e.clientX));st.timeZoom=[Math.min(a,b),Math.max(a,b)];}
-        else {positions.delete(e.pointerId);return;}
-        positions.clear();gesture=null;render();
-      };
+      svg.style.touchAction='pan-y'; // no pinch or scroll-wheel zoom: the sliders and Fit do that
+      // Drag the graph sideways to move through the cook. It only moves when the time slider shows less than everything.
+      let drag=null, frame=false;
+      const canPan=()=>{const b=st.graphBounds,[b0,b1]=st.timeBase;return (b.end-b.t0)<(b1-b0)-1000;};
+      svg.style.cursor=canPan()?'grab':'';
+      svg.onpointerdown=e=>{if(e.button||!canPan())return;const b=st.graphBounds;drag={x:e.clientX,win:[b.t0,b.end],moved:false};try{svg.setPointerCapture(e.pointerId);}catch{}};
+      svg.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x;if(!drag.moved&&Math.abs(dx)<5)return;drag.moved=true;svg.style.cursor='grabbing';
+        const w=Math.max(1,svg.getBoundingClientRect().width),span=drag.win[1]-drag.win[0],[b0,b1]=st.timeBase;
+        const a=Math.max(b0,Math.min(b1-span,drag.win[0]-dx/w*(900/838)*span));st.timeZoom=[a,a+span];st.timeLive=a+span>=b1-30e3;
+        if(frame)return;frame=true;requestAnimationFrame(()=>{frame=false;const tmp=document.createElement('div');tmp.innerHTML=graphNow();const next=tmp.querySelector('svg.bm-big');if(next)svg.innerHTML=next.innerHTML;});};
+      svg.onpointerup=svg.onpointercancel=()=>{const moved=drag?.moved;drag=null;if(moved)render();};
       root.querySelectorAll('[data-yzoom]').forEach(b=>b.onclick=()=>zoomY(+b.dataset.yzoom));
       root.querySelector('[data-resetzoom]').onclick=()=>{st.timeZoom=null;st.yZoom=null;st.yLevel=50;render();};
       root.querySelector('[data-apply-y]').onclick=()=>{const min=root.querySelector('[data-ymin]'),max=root.querySelector('[data-ymax]');if(!min.value||!max.value||+min.value>=+max.value){min.setCustomValidity('Enter a minimum below the maximum.');min.reportValidity();min.setCustomValidity('');return;}st.yZoom=[+min.value,+max.value];render();};
-      const cx = svg.querySelector('#bmcx'), cd = svg.querySelector('#bmcd');
+      let cx, cd;
       svg.addEventListener('mousemove', e => {
-        if (!st.pts.length) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
+        cx = svg.querySelector('#bmcx'); cd = svg.querySelector('#bmcd');
+        if (!st.pts.length || !cx) return; const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * 900;
         let best = st.pts[0]; for (const p of st.pts) if (Math.abs(p.x - vx) < Math.abs(best.x - vx)) best = p;
         cx.setAttribute('x1', best.x); cx.setAttribute('x2', best.x); cx.setAttribute('visibility', 'visible');
         cd.setAttribute('cx', best.x); cd.setAttribute('cy', best.y); cd.setAttribute('visibility', 'visible');
@@ -569,7 +599,7 @@ ${SMOKE_SHELL_CSS}
         if (mk) { tip.classList.add('bm-tipnote'); tip.style.left = (mk.x / 900 * r.width) + 'px'; tip.style.top = '30px'; tip.innerHTML = `<b>${mk.n}. ${esc(tstr(mk.t))}</b><br>${esc(mk.text)}<br><span>${best.v.toFixed(1)}° at ${esc(tstr(best.t))}</span>`; }
         else { tip.classList.remove('bm-tipnote'); tip.textContent = `${best.v.toFixed(1)}°  at ${tstr(best.t)}`; }
       });
-      svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
+      svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; if (!cx) return; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
     }
 
     const PIECE_COLORS=['#7FB3D5','#E0B84F','#B79BDB','#8FC27A','#E58FA0'];
@@ -688,7 +718,7 @@ ${SMOKE_SHELL_CSS}
         pOn?'':'<b>Alarms off for this piece</b>'].filter(Boolean);
       const win=!p.stale&&p.estimate?.window;
       return `<article class="bm-piece" style="--pc:${pieceColor(p)}">${pBell}
-        <div class="bm-phead"><span class="bm-ring" style="--c:${C.toFixed(1)};--o:${(C*(1-pct)).toFixed(1)}" title="${v==null?'No reading yet':Math.round(pct*100)+'% of the way to '+Math.round(p.target)+'°'}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="t" cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" style="stroke:${pieceColor(p)}" transform="rotate(-90 40 40)"/></svg><b>${v==null?'—':Math.round(v)+'°'}</b><small>of ${Math.round(p.target)}°</small></span>
+        <div class="bm-phead"><span class="bm-ring" style="--c:${C.toFixed(1)};--o:${(C*(1-pct)).toFixed(1)}" title="${v==null?'No reading yet':Math.round(pct*100)+'% of the way to '+Math.round(p.target)+'°'}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="t" cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" style="stroke:${pieceColor(p)}" transform="rotate(-90 40 40)"/></svg><b>${v==null?'—':Math.round(v)+'<i>°</i>'}</b><small>goal ${Math.round(p.target)}°</small></span>
           <div><h2>${esc(p.name)}</h2><span class="bm-chip">${esc(p.estimate?.state || 'Waiting for readings')}</span>
           ${win?`<p class="bm-pdone">Done ${esc(tstr(win[0]))}–${esc(tstr(win[1]))}</p>${p.estimate.best?`<p class="bm-sub">Best guess ${esc(tstr(p.estimate.best))}</p>`:''}`:''}</div></div>
         ${facts.length?`<ul class="bm-facts">${facts.map(f=>`<li>${f}</li>`).join('')}</ul>`:''}
@@ -785,7 +815,7 @@ ${SMOKE_SHELL_CSS}
         </div>${flat?'</div>':'</details>'}`;
     }
     function phoneSettings(flat) {
-      if(R&&flat)return `${[['Pushover','rings through silent mode',R.pushover],['ntfy','free backup',R.ntfyTopic]].map(([name,what,on])=>`<div class="bm-row"><span><b>${name}</b> · ${on?'on':'not set up'} <span class="bm-sub">(${what})</span></span><button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'} style="margin-left:auto">Test ${name}</button></div>`).join('')}<output aria-live="polite"></output>`;
+      if(R&&flat)return `${[['Pushover','rings through silent mode',R.pushover],['ntfy','free backup',R.ntfyTopic]].filter(x=>x[0]==='Pushover'||x[2]).map(([name,what,on])=>`<div class="bm-row"><span><b>${name}</b> · ${on?'on':'not set up'} <span class="bm-sub">(${what})</span></span><button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'} style="margin-left:auto">Test ${name}</button></div>`).join('')}<output aria-live="polite"></output>`;
       if(R)return `<details data-d="phone"><summary>Phone alerts</summary>${[['Pushover',R.pushover],['ntfy',R.ntfyTopic]].map(([name,on])=>`<p>${name}: ${on?'on':'not set up'} <button data-test-channel="${name.toLowerCase()}" ${on?'':'disabled'}>Test ${name}</button></p>`).join('')}<output aria-live="polite"></output></details>`;
       const p = S.pushover || {}; const on = p.user && p.token;
       return `<details data-d="phone"><summary>Phone alerts: ${on ? 'Pushover + ntfy' : 'ntfy only'}</summary>
@@ -810,7 +840,7 @@ ${SMOKE_SHELL_CSS}
     // ---------- website layout (cloud mode): top bar, tools row, settings page ----------
     const page = () => R && location.hash === '#settings' ? 'settings' : 'dash';
     function sideFoot(ageTxt, late, po) {
-      return `<b id="bmclock"></b><span class="${late ? 'sb-warn' : ''}">Last reading ${ageTxt}</span>${R.statusText ? `<span class="sb-warn">${esc(R.statusText)}</span>` : ''}<span class="${po ? '' : 'sb-warn'}">${po ? 'Phone alerts on' : 'Phone: ntfy only (may not ring)'}</span>${st.wake ? '' : '<span class="sb-warn">Screen may sleep: click anywhere</span>'}`;
+      return `<b id="bmclock"></b><span class="${late ? 'sb-warn' : ''}">Last reading ${ageTxt}</span>${R.statusText ? `<span class="sb-warn">${esc(R.statusText)}</span>` : ''}<span class="${po ? '' : 'sb-warn'}">${po ? 'Phone alerts on' : R.ntfyTopic ? 'Phone: ntfy only (may not ring)' : 'Phone alerts not set up'}</span>${st.wake ? '' : '<span class="sb-warn">Screen may sleep: click anywhere</span>'}`;
     }
     function shellTop() {
       const c = R.cook, q = R.questions?.length, set = page() === 'settings';
@@ -828,8 +858,8 @@ ${SMOKE_SHELL_CSS}
         <section class="bm-set"><h2>Phone alerts</h2>${phoneSettings(true)}<div class="bm-row"><button id="bmtest">Test the alarm on this screen</button></div></section>
         <section class="bm-set"><h2>Probe limits</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
         <section class="bm-set"><h2>Meat</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
-        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Dashboard</span>${viewNav()}</div><p class="bm-sub">Simple shows each piece and the pit. Advanced adds every probe, the graphs and the cook log.</p></section>
-        <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Cook history</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a><a class="bm-btn" href="/phone">Phone view</a></div></section>
+        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div><div class="bm-row"><span class="bm-sub">Dashboard</span>${viewNav()}</div><p class="bm-sub">Simple shows each piece and the pit. Advanced adds every probe, the graphs and the cook log.</p></section>
+        <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Past cooks</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a></div></section>
       </div>`;
     }
     function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
@@ -838,12 +868,12 @@ ${SMOKE_SHELL_CSS}
       const sp = smokerSetting(), stats = R.setpointStats?.by_setting || [], segs = R.setpointStats?.segments || [];
       const row = g => { const s = g.stats; if (!s) return `<li><span><b>Set ${g.temp}°</b></span><small>Not enough settled readings yet.</small></li>`;
         const off = Math.round(s.offset), how = Math.abs(off) <= 3 ? 'right on it' : off > 0 ? off + '° hot' : -off + '° cool';
-        return `<li><span><b>Set ${g.temp}°</b><span class="bm-chip">runs ${how}</span></span><small>Average ${Math.round(s.average)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · swing ±${Math.round(s.swing)}°</small>
+        return `<li><span><b>Set ${g.temp}°</b><span class="bm-chip" title="Measured from the pit probe during this cook">runs ${how} this cook</span></span><small>Average ${Math.round(s.average)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · swing ±${Math.round(s.swing)}°</small>
           <details data-d="set${g.temp}"><summary>More</summary><small>Typical ${Math.round(s.typical)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% of the time · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></details></li>`; };
       return `<h3>Smoker heat setting</h3><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
         ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
         ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;min-width:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
-        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. Tell Claude when you change it, or use Change.</p>`;
+        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. “Runs hot” or “runs cool” is measured from the pit probe on this cook. Nothing is typed in. Tell Claude when you change it, or use Change.</p>`;
     }
     function detail(n) {
       const c = S.ch[n], now = Date.now();
@@ -891,7 +921,7 @@ ${SMOKE_SHELL_CSS}
       </section>`;
     }
 
-    let view='advanced', VIEW=null, animNext=true; // animNext: play the small entrance motion on the next draw only
+    let view='advanced', VIEW=null, animNext=true; // animNext: the small entrance motion plays once, when the page first loads. Never on a click.
     try { st.unitAll = localStorage.getItem('unit_all') === '1'; } catch {} // VIEW: the other thermometer being drawn, while its tab is open
 
     if(R){try{view=localStorage.getItem('cook_view')==='advanced'?'advanced':'simple';}catch{view='simple';}}
@@ -913,7 +943,7 @@ ${SMOKE_SHELL_CSS}
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       root.dataset.view=view;
-      if(R)root.dataset.shell='';
+      if(R){root.dataset.shell='';smokeShellFold();}
       if(animNext){root.dataset.anim='';animNext=false;}else delete root.dataset.anim;
       const alarmsOffBar = R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : '';
       if (R && page() === 'settings') {
@@ -1003,6 +1033,10 @@ ${SMOKE_SHELL_CSS}
           requestAnimationFrame(()=>{sliderFrame=false;const tmp=document.createElement('div');tmp.innerHTML=graphHTML();
             const next=tmp.querySelector('svg.bm-big,svg.bm-allsvg'),cur=root.querySelector('svg.bm-big,svg.bm-allsvg');if(next&&cur){cur.replaceWith(next);if(next.matches('svg.bm-big'))wireGraph();}});};
         i.onchange=()=>{st.yLevel=+i.value;st.yZoom=null;i.blur();render();};});
+      root.querySelectorAll('[data-tlevel]').forEach(i=>{
+        i.oninput=()=>{setTimeLevel(+i.value);if(sliderFrame)return;sliderFrame=true;
+          requestAnimationFrame(()=>{sliderFrame=false;const tmp=document.createElement('div');tmp.innerHTML=graphNow();const next=tmp.querySelector('svg.bm-big'),cur=root.querySelector('svg.bm-big');if(next&&cur)cur.innerHTML=next.innerHTML;});};
+        i.onchange=()=>{setTimeLevel(+i.value);i.blur();render();};});
       root.querySelectorAll('[data-unitall]').forEach(b=>b.onclick=()=>{st.unitAll=!st.unitAll;try{localStorage.setItem('unit_all',st.unitAll?'1':'')}catch{}render();});
       root.querySelectorAll('[data-fitall]').forEach(b=>b.onclick=()=>{st.yLevel=50;st.yZoom=null;render();});
       root.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.rename;if(!id)return;const d=R.devices?.find(x=>x.id===id);
@@ -1225,8 +1259,7 @@ ${SMOKE_SHELL_CSS}
     document.addEventListener('visibilitychange', vis);
     root.addEventListener('click', () => { ensureAudio(); wake(); });
     // A click that changes what is on screen gets the small entrance motion; the timed refresh never does.
-    root.addEventListener('click', e => { if (e.target.closest?.('[data-card],[data-range],[data-devtab],[data-view-choice],[data-unitall],[data-finished]')) animNext = true; }, true);
-    const onHash = () => { animNext = true; root.scrollTop = 0; render(); };
+    const onHash = () => { root.scrollTop = 0; render(); };
     if (R) window.addEventListener('hashchange', onHash);
 
     // ---------- start ----------

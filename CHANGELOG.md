@@ -9,6 +9,17 @@
 - 2026-11-27 1:10 PM CST — Small motion, kept light: cards lift on hover, the bell swings on hover, and after a click (or first load) cards settle in, the graph draws in left to right and the ring fills. The 20 second refresh never animates. Phone: tiles settle in once on open, the grill ring fills, a pressed tile gives a little. All of it is off when the device asks for reduced motion. Why: Mike asked for "little micro things", not over the top.
 - 2026-11-27 1:10 PM CST — The extension overlay (no website) keeps its plain header. Tests: `cloud/test.mjs` now opens Settings from the menu.
 
+### 9.3 round 2 (after the owner tried the preview)
+- **Logo** is centered and bigger in the menu. Why: asked for.
+- **The menu folds** to a strip of icons, and the page then uses the full width. It starts folded on a tablet. Why: a full-screen view, and a sensible iPad layout.
+- **Motion only on first load.** Nothing draws in on a click any more. Hover effects stay. Why: the draw-in on every click was too much.
+- **Progress ring**: the reading sits dead center (the degree mark no longer pushes it left) and the goal is smaller underneath.
+- **Graph**: a second slider on the right sets how much time shows, and dragging the graph moves through the cook, like the phone. This replaces drag-to-select. Why: asked for the same controls as the phone.
+- **ntfy** only shows when it is set up. Why: Pushover is the phone alert path.
+- **Names**: "History" is now "Past cooks" on desktop and phone. "Cook log" left the menu because it lives on the dashboard. The phone's "Classic view" button now says "Desktop view". Settings has a Desktop or Phone layout switch. Why: "History" and "Cook log" read as the same thing.
+- **Past cooks** cards have a bigger title, like the phone cards.
+- **"Runs 10° hot"** now says "this cook", with a line that it is measured from the pit probe. Why: it looked typed in.
+
 ## 9.2 — Fewer database reads
 
 - 2026-11-27 1:00 PM CST — A page refresh now reads only the newest few minutes of graph history, not the whole 12 hours or the whole cook each time. The worker remembers what it already read (`liveRows` in `cloud/src/server.js`); a fresh worker reads it all once. New indexes on notes, events and samples. Why: the Thanksgiving cook used 5.37 million row reads in a day, over Cloudflare's free limit of 5 million, and the database stopped answering until 6 PM. Two queries were 6.7 of the 8.7 million reads in 24 hours: the second thermometer's history and the pit history for the setting stats. Tests: `node cloud/reads.test.mjs`.

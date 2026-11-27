@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cook history · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<title>Past cooks · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap">
 <style>
-/* Cook history: saved cooks on the left, the chosen cook on the right. Everything lines up left, nothing is centered. */
+/* Past cooks: saved cooks on the left, the chosen cook on the right. Everything lines up left, nothing is centered. */
 :root{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F;--head:"League Spartan",system-ui,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -16,20 +16,19 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .cols.solo{grid-template-columns:minmax(0,720px)}
 @media (max-width:1000px){.cols{grid-template-columns:1fr}}
 ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-ul a{display:grid;gap:4px;padding:13px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s,background .15s}
+ul a{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 12px;min-height:64px;padding:13px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s,background .15s}
 ul a:hover{border-color:var(--muted);transform:translateX(3px)}
 ul a[aria-current]{background:var(--panel2);border-color:var(--ember)}
-ul a b{font:700 17px/1.2 var(--head);letter-spacing:.03em;text-transform:uppercase}
-ul a span{color:var(--muted);font-size:13.5px}
+ul a b{grid-column:1;font:700 21px/1.15 var(--head);letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis}
+ul a span{grid-column:1;color:var(--muted);font-size:13.5px}
+ul a .flames{grid-column:2;grid-row:1/3}
 .flames{color:var(--brass);letter-spacing:2px;font-size:13px}.flames i{color:var(--line);font-style:normal}
 .live{color:var(--olive);font-weight:600}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px 22px;display:grid;gap:14px;animation:rise .35s ease-out both}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px 22px;display:grid;gap:14px}
 .card h3{font:800 22px/1.1 var(--head);letter-spacing:.03em;text-transform:uppercase;margin:0}
 .chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .chips div{background:var(--panel2);border-radius:12px;padding:9px 12px;display:grid;gap:3px}.chips span{color:var(--muted);font-size:12px}.chips b{font:700 18px/1.1 var(--head)}
-#graph svg{width:100%;height:auto;display:block;animation:reveal .9s cubic-bezier(.3,.7,.3,1) both}#graph{color:var(--muted);font-size:13px}
+#graph svg{width:100%;height:auto;display:block}#graph{color:var(--muted);font-size:13px}
 .ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ghead label{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
 #summary{white-space:pre-wrap;font:inherit;font-size:14.5px;line-height:1.55;margin:0;color:var(--text)}
 ol{list-style:none;margin:0;padding:0}
@@ -40,7 +39,7 @@ ol time{color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:900px){main{padding:16px 16px 60px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<div class="bar"><div><p class="eyebrow">Smoke Book</p><h1>Cook history</h1></div><label>Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<div class="bar"><div><p class="eyebrow">Smoke Book</p><h1>Past cooks</h1></div><label>Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
 <div class="cols solo"><div><ul></ul><p class="muted" id="none" hidden>No past cooks yet. Finished cooks are saved here on their own.</p></div>
 <section hidden style="display:grid;gap:16px">
  <div class="card"><div><p class="eyebrow" id="when"></p><h3 id="title"></h3></div><div class="chips" id="chips"></div></div>
@@ -85,5 +84,5 @@ async function load(){
  select.onchange=draw;draw();
  const list=[...data.notes,...data.events].sort((a,b)=>a.ts-b.ts);$('#logcard').hidden=!list.length;
  for(const e of list){const li=document.createElement('li'),t=document.createElement('time'),s=document.createElement('span');t.textContent=tm(e.ts);s.textContent=e.text;li.append(t,s);$('ol').append(li)}
-}load().catch(()=>document.querySelector('main').append('Could not load cook history.'));
+}load().catch(()=>document.querySelector('main').append('Could not load past cooks.'));
 </script></body></html>

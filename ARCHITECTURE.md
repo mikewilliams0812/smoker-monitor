@@ -219,7 +219,10 @@ The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) 
 - **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch, Simple or Advanced).
 - **Settings page**: `settingsPage()`, shown when the address ends in `#settings`. It reuses `alarmsPanel(true)`, `phoneSettings(true)` and `limits(n, true)`, the same functions the old fold-out panels used.
 - **Styles**: everything for the frame is scoped to `#bm[data-shell]`, so the extension overlay keeps its plain look.
-- **Motion**: `animNext` is set by a click that changes the view (or on first load). The next `render()` sets `data-anim` for that one draw. The timed refresh never sets it, so nothing moves on its own.
+- **Motion**: `animNext` is true only for the first draw after the page loads. `render()` sets `data-anim` for that one draw. Clicks and the timed refresh never set it. Hover effects stay.
+- **Folding the menu**: `smokeShellFold()` toggles `sb-mini` on `<html>` (a narrow strip of icons, full-width page). The choice is kept in `localStorage` as `sb_menu`. Under 1180px wide (a tablet) it starts folded.
+- **Menu names**: Dashboard, Past cooks (`/cooks`), Thermometers, Settings. The cook log has no menu line: it is on the dashboard, with a link to the full page (`/log`).
+- **Graph window**: the left slider zooms temperature (`st.yLevel`). The right slider sets how much time shows (`setTimeLevel`, `st.timeZoom`), and dragging the graph moves that window. A window that ends at "now" keeps following the cook (`st.timeLive`). Fit puts both back.
 - **Icons**: `SMOKE_ICONS` are line icons drawn to match Lucide (24 grid, round ends). Standard icons should come from Lucide; custom ones (meats, wrap, grill) are being drawn to match.
 
 Rule: the desktop has no tiles. New features go in the menu, the Settings page or the side panel.
