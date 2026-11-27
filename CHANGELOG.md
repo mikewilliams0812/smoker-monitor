@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.1 — Phone view
+
+- 2026-11-27 12:20 PM CST — New phone layout at `/phone`, built from the approved mockup. Phones open it on their own; computers keep the dashboard exactly as it was. Home shows tiles (grill, each piece, quick actions, Ask Claude), with a bottom bar: Home, History, +, Devices, Settings. Tap a tile for its own page with a clean graph, time remaining, and Wrapped / Pulled buttons. Long text sits behind tap-to-open rows with an arrow that turns. "Classic view" in Settings switches a phone back to the old layout, and the dashboard has a "Phone view" button. Why: the dashboard is dense on a phone, and the last full redesign was reverted, so this adds a phone page and leaves the desktop alone.
+- 2026-11-27 12:20 PM CST — Press and hold a tile to rearrange the home screen like phone widgets: drag to move, tap the size to change it (Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1), x to remove, "Add a tile" for more (alarms, notes, plan, pellets, a single probe). Moving a piece up beside the grill shrinks the grill to fit. The layout is saved on the site (KV `phoneLayout`, `POST /api/layout`), so every phone matches. Why: Mike asked to arrange it the way he arranges widgets.
+- 2026-11-27 12:20 PM CST — Notes from the phone always carry a time. The note sheet has one-tap notes (Opened the lid, Spritzed…) and a time field that defaults to now, so a note typed late still lands at the right spot on the graph. An Alarms sheet shows what is ringing, the off switch, each piece's bell and recent alarm history. Why: Mike wants notes synced to the timeline and a plain place to see alarms.
+- 2026-11-27 12:20 PM CST — "+" starts a cook or adds a piece: pick a category and cut, then name, probes, target and weight. A second piece with the same cut is named "Brisket 2". Tests: `node cloud/phone.test.mjs`.
+
 ## 9.0 — More thermometers
 
 - 2026-11-27 11:45 AM CST — Bluetooth thermometers get their own entry on the Thermometers page and a section in `THERMOMETERS.md`: three ways to get Bluetooth onto Wi-Fi (an ESP32 Bluetooth-to-Wi-Fi module with Home Assistant, Home Assistant's own Bluetooth, or the brand's bridge such as a MEATER Block), what is sold separately, and what does not work. MEATER through Home Assistant is corrected to say it uses MEATER Cloud, not Bluetooth. Why: Mike asked for Bluetooth instructions as an option in the thermometer settings.

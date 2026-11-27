@@ -272,9 +272,20 @@ async function state(env, since) {
     alarms: st.alarms || {}, warn: st.warn || {}, silencedUntil: await kvGet(env, 'silencedUntil', 0), alarmsOff: await alarmsOff(env), pieceAlarmsOff: await kvGet(env,'pieceAlarmsOff',{}),
     cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
-    grill: await grillState(env),
+    grill: await grillState(env), phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
+}
+// The phone home screen: which tiles show, in what order and size. One layout for the whole site, so every phone matches.
+const TILE_SIZES = ['S', 'M', 'W', 'L'];
+async function savePhoneLayout(env, layout) {
+  if (!layout || !Array.isArray(layout.tiles)) throw Error('Send {layout:{tiles:[{k,s}]}}.');
+  const key = k => typeof k === 'string' && k.length > 0 && k.length <= 80;
+  const tiles = layout.tiles.filter(t => t && key(t.k) && TILE_SIZES.includes(t.s)).slice(0, 40).map(t => ({ k: t.k, s: t.s }));
+  const removed = (Array.isArray(layout.removed) ? layout.removed : []).filter(key).slice(0, 40);
+  const clean = { v: 1, tiles, removed, at: Date.now() };
+  await kvSet(env, 'phoneLayout', clean);
+  return { ok: true, layout: clean };
 }
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 function pinOk(req, env) { return !env.ADMIN_PIN || req.headers.get('x-pin') === env.ADMIN_PIN; }
@@ -381,6 +392,7 @@ export default {
       if (p === '/icon.svg') return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p === '/logo.svg') return new Response(LOGO_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
+      if (p === '/phone') return new Response(PHONE_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/thermometers') return new Response(THERMOMETERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/api/thermometers' && req.method === 'GET') { await ensureSchema(env); return json(await thermometerOverview(env)); }
       if (p.startsWith('/ingest/')) {
@@ -433,6 +445,7 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
+        if (p === '/api/layout') { try { return json(await savePhoneLayout(env, body.layout)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/alarms') { try { return json(await setAlarmsOff(env, !!body.off, body.minutes)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/alarms/piece') { try { return json(await setPieceAlarm(env, Number(body.id), !!body.on)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/test' && body.channel) {

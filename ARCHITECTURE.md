@@ -192,3 +192,15 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - `GET /api/thermometers` feeds the page: ThermoWorks key status, devices with probes, addresses (never tokens) and the grill.
 - Not built yet: direct FireBoard and MEATER connections, PiFire commands, probe names from senders on the dashboard, channels 5 to 8 on the dashboard.
 - Tests: `node cloud/sources.test.mjs` (separate process).
+
+## Phone view
+
+- `cloud/src/phone.html` is a second, self-contained page at `/phone`. It reads the same `/api/state` and posts to the same `/api/*` routes as the dashboard. It does not use `shared/monitor.js`, so the desktop dashboard is untouched.
+- A small script in the head of the dashboard page (in `cloud/build.mjs`) sends screens 700 px wide or less to `/phone`, unless the address has `?classic` or the cook chose Classic view (`localStorage sb_view`). The dashboard has a "Phone view" button to go back.
+- Home is a 4-column grid of tiles. Sizes: Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1. Each kind of tile lists the sizes it allows in `SIZES`. Tile keys: `grill`, `piece:<name>`, `probe|<device>|<channel>`, `actions`, `alarms`, `notes`, `plan`, `claude`, `pellets`.
+- Press and hold a tile to rearrange: drag to move, tap the size chip to change size, x to remove, "Add a tile" to add. A Medium tile dropped beside a Wide one shrinks the Wide one so they sit side by side.
+- The layout is one per site, not per phone: `POST /api/layout` cleans it and saves KV `phoneLayout`; `/api/state` returns it as `phoneLayout`. A copy in `localStorage sb_layout` makes the first paint instant.
+- Pieces key by name, so a layout survives from cook to cook ("Brisket" stays where it was put).
+- Notes are saved with the time picked in the note sheet (`/api/notes {text,t}`), default now.
+- Tests: `node cloud/phone.test.mjs`.
+

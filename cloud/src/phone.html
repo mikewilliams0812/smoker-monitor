@@ -1,0 +1,531 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Smoke Book</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.svg">
+<meta name="theme-color" content="#D44708"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap">
+<style>
+/* Phone view. Home is a grid of tiles (4 columns) the cook can rearrange; everything else is a plain dark page. */
+:root{color-scheme:dark;--ink:#1B1E16;--panel:#242A1D;--panel2:#2E3526;--line:#3C4532;--cream:#FFE8BA;--white:#FFFDF7;--muted:#B5B19A;
+ --ember:#D44708;--ember2:#F0661F;--tile:#4A1E08;--tile2:#5E2A0F;--good:#9BC46A;--warn:#F2C14E;--bad:#FF6B4A;
+ --head:'League Spartan',system-ui,sans-serif;--text:'Barlow',system-ui,sans-serif;--gap:10px;--navh:66px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--white);font:400 16px/1.4 var(--text);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+button{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+.screen{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top,0px)}
+.screen.home{background:linear-gradient(170deg,var(--ember2) 0%,var(--ember) 45%,#A83405 100%)}
+.pad{padding:14px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.top h2{font:800 21px/1.1 var(--head);letter-spacing:.02em;text-transform:uppercase;margin:0;display:flex;align-items:center;gap:8px;min-width:0;text-align:center}
+.top h2 span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px #9bc46a33;flex:none}.dot.off{background:#0005;box-shadow:none}
+.iconbtn{width:44px;height:44px;border-radius:50%;border:0;background:#0003;color:var(--white);display:grid;place-items:center;cursor:pointer;flex:none}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.banner{border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;color:var(--white);width:100%;font:500 15px var(--text);cursor:pointer;background:#0003;text-align:left}
+.banner.alarm{background:#3A0D05;border:2px solid var(--bad);font-weight:600}.banner.gold{background:#3b2f08;border:1px solid var(--warn)}
+/* tile grid */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);grid-auto-rows:calc((min(100vw,560px) - 32px - 3*var(--gap))/4);grid-auto-flow:row}
+.tile{background:var(--tile);border-radius:20px;padding:12px;color:var(--white);border:0;text-align:left;cursor:pointer;position:relative;overflow:hidden;min-width:0;display:flex;flex-direction:column;justify-content:space-between;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tile.S{grid-column:span 1;grid-row:span 1;padding:8px;border-radius:16px;justify-content:center;align-items:center;text-align:center;gap:2px}
+.tile.M{grid-column:span 2;grid-row:span 2}
+.tile.W{grid-column:span 4;grid-row:span 2}
+.tile.L{grid-column:span 4;grid-row:span 1;flex-direction:row;align-items:center;gap:10px;padding:10px 14px}
+.lab{font:700 12px/1.1 var(--head);letter-spacing:.1em;text-transform:uppercase;color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sub{color:#ffe8bacc;font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.big{font:700 42px/1 var(--head);font-variant-numeric:tabular-nums}
+.tile.S .big{font-size:26px}.tile.L .big{font-size:28px}.tile.S .lab{font-size:10px;letter-spacing:.06em}
+.bar{height:5px;border-radius:3px;background:#0004;overflow:hidden;flex:none}.bar i{display:block;height:100%;background:var(--cream);border-radius:3px}
+.tile.L .bar{flex:1;min-width:30px}
+.rowb{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.ring{flex:none;position:relative;display:grid;place-items:center}.ring svg{position:absolute;inset:0;width:100%;height:100%}.ring b{font:700 34px var(--head);position:relative}
+.tile.W .ring{width:112px;height:112px}.tile.M .ring{width:84px;height:84px;align-self:center}.tile.M .ring b{font-size:26px}
+.tile.W.grill{flex-direction:row;align-items:center;padding:16px}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;height:100%}
+.tile.acts-t{padding:0;background:none;overflow:visible}
+.act{background:var(--tile2);border:0;border-radius:16px;color:var(--white);display:grid;place-content:center;justify-items:center;gap:4px;font:500 12px var(--text);cursor:pointer;padding:4px}
+.tile.claude{background:var(--cream);color:#3a1705;justify-content:center;font-weight:700;text-decoration:none}
+.tile.claude .lab{color:#3a1705}
+.tile.empty{background:#0002;border:1.5px dashed #ffe8ba66;color:var(--cream);align-items:center;justify-content:center;text-align:center;font-weight:600}
+.notes-t ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13px;overflow:hidden}
+.notes-t li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.notes-t time{color:var(--cream);font-variant-numeric:tabular-nums}
+.spark{width:100%;height:44px;display:block;flex:none}
+/* edit mode */
+.editing .tile{overflow:visible;touch-action:none;animation:jig .28s ease-in-out infinite alternate}
+.editing .tile:nth-child(2n){animation-delay:-.14s}
+.editing .tile.drag{opacity:.55;transform:scale(1.04);animation:none;z-index:3;pointer-events:none;outline:2px solid var(--cream)}
+@keyframes jig{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+.tb{position:absolute;width:28px;height:28px;border-radius:50%;border:0;display:grid;place-items:center;font:700 15px var(--head);z-index:2;cursor:pointer;padding:0}
+.tb.x{top:-10px;left:-10px;width:24px;height:24px;font-size:13px;background:#1b1209;color:#fff;box-shadow:0 0 0 2px #fff3}.tb.sz{bottom:4px;right:4px;background:var(--cream);color:#3a1705;font-size:11px;width:auto;min-width:28px;padding:0 7px;border-radius:14px}
+.editbar{position:sticky;top:0;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#000b;backdrop-filter:blur(6px);border-radius:14px;padding:8px 8px 8px 14px;font-weight:600}
+.pill{background:var(--cream);color:#2a1505;border:0;border-radius:99px;padding:10px 18px;font:700 15px var(--text);cursor:pointer;min-height:44px}
+.pill.dark{background:#0004;color:var(--white)}
+/* nav */
+.nav{flex:none;height:calc(var(--navh) + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#12140e;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center}
+.nav button{background:none;border:0;color:var(--muted);display:grid;justify-items:center;gap:2px;font:500 11px var(--text);cursor:pointer;padding:6px 0;min-height:44px}
+.nav button.on{color:var(--ember2)}
+.nav .plus{width:50px;height:50px;border-radius:50%;background:var(--ember);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px #d4470866}
+.nav .plus svg{width:26px;height:26px;stroke-width:2.4}
+:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+/* inner pages */
+h3.title{font:800 24px/1.1 var(--head);text-transform:uppercase;letter-spacing:.02em;margin:0}
+.back{background:none;border:0;color:var(--cream);font:600 16px var(--text);cursor:pointer;padding:10px 0;min-height:44px;text-align:left}
+.note{color:var(--muted);font-size:14px;margin:0}
+.remain{text-align:center}.remain small{color:var(--good);letter-spacing:.12em;text-transform:uppercase;font-weight:600;font-size:12px}.remain b{display:block;font:700 44px/1.1 var(--head)}
+.chart{background:var(--panel);border-radius:18px;padding:10px 6px 4px}.chart svg{width:100%;height:auto;display:block}
+.seg{display:flex;gap:6px;justify-content:center}.seg button{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font:500 14px var(--text);cursor:pointer;min-height:36px}.seg button.on{background:var(--cream);color:#2a1505;border-color:var(--cream)}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.chip{background:var(--panel);border-radius:14px;padding:10px 4px}.chip small{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.chip b{font:700 24px var(--head)}
+.ready{background:var(--panel);border-radius:18px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}.ready b{font:700 21px var(--head)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--white);border-radius:14px;padding:13px;font:600 15px var(--text);cursor:pointer;min-height:48px;text-align:center;text-decoration:none;display:block}
+.btn.pri{background:var(--ember);border-color:var(--ember)}.btn.full{grid-column:1/-1}.btn:disabled{opacity:.5}
+details{background:var(--panel);border-radius:14px;padding:0 14px}
+summary{list-style:none;cursor:pointer;padding:14px 0;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--cream);border-bottom:2px solid var(--cream);transform:rotate(45deg);transition:transform .2s;margin-right:4px;flex:none}
+details[open] summary::after{transform:rotate(225deg)}
+details p,details li{color:var(--muted);margin:0 0 12px;font-size:15px}details ul{margin:0 0 6px;padding-left:20px}
+.list{display:grid;gap:8px}
+.rowi{background:var(--panel);border-radius:16px;padding:12px;display:flex;gap:12px;align-items:center;border:0;color:var(--white);width:100%;text-align:left;cursor:pointer;text-decoration:none;min-height:56px}
+.meat{width:42px;height:42px;border-radius:50%;background:var(--ember);display:grid;place-items:center;flex:none;color:#fff}.meat.bird{background:#C98A12}.meat.pig{background:#B5475C}.meat.fish{background:#3F7F8C}
+.rowi .mid{flex:1;min-width:0}.rowi .mid b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}.rowi .mid span{color:var(--muted);font-size:13px}
+.rowi .end{text-align:right;font-size:13px;color:var(--muted);flex:none}.stars{color:var(--warn);letter-spacing:1px}
+.search,.in{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--white);font:400 16px var(--text);width:100%;min-height:48px}
+label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.fchips{display:flex;gap:8px;flex-wrap:wrap}.fchips button{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:500 14px var(--text);cursor:pointer;min-height:40px}.fchips button.on{background:var(--cream);color:#2a1505;border-color:var(--cream)}
+.dev{background:var(--panel);border-radius:18px;padding:14px}.dev header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.dev header b{font:700 18px var(--head)}.dev header span.s{display:block;color:var(--muted);font-size:13px}
+.badge{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:3px 8px;white-space:nowrap;border:1px solid currentColor;flex:none}.b-live{color:var(--good)}.b-idle{color:var(--muted)}
+.prow{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.dev header + .prow{margin-top:10px}
+.prow i{width:24px;height:24px;border-radius:7px;background:var(--ember);font:700 13px var(--head);display:grid;place-items:center;font-style:normal}.prow b{font:700 22px var(--head);font-variant-numeric:tabular-nums}.prow small{display:block;color:var(--muted);font-size:13px}
+.sheetbg{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#1d2118;border-radius:26px 26px 0 0;width:100%;max-width:560px;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px;max-height:90%;overflow-y:auto}
+.sheet h4{font:700 14px var(--head);letter-spacing:.1em;text-transform:uppercase;color:var(--cream);margin:0}
+.cats{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.cat{background:none;border:0;color:var(--white);display:grid;justify-items:center;gap:6px;font:500 13px var(--text);cursor:pointer;flex:none}.cat span{width:56px;height:56px;border-radius:50%;background:var(--panel2);display:grid;place-items:center}.cat.on span{background:var(--ember)}.cat svg{width:28px;height:28px}
+.cook{background:var(--ember);color:#fff;border:0;border-radius:99px;padding:10px 18px;font:800 14px var(--head);letter-spacing:.06em;cursor:pointer;flex:none;min-height:40px}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--navh) + 14px + env(safe-area-inset-bottom,0px));max-width:528px;margin:0 auto;background:var(--cream);color:#2a1505;border-radius:14px;padding:12px 14px;font-weight:600;z-index:30;text-align:center}
+.err{color:var(--bad);font-size:14px;margin:0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.editing .tile{animation:none}summary::after{transition:none}}
+</style></head><body><div id="app"></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=(d,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+// Stand-in line icons until the drawn set arrives.
+const I={
+ home:svg('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),hist:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),
+ dev:svg('<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'),set:svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
+ dots:svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),wrap:svg('<rect x="3" y="8" width="18" height="10" rx="3"/><path d="M8 8v10M16 8v10"/>'),
+ pull:svg('<path d="M12 19V6M6 11l6-6 6 6"/>'),note:svg('<path d="M5 4h14v12l-4 4H5z"/><path d="M9 9h6M9 13h4"/>'),bell:svg('<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/>'),
+ cow:svg('<path d="M5 8c-2 0-2-3 0-3M19 8c2 0 2-3 0-3M6 7h12l1 6-2 6H7l-2-6z"/><path d="M9 16h6"/>'),pig:svg('<ellipse cx="12" cy="13" rx="8" ry="6"/><ellipse cx="12" cy="14" rx="3" ry="2"/><path d="M6 8L5 5l3 2M18 8l1-3-3 2"/>'),
+ bird:svg('<path d="M8 20l1-5a5 5 0 1 1 7-5l3 1-3 1c0 4-3 5-5 5l1 3"/>'),man:svg('<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>'),fish:svg('<path d="M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l3-3v6z"/>'),
+ saus:svg('<path d="M5 17C3 13 9 5 15 5c3 0 5 3 3 5-3 3-7 2-9 8-1 2-3 1-4-1z"/>'),chat:svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+};
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const deg=v=>v==null||!isFinite(v)?'—':Math.round(v)+'°';
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,'0')} m`:`${m} min`};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+// ---------- data ----------
+const D={rows:[],lastTs:0,st:null,cooks:null,therm:null};
+const U={tab:'home',view:null,sheet:null,toast:null,edit:false,range:'all',hq:'',err:null};
+async function refresh(){
+  const since=D.lastTs||Date.now()-2*864e5;
+  const r=await fetch('/api/state?since='+since,{cache:'no-store'}).then(x=>x.json());
+  if(r.error)throw Error(r.error);
+  for(const row of r.rows){const t=Date.parse(row[0]);if(t>D.lastTs){D.rows.push([t,row[1],row[2],row[3],row[4]]);D.lastTs=t;}}
+  while(D.rows.length>6000)D.rows.shift();
+  D.st=r;
+  if(!layoutLoaded){layoutLoaded=true;if(r.phoneLayout?.tiles)layout=r.phoneLayout;}
+}
+async function post(path,body){
+  const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
+  let pin=store.get('sm_pin_p','');let res=await send(pin);
+  if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};store.set('sm_pin_p',pin);res=await send(pin);}
+  return res.json().catch(()=>({error:'The server did not answer.'}));
+}
+async function act(path,body,done){const r=await post(path,body);if(r&&r.error){toast(r.error);return null;}if(done)toast(done);try{await refresh()}catch{}render();return r||{};}
+let toastTimer;function toast(m){U.toast=m;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{U.toast=null;render()},3200);render();}
+
+// ---------- helpers over state ----------
+const S=()=>D.st;
+const pieces=()=>(S().pieces||[]).filter(p=>!p.pulled_at);
+const pitNow=()=>S().latest?.[1]??null;
+const setNow=()=>S().grill?.setpoint??S().setpoints?.at(-1)?.temp??null;
+const fresh=()=>S().latest&&Date.now()-S().latest.ts<5*60000;
+const alarmList=()=>Object.values(S().alarms||{});
+const alarmsOff=()=>{const a=S().alarmsOff;return a&&(a.until==null||a.until>Date.now())?a:null};
+function grillWords(){
+  const s=S();if(!s.latest)return 'No readings yet';if(!fresh())return 'No signal for '+dur(Date.now()-s.latest.ts);
+  if(s.alarms?.fire)return 'Fire may be dying';if(s.alarms?.ch1)return /over/.test(s.alarms.ch1)?'Too hot':'Too cool';
+  if(s.warn?.ch1)return /hot/i.test(s.warn.ch1)?'Running hot':'Running cool';
+  const sp=setNow(),v=pitNow();if(sp==null||v==null)return s.cook?'Cooking':'Idle';
+  if(v<sp-40)return 'Heating up';return 'Holding steady';
+}
+// History for one probe: the smoker's channels come from the minute rows, other thermometers from their own samples.
+function probeHist(dev,ch,from){
+  const s=S();let pts;
+  if(!dev||dev===s.primaryId)pts=D.rows.filter(r=>r[ch]!=null).map(r=>[r[0],r[ch]]);
+  else pts=(s.others||[]).find(o=>o.id===dev)?.hist?.[ch]||[];
+  return from?pts.filter(p=>p[0]>=from):pts;
+}
+const pitHist=from=>{const p=S().pit;return probeHist(p?.device_id,p?.channel||1,from)};
+const thin=(pts,n=240)=>{if(pts.length<=n)return pts;const st=pts.length/n;return Array.from({length:n},(_,i)=>pts[Math.floor(i*st)]).concat([pts.at(-1)])};
+const freeName=n=>{const have=new Set(pieces().map(x=>String(x.name).toLowerCase()));if(!have.has(n.toLowerCase()))return n;let i=2;while(have.has((n+' '+i).toLowerCase()))i++;return n+' '+i;};
+const pieceKey=p=>{const n=String(p.name).toLowerCase(),same=pieces().filter(x=>String(x.name).toLowerCase()===n).sort((x,y)=>x.id-y.id);const i=same.findIndex(x=>x.id===p.id);return 'piece:'+n+(i>0?' #'+(i+1):'');};
+const pieceTemp=p=>p.low?.value??null;
+const pieceEta=p=>{const e=p.estimate;if(!e)return null;return e.best??(e.window?(e.window[0]+e.window[1])/2:null)};
+const pieceState=p=>p.estimate?.state||(pieceTemp(p)==null?'No reading':'Cooking');
+const pct=p=>{const t=pieceTemp(p);if(t==null)return 0;return Math.max(3,Math.min(100,Math.round((t-40)/((p.target||203)-40)*100)))};
+function probeName(dev,ch){const s=S();const p=(s.pieces||[]).find(x=>!x.pulled_at&&x.probes.some(q=>q.device_id===dev&&q.channel===ch));if(p)return p.name;
+  if(s.pit?.device_id===dev&&s.pit?.channel===ch)return 'Pit';const d=(s.devices||[]).find(x=>x.id===dev);
+  if(d?.names?.[ch])return d.names[ch];if(dev===s.primaryId)return s.settings.ch[ch]?.name||'Probe '+ch;return (S().others?.find(o=>o.id===dev)?.label||d?.name||'Probe')+' '+ch;}
+function allProbes(){const s=S(),out=[];for(const d of s.devices||[]){if(d.id!==s.primaryId&&!(d.ts>Date.now()-864e5))continue;for(const n of Object.keys(d.vals).map(Number).sort())out.push({dev:d.id,ch:n,value:d.vals[n],ts:d.times[n]});}return out;}
+function freeProbes(){const s=S();const used=new Set((s.pieces||[]).filter(p=>!p.pulled_at).flatMap(p=>p.probes.map(q=>q.device_id+'|'+q.channel)));if(s.pit)used.add(s.pit.device_id+'|'+s.pit.channel);
+  return allProbes().filter(p=>!used.has(p.dev+'|'+p.ch));}
+
+// ---------- charts ----------
+function chart({series,hlines=[],shade=[],steps=null,h=190}){
+  const W=350,L=36,R=8,T=12,B=22;const all=series.flatMap(s=>s.pts);
+  if(all.length<2)return '<p class="note" style="padding:24px;text-align:center">Not enough readings to draw yet.</p>';
+  const t0=Math.min(...all.map(p=>p[0])),t1=Math.max(...all.map(p=>p[0]));
+  let lo=Math.min(...all.map(p=>p[1]),...hlines.map(l=>l.v)),hi=Math.max(...all.map(p=>p[1]),...hlines.map(l=>l.v));
+  if(steps)for(const s of steps){lo=Math.min(lo,s[1]);hi=Math.max(hi,s[1]);}
+  const padY=Math.max(5,(hi-lo)*.08);lo=Math.floor((lo-padY)/10)*10;hi=Math.ceil((hi+padY)/10)*10;
+  const x=t=>L+(W-L-R)*(t-t0)/Math.max(1,t1-t0),y=v=>T+(h-T-B)*(1-(v-lo)/Math.max(1,hi-lo));
+  const path=pts=>pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join('');
+  let g='';const stepY=(hi-lo)<=80?20:(hi-lo)<=200?50:100;
+  for(let v=Math.ceil(lo/stepY)*stepY;v<=hi;v+=stepY)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#3C4532"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#B5B19A">${v}°</text>`;
+  for(let i=0;i<4;i++){const t=t0+(t1-t0)*(i+.5)/4;g+=`<text x="${x(t)}" y="${h-6}" text-anchor="middle" font-size="11" fill="#B5B19A">${esc(fmtT(t))}</text>`;}
+  for(const s of shade){const a=Math.max(t0,s.from),b=Math.min(t1,s.to??t1);if(b>a)g+=`<rect x="${x(a)}" y="${T}" width="${x(b)-x(a)}" height="${h-T-B}" fill="#FFE8BA" opacity=".08"/><text x="${(x(a)+x(b))/2}" y="${T+13}" text-anchor="middle" font-size="11" fill="#FFE8BA">${esc(s.label)}</text>`;}
+  if(steps&&steps.length){let d='';steps.forEach((s,i)=>{const a=Math.max(t0,s[0]),b=steps[i+1]?Math.min(t1,steps[i+1][0]):t1;if(b<=t0||a>=t1)return;d+=`${d?'L':'M'}${x(a)} ${y(s[1])}L${x(b)} ${y(s[1])}`;});
+    if(d)g+=`<path d="${d}" stroke="#FFE8BA" stroke-width="1.5" stroke-dasharray="5 5" fill="none"/>`;}
+  for(const l of hlines)g+=`<path d="M${L} ${y(l.v)}H${W-R}" stroke="${l.color}" stroke-width="1.5" stroke-dasharray="5 5" fill="none"/><text x="${W-R}" y="${y(l.v)-5}" text-anchor="end" font-size="11" fill="${l.color}">${esc(l.label)}</text>`;
+  for(const s of series){const pts=thin(s.pts);if(pts.length<2)continue;
+    if(s.fill)g+=`<path d="${path(pts)}L${x(pts.at(-1)[0])} ${h-B}L${x(pts[0][0])} ${h-B}Z" fill="${s.color}" opacity=".12"/>`;
+    g+=`<path d="${path(pts)}" fill="none" stroke="${s.color}" stroke-width="${s.w||2.4}" stroke-linejoin="round"${s.dash?` stroke-dasharray="${s.dash}"`:''}/>`;
+    if(s.dot)g+=`<circle cx="${x(pts.at(-1)[0])}" cy="${y(pts.at(-1)[1])}" r="5" fill="${s.color}" stroke="#FFFDF7" stroke-width="2"/>`;}
+  return `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(series.map(s=>s.name).join(' and '))} over time">${g}</svg>`;
+}
+function spark(pts){pts=thin(pts,60);if(pts.length<2)return '';const lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1])),t0=pts[0][0],t1=pts.at(-1)[0];
+  return `<svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"><path d="${pts.map((p,i)=>(i?'L':'M')+(200*(p[0]-t0)/Math.max(1,t1-t0)).toFixed(1)+' '+(40-36*(p[1]-lo)/Math.max(1,hi-lo)).toFixed(1)).join('')}" fill="none" stroke="#FFE8BA" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;}
+const ring=(v,set)=>{const c=2*Math.PI*48,f=v==null?0:Math.max(.02,Math.min(1,v/((set||250)*1.2)));return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48" fill="none" stroke="#0004" stroke-width="7"/><circle cx="56" cy="56" r="48" fill="none" stroke="#FFE8BA" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c*f} ${c}" transform="rotate(-90 56 56)"/></svg><b>${deg(v)}</b></div>`};
+
+// ---------- home tiles ----------
+// A tile is {k: key, s: size}. Sizes on the 4-column grid: S 1x1, M 2x2, W 4 wide x 2, L 4 wide x 1.
+const SIZES={grill:['W','M','S','L'],piece:['M','W','L','S'],probe:['S','M','L'],actions:['L'],pellets:['L','M','S'],claude:['L','S'],alarms:['L','M','S'],notes:['W','M'],plan:['L','M']};
+const SIZE_NAME={S:'Small',M:'Medium',W:'Wide',L:'Strip'};
+const kind=k=>k.split(':')[0];
+let layout=store.get('sb_layout',null),layoutLoaded=false,saveTimer;
+const defaultLayout=()=>({v:1,tiles:[{k:'grill',s:'W'},{k:'actions',s:'L'},{k:'claude',s:'L'}],removed:[]});
+function tiles(){
+  if(!layout||!Array.isArray(layout.tiles))layout=defaultLayout();
+  layout.removed=layout.removed||[];
+  const live=new Map(pieces().map(p=>[pieceKey(p),p]));
+  // Pieces on the smoker always get a tile unless the cook removed it; tiles for pieces that are gone drop out.
+  let list=layout.tiles.filter(t=>kind(t.k)!=='piece'||live.has(t.k));
+  for(const [k] of live)if(!list.some(t=>t.k===k)&&!layout.removed.includes(k)){let i=list.findLastIndex(t=>kind(t.k)==='piece'||t.k==='grill');list.splice(i+1,0,{k,s:'M'});}
+  if(S().grill?.pellets!=null&&!list.some(t=>t.k==='pellets')&&!layout.removed.includes('pellets'))list.push({k:'pellets',s:'L'});
+  return list.filter(t=>SIZES[kind(t.k)]);
+}
+function saveLayout(list){layout={v:1,tiles:list.map(t=>({k:t.k,s:t.s})),removed:layout.removed||[]};store.set('sb_layout',layout);clearTimeout(saveTimer);saveTimer=setTimeout(()=>post('/api/layout',{layout}).catch(()=>{}),800);}
+function tileHtml(t){
+  const s=S(),k=kind(t.k),z=t.s;let cls='tile '+z,inner='',attr=`data-go="${esc(t.k)}"`;
+  if(k==='grill'){const v=pitNow(),sp=setNow(),w=grillWords();cls+=' grill';
+    inner=z==='W'?`<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-self:stretch"><div><div class="lab">Grill</div><div class="sub">${esc(w)}</div></div><div><div class="sub">Set to</div><div class="big" style="font-size:26px">${sp?sp+'°':'not set'}</div></div></div>${ring(v,sp)}`
+     :z==='M'?`<div class="rowb"><span class="lab">Grill</span><span class="sub">${sp?'set '+sp+'°':''}</span></div>${ring(v,sp)}<div class="sub" style="text-align:center">${esc(w)}</div>`
+     :z==='L'?`<span class="lab" style="flex:none">Grill</span><span class="big">${deg(v)}</span><span class="sub" style="flex:1">${sp?'set '+sp+'° · ':''}${esc(w)}</span>`
+     :`<span class="lab">Pit</span><span class="big">${deg(v)}</span>`;}
+  else if(k==='piece'){const p=pieces().find(x=>pieceKey(x)===t.k);if(!p)return '';const v=pieceTemp(p),eta=pieceEta(p),st=pieceState(p);attr=`data-go="piece:${p.id}"`;
+    const bar=`<div class="bar"><i style="width:${pct(p)}%"></i></div>`;
+    inner=z==='M'?`<div><div class="lab">${esc(p.name)}</div><div class="sub">${esc(st)}</div></div><div class="big">${deg(v)}</div><div>${bar}<div class="rowb" style="margin-top:6px"><span class="sub">Goal ${p.target}°</span><span class="sub">${eta?'~'+esc(fmtT(eta)):''}</span></div></div>`
+     :z==='W'?`<div class="rowb"><div style="min-width:0"><div class="lab">${esc(p.name)}</div><div class="sub">${esc(st)}</div></div><div class="big">${deg(v)}</div></div>${spark(pieceHist(p))}<div>${bar}<div class="rowb" style="margin-top:6px"><span class="sub">Goal ${p.target}°</span><span class="sub">${eta?'Done about '+esc(fmtT(eta)):''}</span></div></div>`
+     :z==='L'?`<span class="lab" style="flex:none;max-width:34%">${esc(p.name)}</span><span class="big">${deg(v)}</span>${bar}<span class="sub" style="flex:none">${eta?'~'+esc(fmtT(eta)):'→ '+p.target+'°'}</span>`
+     :`<span class="lab">${esc(p.name)}</span><span class="big">${deg(v)}</span>`;}
+  else if(k==='probe'){const [,dev,ch]=t.k.split('|');const d=(s.devices||[]).find(x=>x.id===dev);const v=d?.vals?.[ch],nm=probeName(dev,+ch);attr=`data-go="probe|${esc(dev)}|${ch}"`;
+    inner=z==='S'?`<span class="lab">${esc(nm)}</span><span class="big">${deg(v)}</span>`:z==='L'?`<span class="lab" style="flex:none;max-width:45%">${esc(nm)}</span><span class="big">${deg(v)}</span><span class="sub" style="flex:1;text-align:right">${d?.times?.[ch]?esc(fmtT(d.times[ch])):''}</span>`
+     :`<div class="lab">${esc(nm)}</div><div class="big">${deg(v)}</div>${spark(probeHist(dev,+ch,Date.now()-3*3600e3))}`;}
+  else if(k==='actions'){cls+=' acts-t';attr='';inner=`<div class="acts">${[['wrap','Wrapped','wrapped'],['pull','Pulled','pulled'],['note','Note','note'],['bell','Alarms','alarms']].map(a=>`<button class="act" data-sheet="${a[2]}">${I[a[0]]}${a[1]}</button>`).join('')}</div>`;}
+  else if(k==='pellets'){const g=s.grill;attr='data-go="grill"';const v=g?.pellets;
+    inner=z==='L'?`<span class="lab" style="flex:1">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`:z==='M'?`<div class="lab">Pellets</div><div class="big">${v==null?'—':v+'%'}</div><div><div class="bar"><i style="width:${v||0}%"></i></div><div class="sub" style="margin-top:6px">${v==null?'No pellet sensor':v<20?'Getting low':'Good'}</div></div>`:`<span class="lab">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`;}
+  else if(k==='claude'){cls+=' claude';attr='data-claude';inner=z==='L'?`${I.chat}<span>Ask Claude how it's going</span>`:`${I.chat}<span class="lab">Claude</span>`;}
+  else if(k==='alarms'){const a=alarmList(),off=alarmsOff();attr='data-sheet="alarms"';const txt=off?'All alarms off':a.length?a[0]:'No alarms';
+    if(a.length&&!off)cls+='" style="background:#3A0D05;outline:2px solid var(--bad)';
+    inner=z==='L'?`${I.bell}<span class="lab" style="flex:none">Alarms</span><span class="sub" style="flex:1;text-align:right;white-space:normal">${esc(txt)}</span>`:z==='M'?`<div class="lab">Alarms</div><div style="font-weight:600;white-space:normal">${esc(txt)}</div><div class="sub">${off?(off.until?'until '+esc(fmtT(off.until)):'until turned back on'):a.length>1?'+'+(a.length-1)+' more':'Watching'}</div>`:`${I.bell}<span class="lab">${off?'Off':a.length?a.length+' on':'OK'}</span>`;}
+  else if(k==='notes'){attr='data-sheet="note"';cls+=' notes-t';const n=cookNotes().slice(-(z==='W'?4:5)).reverse();
+    inner=`<div class="rowb"><span class="lab">Notes</span><span class="sub">+ add</span></div><ul style="flex:1">${n.map(x=>`<li><time>${esc(fmtT(x.t))}</time> ${esc(x.text)}</li>`).join('')||'<li class="sub">Nothing logged yet</li>'}</ul>`;}
+  else if(k==='plan'){attr='data-sheet="cook"';const c=s.cook;const pb=pieces().map(p=>p.estimate?.plan).find(Boolean);
+    const line=!c?'No cook running':!c.eat_at?'Set an eating time':'Eat at '+fmtT(c.eat_at);
+    inner=z==='L'?`<span class="lab" style="flex:none">Plan</span><span style="flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(line)}</span><span class="sub" style="flex:none">${pb?'pull by '+esc(fmtT(pb.pullBy)):''}</span>`:`<div class="lab">Plan</div><div style="font-weight:600">${esc(line)}</div><div class="sub" style="white-space:normal">${pb?esc(pb.advice||''):'Tap to set'}</div>`;}
+  const edit=U.edit?`<button class="tb x" data-rm="${esc(t.k)}" aria-label="Remove tile">×</button>${SIZES[k].length>1?`<button class="tb sz" data-size="${esc(t.k)}" aria-label="Change size">${SIZE_NAME[z]}</button>`:''}`:'';
+  const tag=k==='actions'?'div':'div';
+  return `<${tag} class="${cls}" data-k="${esc(t.k)}" ${U.edit?'':attr} role="${k==='actions'?'group':'button'}" tabindex="0">${inner}${edit}</${tag}>`;
+}
+const cookNotes=()=>{const c=S().cook;return (S().notes||[]).filter(n=>!c||n.t>=c.started_at-60000)};
+const pieceHist=p=>{const q=p.low||p.probes[0];return q?probeHist(q.device_id,q.channel,p.on_at||S().cook?.started_at):[]};
+
+function home(){
+  const s=S(),c=s.cook,a=alarmList(),off=alarmsOff();
+  const banners=[
+    a.length&&!off?`<button class="banner alarm" data-sheet="alarms"><span>${esc(a[0])}${a.length>1?' (+'+(a.length-1)+' more)':''}</span><span>›</span></button>`:'',
+    off?`<button class="banner gold" data-sheet="alarms"><span>All alarms are off ${off.until?'until '+esc(fmtT(off.until)):'until you turn them back on'}</span><span>›</span></button>`:'',
+    ...(s.staleDevices||[]).map(d=>`<div class="banner"><span>No signal from ${esc(d.name)} since ${esc(fmtT(d.since))}</span></div>`),
+    s.endPrompt&&c?`<button class="banner" data-sheet="finish"><span>Looks like the cook is over. Finish it?</span><span>›</span></button>`:'',
+    s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
+  const list=tiles();
+  return `<div class="screen home"><div class="pad">
+   ${U.edit?`<div class="editbar"><span>Drag to move. Tap a size to change it.</span><button class="pill" data-done>Done</button></div>`:
+   `<div class="top"><span style="width:44px"></span><h2><span class="dot ${c&&fresh()?'':'off'}"></span><span class="t">${esc(c?c.title:'No cook running')}</span></h2><button class="iconbtn" data-sheet="cook" aria-label="Cook options">${I.dots}</button></div>${banners}`}
+   <div class="grid ${U.edit?'editing':''}" id="grid">${list.map(tileHtml).join('')}${!c&&!U.edit?`<button class="tile L empty" data-sheet="start">＋ Start a cook</button>`:''}${U.edit?`<button class="tile L empty" data-sheet="addtile" style="animation:none;touch-action:auto">＋ Add a tile</button>`:''}</div>
+   ${U.edit?'':`<p class="note" style="color:#ffe8bab0;text-align:center">Press and hold a tile to rearrange.</p>`}
+  </div></div>`;
+}
+
+// ---------- pages ----------
+function piecePage(id){
+  const p=(S().pieces||[]).find(x=>String(x.id)===String(id));if(!p)return `<div class="screen"><div class="pad"><button class="back" data-view="">‹ Home</button><p class="note">That piece is no longer on the smoker.</p></div></div>`;
+  const e=p.estimate||{},v=pieceTemp(p),eta=pieceEta(p),from=U.range==='all'?(p.on_at||0):Date.now()-(+U.range)*3600e3;
+  const meat=pieceHist(p).filter(x=>x[0]>=from),pit=pitHist(Math.max(from,p.on_at||0));
+  const shade=e.stall?.start?[{from:e.stall.start,to:e.stall.end,label:'stall'}]:[];
+  const notes=cookNotes().filter(n=>n.t>=(p.on_at||0));
+  return `<div class="screen"><div class="pad">
+   <button class="back" data-view="">‹ Home</button>
+   <div class="top"><div style="min-width:0"><h3 class="title">${esc(p.name)}</h3><span class="note">${p.spots?.length>1?esc(p.low.spot)+' is coolest · ':''}${esc(pieceState(p))}</span></div><button class="iconbtn" data-piecebell="${p.id}" aria-label="Alarms for this piece" aria-pressed="${!S().pieceAlarmsOff?.[p.id]}" style="${S().pieceAlarmsOff?.[p.id]?'opacity:.45':''}">${I.bell}</button></div>
+   <div class="remain"><small>${e.state==='Done'?'Reached target':'Time remaining'}</small><b>${e.state==='Done'?'Done':eta&&eta>Date.now()?esc(dur(eta-Date.now())):'—'}</b></div>
+   <div class="chart">${chart({series:[{name:'Pit',pts:pit,color:'#B5B19A',w:1.5,dash:'2 4'},{name:p.name,pts:meat,color:'#F0661F',fill:true,dot:true,w:2.6}],hlines:[{v:p.target,label:'target '+p.target+'°',color:'#FF6B4A'}],shade})}</div>
+   <div class="seg">${[['2','2 h'],['6','6 h'],['all','Whole cook']].map(r=>`<button class="${U.range===r[0]?'on':''}" data-range="${r[0]}">${r[1]}</button>`).join('')}</div>
+   <div class="chips"><div class="chip"><small>Now</small><b style="color:var(--ember2)">${deg(v)}</b></div><div class="chip"><small>Target</small><b style="color:var(--bad)">${p.target}°</b></div><div class="chip"><small>Pit</small><b>${deg(pitNow())}</b></div></div>
+   ${e.window?`<div class="ready"><div><span class="note">Ready between</span><br><b>${esc(fmtT(e.window[0]))}–${esc(fmtT(e.window[1]))}</b></div>${e.best?`<div style="text-align:right"><span class="note">Best call</span><br><b style="color:var(--cream)">${esc(fmtT(e.best))}</b></div>`:''}</div>`:e.state==='Stalled'||/stall/i.test(e.state||'')&&!e.best?`<div class="ready"><span class="note">In the stall. The finish time opens up again once it starts climbing.</span></div>`:''}
+   <div class="btns"><button class="btn" data-wrap="${p.id}">${p.wrapped_at?'Wrapped '+esc(fmtT(p.wrapped_at)):'Wrapped now'}</button><button class="btn pri" data-pull="${p.id}">Pulled now</button></div>
+   ${e.plan?`<details data-d="plan"><summary>Plan for eating at ${esc(fmtT(S().cook.eat_at))}</summary><p>${esc(e.plan.line)} ${esc(e.plan.advice||'')}</p></details>`:''}
+   <details data-d="probes"><summary>Probes on this piece (${p.spots?.length||0})</summary><ul>${(p.spots||[]).map(q=>`<li>${esc(q.spot)}: ${deg(q.value)}${p.spots.length>1&&q.channel===p.low.channel&&q.device_id===p.low.device_id?' (coolest, the one we go by)':''}</li>`).join('')||'<li>No probe assigned</li>'}</ul></details>
+   <details data-d="notes"><summary>Notes since it went on (${notes.length})</summary><ul>${notes.map(n=>`<li>${esc(fmtT(n.t))} · ${esc(n.text)}</li>`).join('')||'<li>Nothing yet</li>'}</ul><p><button class="btn" data-sheet="note">Add a note</button></p></details>
+   <details data-d="more"><summary>Target, rest, rub and other details</summary><p>Target ${p.target}°, start probing at ${p.probe_tender_start}°, planned rest ${p.planned_rest??'—'} min, wrap plan: ${esc(p.wrap_plan||'none')}.${p.rub?' Rub: '+esc(p.rub)+'.':''}</p><p><a class="btn" href="/?classic=1">Change these in Classic view</a></p></details>
+  </div></div>`;
+}
+function grillPage(){
+  const s=S(),from=U.range==='all'?(s.cook?.started_at||Date.now()-12*3600e3):Date.now()-(+U.range)*3600e3;
+  const pit=pitHist(from),sp=setNow(),last=pit.filter(p=>p[0]>Date.now()-3600e3).map(p=>p[1]);
+  const steps=(s.setpoints||[]).map(x=>[x.t,x.temp]),c=s.settings.ch[1],g=s.grill;
+  const by=s.setpointStats?.by_setting||[];
+  return `<div class="screen"><div class="pad">
+   <button class="back" data-view="">‹ Home</button>
+   <div class="top"><div><h3 class="title">Grill</h3><span class="note">${esc(grillWords())} · pit probe: ${esc(probeLabel(s.pit))}</span></div></div>
+   <div class="chips"><div class="chip"><small>Pit now</small><b style="color:var(--ember2)">${deg(pitNow())}</b></div><div class="chip"><small>Set to</small><b>${sp?sp+'°':'—'}</b></div><div class="chip"><small>Last hour</small><b style="font-size:19px">${last.length?Math.round(Math.min(...last))+'–'+Math.round(Math.max(...last))+'°':'—'}</b></div></div>
+   <div class="chart">${chart({series:[{name:'Pit',pts:pit,color:'#F0661F',w:2.2}],steps})}</div>
+   <div class="seg">${[['2','2 h'],['6','6 h'],['all',s.cook?'Whole cook':'12 h']].map(r=>`<button class="${U.range===r[0]?'on':''}" data-range="${r[0]}">${r[1]}</button>`).join('')}</div>
+   <span class="note">I changed the smoker setting to:</span>
+   <div class="btns" style="grid-template-columns:1fr 1fr 1fr"><button class="btn ${sp===180?'pri':''}" data-setpoint="180">180°</button><button class="btn ${sp===225?'pri':''}" data-setpoint="225">225°</button><button class="btn" data-sheet="setpoint">Other</button></div>
+   ${g?`<div class="dev"><header><div><b>From ${esc(g.label)}</b><span class="s">${g.minutes_old<1?'just now':g.minutes_old+' min ago'}</span></div></header>${g.mode?`<div class="prow"><i>M</i><div>Mode</div><b style="font-size:18px">${esc(g.mode)}</b></div>`:''}${g.pellets!=null?`<div class="prow"><i>P</i><div>Pellets</div><b>${g.pellets}%</b></div>`:''}</div>`:''}
+   <details data-d="stats"><summary>How each setting has been running</summary>${by.length?`<ul>${by.map(b=>`<li>On ${b.temp}°: usually ${Math.round(b.stats.usual_low)} to ${Math.round(b.stats.usual_high)}°, average ${Math.round(b.stats.average)}°${b.typical_reach_min!=null?', reached in about '+b.typical_reach_min+' min':''}.</li>`).join('')}</ul>`:'<p>Log a setting during a cook and its numbers show here.</p>'}</details>
+   <details data-d="palarm"><summary>Pit alarms</summary><p>Rings after ${s.settings.sustainMin} minutes outside ${c.low??'—'} to ${c.high??'—'}°. Rings right away under ${c.hardLow??'—'}° or over ${c.hardHigh??'—'}°.</p><p><a class="btn" href="/?classic=1">Change limits in Classic view</a></p></details>
+   <details data-d="ctl"><summary>Grill control</summary><p>Set temperature, Smoke, Hold and Shutdown buttons will appear here when a PiFire controller is connected and control is turned on.</p></details>
+  </div></div>`;
+}
+const probeLabel=p=>{if(!p)return '—';const s=S();const d=(s.devices||[]).find(x=>x.id===p.device_id);return (p.device_id===s.primaryId?s.primaryLabel||'Smoker':d?.name||'Thermometer')+' CH '+p.channel};
+function probePage(dev,ch){
+  const from=U.range==='all'?0:Date.now()-(+U.range)*3600e3;const pts=probeHist(dev,+ch,from);const d=(S().devices||[]).find(x=>x.id===dev);
+  return `<div class="screen"><div class="pad"><button class="back" data-view="">‹ Home</button>
+   <div class="top"><div><h3 class="title">${esc(probeName(dev,+ch))}</h3><span class="note">${esc(probeLabel({device_id:dev,channel:+ch}))}</span></div></div>
+   <div class="remain"><small>Now</small><b>${deg(d?.vals?.[ch])}</b></div>
+   <div class="chart">${chart({series:[{name:probeName(dev,+ch),pts,color:'#F0661F',fill:true,dot:true}]})}</div>
+   <div class="seg">${[['2','2 h'],['6','6 h'],['all','All']].map(r=>`<button class="${U.range===r[0]?'on':''}" data-range="${r[0]}">${r[1]}</button>`).join('')}</div>
+   <button class="btn pri" data-sheet="start">Put this probe in a piece of meat</button></div></div>`;
+}
+const meatIcon=t=>/chicken|turkey|bird|wing|duck/i.test(t)?['bird','bird']:/pork|butt|rib|belly|ham|bacon|sausage/i.test(t)?['pig','pig']:/salmon|fish|trout/i.test(t)?['fish','fish']:['cow',''];
+function historyPage(){
+  const q=U.hq.trim().toLowerCase();
+  const list=(D.cooks||[]).filter(c=>!q||(c.title+' '+new Date(c.started_at).toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'})).toLowerCase().includes(q));
+  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">History</h3></div>
+   <input class="search" id="hq" placeholder="Search cooks, cuts, dates" aria-label="Search cooks" value="${esc(U.hq)}">
+   <div class="list" id="hlist">${D.cooks==null?'<p class="note">Loading…</p>':list.map(c=>{const [ic,cl]=meatIcon(c.title);return `<a class="rowi" href="/cooks?id=${c.id}"><span class="meat ${cl}">${I[ic]}</span><span class="mid"><b>${esc(c.title)}</b><span>${esc(new Date(c.started_at).toLocaleDateString([], {month:'short',day:'numeric'}))}${c.ended_at?' · '+esc(dur(c.ended_at-c.started_at)):' · cooking now'}</span></span><span class="end">${c.rating?`<span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</span>`:'›'}</span></a>`}).join('')||'<p class="note">No cooks match.</p>'}</div>
+  </div></div>`;
+}
+function devicesPage(){
+  const o=D.therm;
+  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Devices</h3><a class="cook" href="/thermometers" style="text-decoration:none;display:grid;place-items:center">+ ADD</a></div>
+   ${!o?'<p class="note">Loading…</p>':o.devices.map(d=>`<div class="dev"><header><div><b>${esc(d.label)}</b><span class="s">${esc(d.source)}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · main':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
+     ${d.probes.map(p=>`<div class="prow"><i>${p.channel}</i><div>${esc(probeName(d.id,p.channel))}<small>${p.minutes_old==null?'no reading yet':p.minutes_old<1?'just now':p.minutes_old<60?p.minutes_old+' min ago':Math.round(p.minutes_old/60)+' h ago'}</small></div><b>${deg(p.value)}</b></div>`).join('')}</div>`).join('')}
+   ${o&&o.grill?`<div class="dev"><header><div><b>Grill</b><span class="s">From ${esc(o.grill.label)}</span></div><span class="badge b-live">Live</span></header>${o.grill.setpoint!=null?`<div class="prow"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.pellets!=null?`<div class="prow"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</div>`:o?`<div class="dev" style="border:1.5px dashed var(--line);background:none"><header><div><b>Grill controller</b><span class="s">Connect a PiFire to see set temp and pellets here</span></div></header></div>`:''}
+   <a class="btn" href="/thermometers">Add or remove thermometers</a>
+  </div></div>`;
+}
+function settingsPage(){
+  const rows=[['a','/thermometers','Thermometers','Add, remove, see what is connected'],['b','edit','Home screen','Rearrange, resize, add or remove tiles'],['b','resetlayout','Reset home screen','Put the tiles back the way they started'],['s','alarms','Alarms','See alarms, turn them off or back on'],['b','test','Send a test alarm','Rings the phone the way a real alarm would'],['a','/log','Full log','Every note, alarm and event'],['a','/cooks','Cook history page','The older history page with full graphs'],['b','classic','Classic view','Switch this phone back to the old layout']];
+  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Settings</h3></div><div class="list">
+   ${rows.map(r=>r[0]==='a'?`<a class="rowi" href="${r[1]}"><span class="mid"><b>${r[2]}</b><span>${r[3]}</span></span><span class="end">›</span></a>`:`<button class="rowi" ${r[0]==='s'?`data-sheet="${r[1]}"`:`data-do="${r[1]}"`}><span class="mid"><b>${r[2]}</b><span>${r[3]}</span></span><span class="end">›</span></button>`).join('')}</div>
+   <details data-d="claude"><summary>Talking to Claude about your cook</summary><p>Claude reads this smoker through the Smoke Book connector in your Claude account. Ask it things like "How is the cook going?" or tell it what you did ("I just opened the lid") and it logs it with the time.</p><p>The "Ask Claude" tile opens Claude with the question already typed.</p></details>
+   <details data-d="phone"><summary>Phone alerts</summary><p>${S().pushover?'Pushover is set up. Alarms ring through silent mode.':'Pushover is not set up, so alarms may not ring through silent mode.'}${S().ntfyTopic?' ntfy backup is on.':''} This phone view does not play its own siren. The phone alerts do the ringing.</p></details>
+  </div></div>`;
+}
+
+// ---------- sheets ----------
+const CATS=[['Manual','man',['other']],['Beef','cow',['brisket','chuck roast','beef ribs','tri-tip','round roast']],['Pork','pig',['pork butt','pork belly','ribs','baby back ribs']],['Chicken','bird',['chicken','chicken thighs']],['Turkey','bird',['turkey breast']]];
+let startCut=null,startCat='Beef';
+function sheetHtml(){
+  const s=S(),sh=U.sheet;if(!sh)return '';let b='';
+  const head=t=>`<div class="top"><h4>${t}</h4><button class="iconbtn" data-sheet="" aria-label="Close">✕</button></div>`;
+  if(sh==='start'){
+    if(!startCut){const cat=CATS.find(c=>c[0]===startCat);
+      b=head(s.cook?'Add a piece':'Cook setup')+`<div class="cats">${CATS.map(c=>`<button class="cat ${c[0]===startCat?'on':''}" data-cat="${c[0]}"><span>${I[c[1]]}</span>${c[0]}</button>`).join('')}</div>
+       <div class="list">${cat[2].filter(k=>s.cutProfiles[k]).map(k=>{const p=s.cutProfiles[k];return `<div class="rowi" style="cursor:default"><span class="meat ${cat[1]==='bird'?'bird':cat[1]==='pig'?'pig':''}">${I[cat[1]]}</span><span class="mid"><b>${esc(k==='other'?'Just watch a probe':p.label)}</b><span>Target ${p.target}°${p.rest_min?' · rest '+p.rest_min+' min':''}</span></span><button class="cook" data-cut="${esc(k)}">COOK</button></div>`}).join('')}</div>
+       <p class="note">Targets come from your own cut profiles. Claude can tune them after each cook.</p>`;}
+    else{const p=s.cutProfiles[startCut],free=freeProbes();
+      b=head(esc(p.label))+`<label class="f">Name<input class="in" id="st-name" value="${esc(startCut==='other'?'':freeName(p.label))}" placeholder="Brisket" maxlength="60"></label>
+       <div class="f"><span class="note">Which probe is in it? Pick more than one if it has two.</span><div class="fchips" id="st-probes">${free.map((q,i)=>`<button data-pick="${esc(q.dev)}|${q.ch}" class="${i===0?'on':''}">${esc(probeLabel({device_id:q.dev,channel:q.ch}))} · ${deg(q.value)}</button>`).join('')||'<span class="note">Every probe is in use. Add it now and assign a probe later in Classic view.</span>'}</div></div>
+       <label class="f">Target temperature<input class="in" id="st-target" type="number" inputmode="numeric" value="${p.target}"></label>
+       <label class="f">Weight in pounds (optional)<input class="in" id="st-weight" type="number" inputmode="decimal" step="0.1"></label>
+       ${s.cook?'':`<label class="f">Cook name<input class="in" id="st-title" placeholder="Sunday brisket" maxlength="120"></label><label class="f">When do you want to eat? (optional)<input class="in" id="st-eat" type="datetime-local"></label>`}
+       <p class="err" id="st-err" hidden></p><div class="btns"><button class="btn" data-cut="">Back</button><button class="btn pri" data-startgo>${s.cook?'Add it':'Start cook'}</button></div>`;}
+  }
+  if(sh==='note'){const now=new Date();const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    b=head('Add a note')+`<div class="fchips">${['Opened the lid','Spritzed','Added pellets','Stirred pellets','Flipped','Moved a probe','Rotated the meat'].map(t=>`<button data-quick="${t}">${t}</button>`).join('')}</div>
+     <label class="f">What happened<input class="in" id="nt-text" placeholder="Checked the bark, looks set" maxlength="500"></label>
+     <label class="f">When (it lands on the graph at this time)<input class="in" id="nt-time" type="time" value="${hhmm}"></label>
+     <button class="btn pri" data-notego>Save note</button>
+     <details data-d="rn"><summary>Recent notes (${cookNotes().length})</summary><ul>${cookNotes().slice(-12).reverse().map(n=>`<li>${esc(fmtT(n.t))} · ${esc(n.text)}</li>`).join('')||'<li>Nothing yet</li>'}</ul></details>`;}
+  if(sh==='wrapped'||sh==='pulled'){const ps=pieces();
+    b=head(sh==='wrapped'?'Which piece did you wrap?':'Which piece did you pull?')+(ps.length?`<div class="list">${ps.map(p=>`<button class="rowi" data-${sh==='wrapped'?'wrap':'pull'}="${p.id}"><span class="mid"><b>${esc(p.name)}</b><span>${deg(pieceTemp(p))} now${p.wrapped_at&&sh==='wrapped'?' · already wrapped '+esc(fmtT(p.wrapped_at)):''}</span></span><span class="end">${sh==='wrapped'?'Wrapped now':'Pulled now'}</span></button>`).join('')}</div><p class="note">It is logged with the time and the temperature.</p>`:'<p class="note">No pieces are on the smoker. Start a cook or add a piece first.</p>');}
+  if(sh==='alarms'){const a=Object.entries(s.alarms||{}),w=Object.values(s.warn||{}),off=alarmsOff();
+    const ev=(s.events||[]).filter(e=>/alarm|over |under |signal|fire|silenc/i.test(e.text)).slice(-8).reverse();
+    b=head('Alarms')+`${a.length?`<div class="list">${a.map(([,m])=>`<div class="banner alarm" style="cursor:default">${esc(m)}</div>`).join('')}</div><button class="btn" data-do="silence">Silence for 10 minutes</button>`:'<p class="note">No alarms are ringing.</p>'}
+     ${w.map(m=>`<div class="banner" style="cursor:default">${esc(m)}</div>`).join('')}
+     ${off?`<div class="banner gold" style="cursor:default">All alarms are off ${off.until?'until '+esc(fmtT(off.until)):'until you turn them back on'}.</div><button class="btn pri" data-alarmoff="on">Turn alarms back on</button>`:
+      `<span class="note">Turn every alarm off:</span><div class="fchips">${[['30','30 min'],['60','1 hour'],['120','2 hours'],['480','8 hours'],['forever','Until I turn them on']].map(o=>`<button data-alarmoff="${o[0]}">${o[1]}</button>`).join('')}</div>`}
+     ${pieces().length?`<span class="note">Per piece:</span><div class="list">${pieces().map(p=>`<button class="rowi" data-piecebell="${p.id}"><span class="mid"><b>${esc(p.name)}</b><span>Start probing ${p.probe_tender_start}° · target ${p.target}°</span></span><span class="end">${s.pieceAlarmsOff?.[p.id]?'Off':'On'}</span></button>`).join('')}</div>`:''}
+     <details data-d="aev"><summary>Recent alarm history</summary><ul>${ev.map(e=>`<li>${esc(fmtT(e.t))} · ${esc(e.text)}</li>`).join('')||'<li>Nothing yet</li>'}</ul></details>`;}
+  if(sh==='questions'){b=head('What happened here?')+`<div class="list">${(s.questions||[]).map(q=>`<div class="dev"><p style="margin:0 0 10px;font-weight:600">${esc(q.question||q.detail?.question||'Something changed at '+fmtT(q.ts))}</p><div class="fchips">${(q.options||[]).map(o=>`<button data-answer="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}<button data-answer="${q.id}" data-a="Not sure">Not sure</button><button data-dismiss="${q.id}">Dismiss</button></div></div>`).join('')||'<p class="note">No open questions.</p>'}</div><p class="note">Your answer becomes a note at that moment on the graph.</p>`;}
+  if(sh==='cook'){const c=s.cook;const loc=t=>{if(!t)return '';const d=new Date(t-new Date(t).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
+    b=c?head('This cook')+`<label class="f">Name<input class="in" id="ck-title" value="${esc(c.title)}" maxlength="120"></label><label class="f">When do you want to eat?<input class="in" id="ck-eat" type="datetime-local" value="${loc(c.eat_at)}"></label>
+     <div class="btns"><button class="btn pri" data-cooksave>Save</button><button class="btn" data-sheet="start">Add a piece</button><button class="btn full" data-sheet="finish">Finish this cook</button></div>`
+     :head('No cook running')+`<button class="btn pri" data-sheet="start">Start a cook</button>`;
+    b+=`<div class="btns"><button class="btn" data-do="edit">Rearrange home</button><button class="btn" data-do="classic">Classic view</button></div>`;}
+  if(sh==='finish'){b=head('Finish this cook')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
+     <label class="f">One line on what to change next time<input class="in" id="fin-out" placeholder="Pull 30 minutes earlier" maxlength="300"></label>
+     <button class="btn pri" data-finishgo>Finish and save</button><p class="note">The cook is saved to History with its graph, notes and summary.</p>`;}
+  if(sh==='setpoint'){b=head('Smoker setting')+`<label class="f">What is the smoker set to now?<input class="in" id="sp-temp" type="number" inputmode="numeric" placeholder="250"></label><button class="btn pri" data-setpointgo>Log it</button>`;}
+  if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Grill','Pit temp and setting'],['actions','Quick actions','Wrapped, Pulled, Note, Alarms'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['pellets','Pellets','Hopper level (needs a pellet sensor)'],
+      ...pieces().map(p=>[pieceKey(p),p.name,'Piece on the smoker']),...allProbes().map(q=>['probe|'+q.dev+'|'+q.ch,probeName(q.dev,q.ch)+' probe',probeLabel({device_id:q.dev,channel:q.ch})+' · '+deg(q.value)])].filter(o=>!have.has(o[0]));
+    b=head('Add a tile')+`<div class="list">${opts.map(o=>`<button class="rowi" data-addtile="${esc(o[0])}"><span class="mid"><b>${esc(o[1])}</b><span>${esc(o[2])}</span></span><span class="end">＋</span></button>`).join('')||'<p class="note">Every tile is already on the home screen.</p>'}</div>`;}
+  return `<div class="sheetbg" data-bg><div class="sheet" role="dialog" aria-modal="true">${b}</div></div>`;
+}
+
+// ---------- render ----------
+function render(){
+  if(!D.st||dragging)return;
+  const app=$('#app'),ae=document.activeElement;
+  if(ae&&app.contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&!render.force)return;
+  render.force=false;
+  const sc=app.querySelector('.screen'),key=U.tab+'|'+U.view,keep=sc&&sc.dataset.key===key?sc.scrollTop:0;
+  const open=[...app.querySelectorAll('details[open]')].map(d=>d.dataset.d);const sheetScroll=app.querySelector('.sheet')?.scrollTop||0;
+  let h=U.tab==='home'?(U.view==='grill'?grillPage():U.view?.startsWith('piece:')?piecePage(U.view.slice(6)):U.view?.startsWith('probe|')?probePage(...U.view.split('|').slice(1)):home()):U.tab==='history'?historyPage():U.tab==='devices'?devicesPage():settingsPage();
+  h+=`<nav class="nav" aria-label="Main">${[['home','Home',I.home],['history','History',I.hist]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}<button data-sheet="start" aria-label="${S().cook?'Add a piece':'Start a cook'}"><span class="plus">${I.plus}</span></button>${[['devices','Devices',I.dev],['settings','Settings',I.set]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</nav>`;
+  h+=sheetHtml();if(U.toast)h+=`<div class="toast" role="status">${esc(U.toast)}</div>`;
+  app.innerHTML=h;const n=app.querySelector('.screen');n.dataset.key=key;n.scrollTop=keep;
+  open.forEach(d=>{const x=app.querySelector(`details[data-d="${d}"]`);if(x)x.open=true});const ns=app.querySelector('.sheet');if(ns)ns.scrollTop=sheetScroll;
+  document.querySelector('meta[name="theme-color"]').content=U.tab==='home'&&!U.view?'#D44708':'#1B1E16';
+}
+const go=()=>{render.force=true;render()};
+
+// ---------- actions ----------
+const CLAUDE_Q='Check my smoker with the Smoke Book connector. How is the cook going, and is there anything I need to do right now?';
+document.addEventListener('click',async e=>{
+  if(suppressClick){suppressClick=false;e.preventDefault();return;}
+  const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){U.sheet=null;startCut=null;return go();}
+  const t=e.target.closest('[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-do]');
+  if(!t)return;const d=t.dataset;
+  if('rm' in d){const list=tiles().filter(x=>x.k!==d.rm);layout.removed=[...new Set([...(layout.removed||[]),d.rm])];saveLayout(list);return go();}
+  if('size' in d){const list=tiles(),x=list.find(y=>y.k===d.size),o=SIZES[kind(x.k)];x.s=o[(o.indexOf(x.s)+1)%o.length];saveLayout(list);return go();}
+  if(U.edit&&t.closest('.grid')&&!('sheet' in d))return;
+  if('tab' in d){U.tab=d.tab;U.view=null;U.sheet=null;U.edit=false;U.range='all';go();if(d.tab==='history')fetch('/api/cooks').then(r=>r.json()).then(c=>{D.cooks=c;go()}).catch(()=>{});if(d.tab==='devices')fetch('/api/thermometers',{cache:'no-store'}).then(r=>r.json()).then(o=>{D.therm=o;go()}).catch(()=>{});return;}
+  if('view' in d){U.view=d.view||null;U.range='all';return go();}
+  if('go' in d){U.view=d.go==='grill'?'grill':d.go;U.range='all';return go();}
+  if('claude' in d){window.open('https://claude.ai/new?q='+encodeURIComponent(CLAUDE_Q),'_blank','noopener');return;}
+  if('done' in d){U.edit=false;return go();}
+  if('addtile' in d){const list=tiles(),k=d.addtile;list.push({k,s:SIZES[kind(k)][0]});layout.removed=(layout.removed||[]).filter(x=>x!==k);saveLayout(list);U.sheet=null;return go();}
+  if('sheet' in d){U.sheet=d.sheet||null;if(d.sheet!=='start')startCut=null;return go();}
+  if('range' in d){U.range=d.range;return go();}
+  if('cat' in d){startCat=d.cat;return go();}
+  if('cut' in d){startCut=d.cut||null;return go();}
+  if('pick' in d){t.classList.toggle('on');return;}
+  if('quick' in d){const i=$('#nt-text');i.value=d.quick;i.focus();return;}
+  if('rate' in d){t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return;}
+  if('startgo' in d)return startGo(t);
+  if('notego' in d){const text=$('#nt-text').value.trim();if(!text)return toast('Type what happened first.');const [h,m]=($('#nt-time').value||'').split(':').map(Number);const when=new Date();if(isFinite(h)){when.setHours(h,m,0,0);if(when.getTime()>Date.now()+60000)when.setDate(when.getDate()-1);}
+    U.sheet=null;return act('/api/notes',{text,t:when.getTime()},'Note saved at '+fmtT(when));}
+  if('wrap' in d){U.sheet=null;return act('/api/pieces/wrapped',{id:Number(d.wrap)},'Wrapped. Logged at '+fmtT(Date.now()));}
+  if('pull' in d){if(d.sure!=='1'&&!t.classList.contains('rowi')){t.dataset.sure='1';t.textContent='Tap again to confirm';return;}U.sheet=null;const r=await act('/api/pieces/pulled',{id:Number(d.pull)},'Pulled. Logged at '+fmtT(Date.now()));if(r){U.view=null;go();}return;}
+  if('alarmoff' in d){const v=d.alarmoff;return act('/api/alarms',v==='on'?{off:false}:{off:true,minutes:v==='forever'?null:+v},v==='on'?'Alarms are back on':'Alarms are off');}
+  if('piecebell' in d){const on=!!S().pieceAlarmsOff?.[d.piecebell];return act('/api/alarms/piece',{id:Number(d.piecebell),on},on?'Alarms on for this piece':'Alarms off for this piece');}
+  if('answer' in d)return act('/api/questions/answer',{id:Number(d.answer),answer:d.a},'Logged');
+  if('dismiss' in d)return act('/api/questions/dismiss',{id:Number(d.dismiss)});
+  if('cooksave' in d){const c=S().cook,eat=$('#ck-eat').value;U.sheet=null;return act('/api/cook/edit',{id:c.id,title:$('#ck-title').value.trim()||c.title,eat_at:eat?new Date(eat).getTime():null,notes:c.notes||''},'Saved');}
+  if('finishgo' in d){const r=$('#fin-rate .on')?.dataset.rate;const out=$('#fin-out').value.trim();U.sheet=null;return act('/api/cook/end',{id:S().cook.id,rating:r?+r:null,outcome:out||null},'Cook finished and saved to History');}
+  if('setpoint' in d)return act('/api/setpoint',{temp:+d.setpoint},'Setting logged: '+d.setpoint+'°');
+  if('setpointgo' in d){const v=+$('#sp-temp').value;if(!v)return toast('Type the temperature first.');U.sheet=null;return act('/api/setpoint',{temp:v},'Setting logged: '+v+'°');}
+  if('do' in d){
+    if(d.do==='edit'){U.tab='home';U.view=null;U.sheet=null;U.edit=true;return go();}
+    if(d.do==='resetlayout'){layout=defaultLayout();saveLayout(layout.tiles);U.tab='home';toast('Home screen reset');return;}
+    if(d.do==='classic'){store.set('sb_view','classic');location.href='/?classic=1';return;}
+    if(d.do==='test')return act('/api/test',{},'Test alarm sent');
+    if(d.do==='silence')return act('/api/silence',{},'Silenced for 10 minutes');
+  }
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.tile[role=button]')){e.preventDefault();e.target.click();}});
+document.addEventListener('input',e=>{if(e.target.id==='hq'){U.hq=e.target.value;const q=U.hq.trim().toLowerCase();document.querySelectorAll('#hlist .rowi').forEach(r=>{r.hidden=!!q&&!r.textContent.toLowerCase().includes(q)});}});
+async function startGo(btn){
+  const s=S(),err=$('#st-err'),fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
+  const name=$('#st-name').value.trim()||s.cutProfiles[startCut].label,target=+$('#st-target').value,weight=$('#st-weight').value;
+  const probes=[...document.querySelectorAll('#st-probes .on')].map(b=>{const [dev,ch]=b.dataset.pick.split('|');return {device_id:dev,channel:+ch,spot:probeLabel({device_id:dev,channel:+ch}).replace(/^.* CH /,'Probe ')}});
+  if(!target)return fail('Enter a target temperature.');btn.disabled=true;
+  if(!s.cook){const eat=$('#st-eat').value;const r=await post('/api/cook/start',{title:$('#st-title').value.trim()||name,eat_at:eat?new Date(eat).getTime():null});if(r.error)return fail(r.error);await refresh().catch(()=>{});}
+  const keepPieces=(S().pieces||[]).map(p=>({...p,probes:p.probes.map(q=>({device_id:q.device_id,channel:q.channel,spot:q.spot}))}));
+  const r=await post('/api/pieces',{pieces:[...keepPieces,{name,cut:startCut,target,weight_lb:weight?+weight:null,probes}]});
+  if(r.error)return fail(r.error);
+  U.sheet=null;startCut=null;toast(name+' is on. Good luck.');await refresh().catch(()=>{});go();
+}
+
+// ---------- press and hold to rearrange ----------
+let holdTimer=null,holdStart=null,dragging=null,suppressClick=false,edgeTimer=null;
+const grid=()=>$('#grid');
+document.addEventListener('pointerdown',e=>{
+  const tile=e.target.closest('#grid .tile[data-k]');if(!tile||e.target.closest('.tb'))return;
+  if(U.edit){dragging=tile;tile.classList.add('drag');try{tile.setPointerCapture(e.pointerId)}catch{}e.preventDefault();return;}
+  holdStart=[e.clientX,e.clientY];clearTimeout(holdTimer);
+  holdTimer=setTimeout(()=>{holdTimer=null;U.edit=true;suppressClick=true;try{navigator.vibrate?.(12)}catch{}go();setTimeout(()=>suppressClick=false,700);},520);
+});
+document.addEventListener('pointermove',e=>{
+  if(holdTimer&&holdStart&&Math.hypot(e.clientX-holdStart[0],e.clientY-holdStart[1])>10){clearTimeout(holdTimer);holdTimer=null;}
+  if(!dragging)return;e.preventDefault();
+  const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('#grid .tile[data-k]');
+  if(over&&over!==dragging){const r=over.getBoundingClientRect();const after=r.width>r.height*1.5?e.clientY>r.top+r.height/2:e.clientX>r.left+r.width/2;grid().insertBefore(dragging,after?over.nextSibling:over);}
+  const sc=$('.screen'),h=window.innerHeight;clearInterval(edgeTimer);
+  if(e.clientY<90)edgeTimer=setInterval(()=>sc.scrollTop-=10,16);else if(e.clientY>h-150)edgeTimer=setInterval(()=>sc.scrollTop+=10,16);
+},{passive:false});
+function endDrag(){
+  clearTimeout(holdTimer);holdTimer=null;clearInterval(edgeTimer);
+  if(!dragging)return;
+  const moved=dragging.dataset.k;dragging.classList.remove('drag');dragging=null;
+  const cur=tiles(),order=[...grid().querySelectorAll('.tile[data-k]')].map(el=>cur.find(t=>t.k===el.dataset.k)).filter(Boolean);
+  // Drop a medium tile right after a wide one and the wide one shrinks to sit beside it.
+  const i=order.findIndex(t=>t.k===moved),m=order[i];
+  if(m&&m.s==='M'){const nb=[order[i-1],order[i+1]].find(n=>n&&n.s==='W'&&SIZES[kind(n.k)].includes('M'));const row=order.slice(0,i).reduce((c,t)=>(c+({S:1,M:2,W:4,L:4})[t.s])%4,0);if(nb&&row===0)nb.s='M';}
+  saveLayout(order);go();
+}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('#grid .tile'))e.preventDefault();});
+
+// ---------- start ----------
+async function boot(){
+  // Opening the phone view on purpose ends a Classic view choice (the "Phone view" button on the classic page).
+  if(!/[?&]keep/.test(location.search))store.set('sb_view','phone');
+  try{await refresh();}catch(e){$('#app').innerHTML='<p style="padding:24px">Could not reach Smoke Book. Check the connection and reload.</p>';setTimeout(boot,5000);return;}
+  render();
+  setInterval(async()=>{try{await refresh();render();}catch{}},30000);
+  document.addEventListener('visibilitychange',async()=>{if(!document.hidden){try{await refresh();render();}catch{}}});
+  let lock;const wake=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch{}};document.addEventListener('click',()=>{if(!lock||lock.released)wake()},{passive:true});
+}
+boot();
+</script></body></html>
