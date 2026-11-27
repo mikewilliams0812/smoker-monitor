@@ -148,6 +148,7 @@ function catalog(o){
 }
 async function load(first){
   O=await fetch('/api/thermometers',{cache:'no-store'}).then(r=>r.json());
+  if(O.limit||(O.error&&!O.thermoworks))throw O;
   connected(O);
   // Keep typed names and a freshly made address on screen: only redraw the catalog on first load.
   if(first)catalog(O);
@@ -179,6 +180,6 @@ document.addEventListener('click',async e=>{
     m.textContent=r.error?r.error:O.thermoworks.ok?`Connected. ${O.thermoworks.devices} thermometer${O.thermoworks.devices===1?'':'s'} found.`:(O.thermoworks.key_set?(O.thermoworks.error||'No answer from ThermoWorks yet.'):'No key is set in Cloudflare yet.');
   }
 });
-load(true).catch(()=>{$('#lead').textContent='Could not load. Check the connection and reload.';});
+load(true).catch(e=>{const [title,text]=smokeDownText(e);$('#lead').textContent=title+'. '+text.replace(' This page tries again on its own.','');});
 setInterval(()=>load(false).catch(()=>{}),30000);
 </script></body></html>

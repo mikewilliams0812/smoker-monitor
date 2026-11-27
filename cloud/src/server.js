@@ -312,6 +312,13 @@ async function savePhoneLayout(env, layout) {
   await kvSet(env, 'phoneLayout', clean);
   return { ok: true, layout: clean };
 }
+// Cloudflare's free database stops answering once the day's row-read allowance is used up. It starts again at midnight UTC.
+// Say that plainly, with the time, instead of passing on a raw database error.
+function dbLimit(e, now = Date.now()) {
+  if (!/D1_ERROR[\s\S]*(limit|exceeded)|daily row read limit/i.test(String(e?.message || e))) return null;
+  const d = new Date(now), resetAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  return { error: `The database is at its daily limit. It resets at ${tstr(resetAt)}. Until then nothing new is recorded and alarms are paused. Saved cooks are safe.`, limit: true, resetAt };
+}
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 function pinOk(req, env) { return !env.ADMIN_PIN || req.headers.get('x-pin') === env.ADMIN_PIN; }
 function cleanSettings(body, S) {
@@ -398,7 +405,7 @@ async function mcp(req, env) {
     if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'smoker-monitor', version: '1.0.0' }, instructions: 'Live data and cook log for a ThermoWorks Signals smoker thermometer. When the cook mentions anything they did (opened the lid, flipped, moved a probe, added pellets, changed the setting), log it with add_note so it shows on the graph. Times use the TIMEZONE setting (default US Central).' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: TOOLS });
-    if (m.method === 'tools/call') { try { const out = await callTool(env, m.params.name, m.params.arguments || {}); return ok({ content: [{ type: 'text', text: JSON.stringify(out) }], isError: !!out.error }); } catch (e) { return ok({ content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true }); } }
+    if (m.method === 'tools/call') { try { const out = await callTool(env, m.params.name, m.params.arguments || {}); return ok({ content: [{ type: 'text', text: JSON.stringify(out) }], isError: !!out.error }); } catch (e) { return ok({ content: [{ type: 'text', text: 'Error: ' + (dbLimit(e)?.error || e.message) }], isError: true }); } }
     return { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } };
   };
   if (Array.isArray(msg)) { const out = (await Promise.all(msg.map(handle))).filter(Boolean); return out.length ? json(out) : new Response(null, { status: 202 }); }
@@ -487,6 +494,6 @@ export default {
         if (p === '/api/test') { await notify(env, 'Test alarm', 'Smoke Book test. Phone alerts are working.', 'test'); await logEvent(env, 'Test alarm sent'); return json({ ok: true }); }
       }
       return new Response('Not found', { status: 404 });
-    } catch (e) { return json({ error: e.message }, 500); }
+    } catch (e) { const lim = dbLimit(e); return lim ? json(lim, 503) : json({ error: e.message }, 500); }
   },
 };

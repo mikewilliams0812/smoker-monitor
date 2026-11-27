@@ -157,7 +157,7 @@ const U={tab:'home',view:null,sheet:null,toast:null,edit:false,range:'all',gz:0,
 async function refresh(){
   const since=D.lastTs||Date.now()-2*864e5;
   const r=await fetch('/api/state?since='+since,{cache:'no-store'}).then(x=>x.json());
-  if(r.error)throw Error(r.error);
+  if(r.error)throw Object.assign(Error(r.error),{reply:r});
   for(const row of r.rows){const t=Date.parse(row[0]);if(t>D.lastTs){D.rows.push([t,row[1],row[2],row[3],row[4]]);D.lastTs=t;}}
   while(D.rows.length>6000)D.rows.shift();
   D.st=r;
@@ -656,10 +656,18 @@ const endSwipe=()=>{if(!swipe)return;const w=swipe;swipe=null;if(!w.on)return;w.
 document.addEventListener('pointerup',endSwipe);document.addEventListener('pointercancel',endSwipe);
 
 // ---------- start ----------
+// What to say when the data will not load (same words as the desktop pages). r is the server's reply, if there was one.
+function smokeDownText(r){
+  if(r&&r.limit){let t='';try{t=new Date(r.resetAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}catch{}
+    return ['The database is at its daily limit','Smoke Book runs on a free database with a daily cap, and today it ran out. It resets'+(t?' at '+t:' this evening')+'. Until then nothing new is recorded and alarms are paused. Saved cooks are safe. This page tries again on its own.'];}
+  return ['Could not reach Smoke Book','Check the connection. This page tries again on its own.'];
+}
 async function boot(){
   // Opening the phone view on purpose ends a Classic view choice (the "Phone view" button on the classic page).
   if(!/[?&]keep/.test(location.search))store.set('sb_view','phone');
-  try{await refresh();}catch(e){$('#app').innerHTML='<p style="padding:24px">Could not reach Smoke Book. Check the connection and reload.</p>';setTimeout(boot,5000);return;}
+  try{await refresh();}catch(e){const [title,text]=smokeDownText(e.reply);
+    $('#app').innerHTML='<div style="padding:48px 24px"><img src="/logo.svg" alt="Smoke Book" width="130" style="display:block;margin-bottom:20px"><h3 class="title" style="margin:0 0 10px"></h3><p class="note" style="font-size:16px;line-height:1.5"></p></div>';
+    $('#app h3').textContent=title;$('#app p').textContent=text;setTimeout(boot,e.reply?.limit?60000:5000);return;}
   $('#app').classList.add('first');setTimeout(()=>$('#app').classList.remove('first'),1400);
   render();
   setInterval(async()=>{try{await refresh();render();}catch{}},30000);

@@ -58,7 +58,7 @@ const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);retur
 const flames=n=>{const s=document.createElement('span');s.className='flames';s.setAttribute('aria-label',n+' out of 5');s.textContent='●'.repeat(n);const i=document.createElement('i');i.textContent='●'.repeat(5-n);s.append(i);return s};
 async function load(){
  const id=new URLSearchParams(location.search).get('id');
- const cooks=await fetch('/api/cooks').then(r=>r.json());
+ const cooks=await fetch('/api/cooks').then(r=>r.json());if(!Array.isArray(cooks))throw cooks;
  $('#none').hidden=cooks.length>0;
  for(const c of cooks){const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');
   a.href='?id='+c.id;if(String(c.id)===id)a.setAttribute('aria-current','true');b.textContent=c.title;
@@ -84,5 +84,5 @@ async function load(){
  select.onchange=draw;draw();
  const list=[...data.notes,...data.events].sort((a,b)=>a.ts-b.ts);$('#logcard').hidden=!list.length;
  for(const e of list){const li=document.createElement('li'),t=document.createElement('time'),s=document.createElement('span');t.textContent=tm(e.ts);s.textContent=e.text;li.append(t,s);$('ol').append(li)}
-}load().catch(()=>document.querySelector('main').append('Could not load past cooks.'));
+}load().catch(e=>{const [title,text]=smokeDownText(e);const p=document.createElement('p'),b=document.createElement('b');p.className='muted';b.textContent=title+'. ';p.append(b,text.replace(' This page tries again on its own.',''));document.querySelector('main').append(p);});
 </script></body></html>

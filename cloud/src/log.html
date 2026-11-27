@@ -56,6 +56,6 @@ function render() {
   for (const e of all) { const d = day(e.t); if (d !== cur) { if (cur) html += '</ol>'; html += `<h2>${esc(d)}</h2><ol>`; cur = d; } html += `<li><time>${esc(tm(e.t))}</time><span class="k ${e.kind}">${esc(e.label)}</span><span>${esc(e.text)}<span class="temps">${esc(tempsAt(e.t))}</span></span></li>`; }
   document.getElementById('out').innerHTML = all.length ? html + '</ol>' : '<p class="muted">Nothing logged yet.</p>';
 }
-async function load() { data = await fetch('/api/state?since=' + (Date.now() - 4 * 864e5), { cache: 'no-store' }).then(r => r.json()); if(!document.querySelector('#filters input'))mountLogFilters(document.querySelector('#filters'),[...Object.values(data.settings.ch).map(c=>c.name),...data.pieces.flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],predicate=>{match=predicate;render()});else render(); }
+async function load() { data = await fetch('/api/state?since=' + (Date.now() - 4 * 864e5), { cache: 'no-store' }).then(r => r.json()); if (data.error) { document.getElementById('sub').textContent = smokeDownText(data).join('. ').replace(' This page tries again on its own.', ''); return; } if(!document.querySelector('#filters input'))mountLogFilters(document.querySelector('#filters'),[...Object.values(data.settings.ch).map(c=>c.name),...data.pieces.flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],predicate=>{match=predicate;render()});else render(); }
 load(); setInterval(load, 30000);
 </script></body></html>
