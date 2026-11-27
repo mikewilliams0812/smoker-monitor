@@ -1,5 +1,9 @@
 # Changelog
 
+## 9.5 — Says so when the database is at its daily limit
+- When Cloudflare's free database has used up the day's reads, every page used to say "Could not reach Smoke Book. Check the connection and reload." Now the server answers with a plain line and the time it resets (midnight UTC, shown in local time), and the dashboard, phone view, past cooks, cook log and thermometers pages show it. The dashboard keeps the logo and menu and tries again each minute. Claude gets the same plain line from the connector. Why: the owner saw a blank "could not reach" page and could not tell it from a broken deploy.
+- The message is honest that nothing new is recorded and alarms are paused until the reset.
+
 ## 9.4 — Smokers
 - **Pick your smoker.** Settings has a Smokers section: name it, add another, and choose which one the cook is on. Each cook is saved with its smoker. Why: the owner may run two smokers, and a PiFire build will behave differently from the dial grill.
 - **It learns.** When a cook ends, how the pit really ran at each dial setting (average, usual range, swing) is folded into that smoker, weighted by readings. The pit panel then says "usually runs 10° hot at 225° (learned from 3 cooks)" before the fire has settled. Why: "runs 10° hot" was only ever measured inside one cook and forgotten after.

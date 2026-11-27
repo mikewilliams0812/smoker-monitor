@@ -52,6 +52,12 @@ function smokerAppearance(target, updateMeta) {
   return {bind(select){select.value=choice;select.onchange=()=>{choice=select.value;try{localStorage.setItem('smoker_appearance',choice);}catch{}apply();};},
     destroy(){media?.removeEventListener?.('change',apply);}};
 }
+// What to say when a page cannot load its data. r is the server's reply, if there was one. Returns [title, text].
+function smokeDownText(r){
+  if(r&&r.limit){let t='';try{t=new Date(r.resetAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}catch{}
+    return ['The database is at its daily limit','Smoke Book runs on a free database with a daily cap, and today it ran out. It resets'+(t?' at '+t:' this evening')+'. Until then nothing new is recorded and alarms are paused. Saved cooks are safe. This page tries again on its own.'];}
+  return ['Could not reach Smoke Book','Check the connection. This page tries again on its own.'];
+}
 // The left menu every desktop page shares (dashboard, cook log, history, thermometers, settings).
 const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
   fold:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',

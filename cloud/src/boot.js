@@ -6,7 +6,8 @@
     async refresh() {
       const since = this.lastTs || (Date.now() - 2 * 864e5);
       const r = await fetch('/api/state?since=' + since, { cache: 'no-store' }).then(x => x.json());
-      if (r.error) { this.statusText = 'Server: ' + r.error; return; }
+      if (r.error) { this.statusText = 'Server: ' + r.error; this.down = r; return; }
+      this.down = null;
       r.rows.forEach(row => { const t = Date.parse(row[0]); if (t > this.lastTs) { this.log.push(row); this.lastTs = t; } });
       while (this.log.length > 6000) this.log.shift();
       if (this.settings) { const ae = document.activeElement; if (!(ae && ae.tagName === 'INPUT')) Object.assign(this.settings, r.settings); } else this.settings = r.settings;
@@ -28,7 +29,14 @@
   };
   window.__smokerBoot = async () => {
     try { await R.refresh(); } catch (e) { R.settings = R.settings || null; }
-    if (!R.settings) { document.body.innerHTML = '<p style="font:16px system-ui;color:#ECE6D6;padding:24px">Could not reach the server. Check that the D1 database is bound as DB, then reload.</p>'; return; }
+    if (!R.settings) {
+      // Nothing to draw yet: say why in plain words, keep the menu, and try again in a minute.
+      const [title, text] = smokeDownText(R.down);
+      document.body.innerHTML = '<main style="max-width:560px;padding:56px 34px;color:#ECE6D6;font:400 17px/1.5 Barlow,system-ui,sans-serif"><img src="/logo.svg" alt="Smoke Book" width="150" style="display:block;margin-bottom:22px"><h1 style="font:800 26px/1.15 \'League Spartan\',system-ui,sans-serif;text-transform:uppercase;margin:0 0 10px"></h1><p style="margin:0;color:#A39E86"></p></main>';
+      document.querySelector('main h1').textContent = title; document.querySelector('main p').textContent = text;
+      try { mountSmokeShell('dash'); if (document.querySelector('.sb-side')) document.querySelector('main img').remove(); } catch (e) {}
+      setTimeout(() => location.reload(), 60000); return;
+    }
     R.start();
   };
 })();

@@ -56,4 +56,12 @@ for(let i=0;i<10;i++){now+=60000;await tick();}
 const a=await state(env), b=await state({DB:wrap(db),...keys});
 assert.deepEqual(a.setpointStats,b.setpointStats);
 assert.deepEqual(a.others,b.others);
+// When Cloudflare's daily allowance is used up, the site says so plainly, with the time it comes back.
+const full_db={prepare(){throw Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.");},batch(){return this.prepare();}};
+const down=await call('/api/state',undefined,{DB:full_db,...keys});
+assert.equal(down.status,503);
+const said=await down.json();
+assert.equal(said.limit,true);assert.match(said.error,/daily limit\. It resets at /);
+assert.ok(said.resetAt>now&&said.resetAt-now<=864e5&&new Date(said.resetAt).getUTCHours()===0,'resets at the next midnight UTC');
+assert.equal((await call('/',undefined,{DB:full_db,...keys})).status,200,'the page itself still loads');
 console.log('reads ok: first refresh',full,'rows, later refresh',small,'rows');
