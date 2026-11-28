@@ -71,6 +71,8 @@ async function accessGate(req, env, p) {
   await ensureSchema(env);
   if (!(await accessState(env)).access.public) return null;
   if (sameText(req.headers.get('x-pin') ?? '', env.ADMIN_PIN) || await deviceOk(req, env)) return null;
+  // A public cook opened in the full Past Cook view: the page itself is let through. It can read only /api/public/replay.
+  if ((p === '/' || p === '/phone') && /[?&]cook=p-[0-9a-f]{24}(&|$)/.test(new URL(req.url).search)) return null;
   if (p === '/') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
   if (ACCESS_PAGES.has(p)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
   return json({ error: 'This Smoke Book is locked. Open it and enter the PIN.', locked: true }, 401);

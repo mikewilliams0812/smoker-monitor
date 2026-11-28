@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.17 — A shared cook opens in the full Past Cook view
+- **A friend's cook, or a public one, opens in the same view as your own past cooks**: Overview, Replay and Recipe, with the graph you can scrub, the key numbers, the notes, the owner's review and the AI review. Desktop `/?cook=f<friend>-<uid>` or `/?cook=p-<uid>`, phone `/phone?cook=…`. Why: the owner wanted friends to see "the real data, the AI analysis, all the detail and notes", in the design he already likes, not a cut-down page.
+- **Simple and full.** In the app (Friends) a finished cook opens full by default; "Simple view" at the top goes to the short summary and this device remembers the choice until "See the full cook" is tapped. On the public page a visitor lands on the short summary first, with a "See the full cook" button. Why: the owner wanted full as his default, and worried a visitor would be overwhelmed.
+- **Look, don't touch.** A shared cook has no note bar, no Save, no ask-the-AI line and no recipe buttons; every save is refused in the page (`R.post` on desktop, `post()` on the phone). A public visitor gets no app menu, only the way back. Why: it is somebody else's cook.
+- **What crosses.** A friend's site asks the owner's site once, when the cook is opened (`GET /bridge/v1/replay/<uid>`, signed, format 2). Database ids are renumbered, thermometer addresses become `d1`, `d2`, settings are cut to the few the drawing needs, and log lines about friends, invites or the lock stay home. The receiving site rebuilds the answer value by value (`cleanReplay`) before a page sees it, and decides itself where Back goes.
+- **The public copy is smaller**: readings, pieces, the outcome and "next time" (the simple public page already shows those), but no notes, no log, no AI review, no smoker profile, no alarm limits, no seasoning and no thermometer names. It is kept for five minutes so a busy public page costs no extra reads, and is dropped at once when the cook's sharing changes. `GET /api/public/replay/<uid>`.
+- **The lock.** With the public page on, `/?cook=p-<uid>` and `/phone?cook=p-<uid>` load for a visitor; the page can read only `/api/public/replay`. A cook by its number, `/api/state` and everything else stay locked.
+- Your own cook in the Friends feed now opens your normal Past Cook view.
+- Phone: a section wider than the screen no longer pushes the page sideways (`.pad>*{min-width:0}`).
+- Tests added to `cloud/bridge.test.mjs`.
+
 ## 9.16 — Past cook replay
 - **A past cook opens on the dashboard itself.** `/?cook=12` on the desktop and `/phone?cook=12` (or a tap in Past cooks) on the phone draw the saved cook with the same cards, graphs, tiles and notes as a live cook. Why: the owner wanted a past cook to "look exactly how it looked on the day I cooked it", in the same app, not a separate report page.
 - **A timeline at the top.** Drag it, tap a marker (note, setting change, wrapped, pulled), use the arrow keys or the ‹ › buttons, and every card, graph and done-time guess shows what it showed at that moment. It opens at the end of the cook with the whole cook on the graph. Why: asked for, to scrub the cook and see notes and events on the graphs.

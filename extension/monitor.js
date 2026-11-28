@@ -166,6 +166,8 @@ function mountSmokeShell(active){
     const S = loadSettings();
     // A past cook being replayed (cloud only): the clock is wherever the timeline is, and nothing live runs.
     const RP = R && R.replay || null, clock = () => RP ? RP.at : Date.now();
+    // SH is set when the past cook belongs to someone else (a friend's, or this site's public copy): look, don't touch.
+    const SH = RP && RP.shared || null;
     const save = () => { if (R) { R.post('/api/settings', S); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
     if (!R) save();
 
@@ -441,7 +443,7 @@ ${SMOKE_SHELL_CSS}
 #bm .bm-recipe{max-width:720px}#bm .bm-arecipe li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--line)}#bm .bm-arecipe{list-style:none;margin:0;padding:0}#bm .bm-arecipe b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 #bm details.bm-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}#bm details.bm-fold>summary::-webkit-details-marker{display:none}
 #bm details.bm-fold>summary h3,#bm details.bm-fold>summary h2{margin:0}#bm details.bm-fold>summary>b{font-variant-numeric:tabular-nums}#bm details.bm-fold[open]>summary{margin-bottom:10px}
-#bm details.bm-log>summary a{margin-left:auto}#bm[data-shell] .bm-stars button{min-width:0}#bm .bm-foldn{color:var(--muted);font-size:13px}
+#bm details.bm-log>summary a{margin-left:auto}#bm[data-shell] .bm-stars button{min-width:0}#bm[data-shared] .bm-log summary a{display:none}#bm[data-shared] details[data-d=lim],#bm[data-shared] .bm-limbox{display:none}#bm[data-shared] .bm-stars button:disabled{opacity:1;cursor:default}#bm .bm-foldn{color:var(--muted);font-size:13px}
 #bm[data-shell] details.bm-log:not([open]) .bm-loghead{margin-bottom:0}#bm[data-replay] .bm-log ol{max-height:none;overflow:visible}
 @media (max-width:700px){#bm .bm-replay{grid-template-columns:1fr auto}#bm .bm-rptrack{grid-column:1/-1;order:3}#bm .bm-ovtip{display:none}#bm .bm-rptabs{overflow-x:auto}#bm .bm-rptabs button{padding:10px 11px 12px;white-space:nowrap}}
 #bm[data-replay] .bm-card>small,#bm[data-replay] [data-setpoint],#bm[data-replay] [data-spdel],#bm[data-replay] .bm-pact,#bm[data-replay] .bm-bell,#bm[data-replay] .bm-rename,#bm[data-replay] footer,#bm[data-replay] .bm-live{display:none}
@@ -549,6 +551,7 @@ ${SMOKE_SHELL_CSS}
       if (st.alarms.ch1) return { cls: 'bm-alarm', chip: 'Alarm' };
       if (st.warn.ch1) return { cls: 'bm-warn', chip: st.warn.ch1.startsWith('Running hot') ? 'Running hot' : 'Running cool' };
       if (v == null) return { cls: 'bm-warn', chip: 'No reading' };
+      if (c.low == null && c.high == null) return { cls: '', chip: 'Pit' }; // a shared public cook carries no alarm limits
       return { cls: '', chip: `In range ${c.low}–${c.high}°` };
     }
 
@@ -909,12 +912,17 @@ ${SMOKE_SHELL_CSS}
       return `<b id="bmclock"></b><span class="${late ? 'sb-warn' : ''}">Last reading ${ageTxt}</span>${R.statusText ? `<span class="sb-warn">${esc(R.statusText)}</span>` : ''}<span class="${po ? '' : 'sb-warn'}">${po ? 'Phone alerts on' : R.ntfyTopic ? 'Phone: ntfy only (may not ring)' : 'Phone alerts not set up'}</span>${st.wake ? '' : '<span class="sb-warn">Screen may sleep: click anywhere</span>'}`;
     }
     function shellTop() {
-      if (RP) return `<header class="bm-bar"><a class="bm-back" href="/cooks" title="All past cooks" aria-label="Back to all past cooks"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><div class="bm-title"><span class="bm-eyebrow">Past cook · ${esc(new Date(RP.start).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</span><h1>${esc(R.cook.title)}</h1></div></header>`;
+      if (RP) return `<header class="bm-bar"><a class="bm-back" href="${SH ? esc(SH.home) : '/cooks'}" title="${SH ? 'Back' : 'All past cooks'}" aria-label="${SH ? 'Back' : 'Back to all past cooks'}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><div class="bm-title"><span class="bm-eyebrow">${SH ? esc(SH.name) + '’s cook' : 'Past cook'} · ${esc(new Date(RP.start).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</span><h1>${esc(R.cook.title)}</h1></div>${SH ? `<div class="bm-baract"><a class="bm-btn" href="${esc(SH.back)}" data-simple>Simple view</a></div>` : ''}</header>`;
       const c = R.cook, q = R.questions?.length, set = page() === 'settings';
       return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">${set ? 'Smoke Book' : c ? '<i class="bm-live"></i>Cooking now · started ' + esc(tstr(c.started_at)) : 'No cook running'}</span><h1>${set ? 'Settings' : esc(c ? c.title : 'Ready when you are')}</h1></div>
         <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}${R.cookRecipe ? `<a class="bm-btn" href="/cookbook#recipe-${R.cookRecipe.id}">Recipe</a>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
     }
+    // The menu beside a past cook. A visitor to the public copy gets no app menu, only the way back.
+    const rpSide = () => !SH ? smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>')
+      : SH.kind === 'public' ? `<a class="sb-brand" href="${esc(SH.home)}"><img src="/logo.svg" alt="Smoke Book" width="112" height="81"></a><nav class="sb-nav" aria-label="Menu"><a class="sb-link" href="${esc(SH.home)}">${smokeIcon('book')}<span>${esc(SH.name)}’s Smoke Book</span></a></nav><div class="sb-foot"><b>Shared cook</b><span>You are looking at ${esc(SH.name)}’s cook. Nothing here can be changed.</span></div>`
+      : smokeShellNav('friends', `<b>${esc(SH.name)}’s cook</b><span>Shared with you. Nothing here can be changed.</span>`);
     function shellTools() {
+      if (SH) return '';
       if (RP) return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note at ${esc(tstr(RP.at))}, like: opened the lid here" aria-label="Add a note at the moment showing"><button id="bmaddnote">Add note</button></div></section>`;
       return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
         <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>`}</span></section>`;
@@ -982,6 +990,9 @@ ${SMOKE_SHELL_CSS}
     }
     // My review: a card to fill in. Stars, how it ate, and one thing for next time.
     function reviewCard() {
+      if (SH) { const c = RP.cook; if (!c.rating && !c.outcome && !c.next_time) return '';
+        return `<section class="bm-acard bm-review" aria-label="${esc(SH.name)}’s review"><div class="bm-revhead"><h3>${esc(SH.name)}’s review</h3>${c.rating ? `<div class="bm-stars" aria-label="${c.rating} out of 5">${[1, 2, 3, 4, 5].map(n => `<button disabled aria-pressed="${c.rating >= n}">●</button>`).join('')}<span>${c.rating} of 5</span></div>` : ''}</div>
+          ${c.outcome ? `<div class="bm-whtext"><p>${esc(c.outcome).replace(/\n/g, '<br>')}</p></div>` : ''}${c.next_time ? `<p class="bm-sub"><b>Next time:</b> ${esc(c.next_time)}</p>` : ''}</section>`; }
       const c = RP.cook, d = st.after || (st.after = { rating: c.rating || 0, outcome: c.outcome || '', next_time: c.next_time || '' });
       return `<section class="bm-acard bm-review" aria-label="My review"><div class="bm-revhead"><h3>My review</h3>
           <div class="bm-stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" aria-pressed="${d.rating >= n}" aria-label="${n} out of 5">●</button>`).join('')}<span>${d.rating ? d.rating + ' of 5' : 'Not rated yet'}</span></div></div>
@@ -1000,15 +1011,16 @@ ${SMOKE_SHELL_CSS}
     function aiCard() {
       const c = RP.cook, ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
       const paras = t => String(t).split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('');
+      if (SH) return c.review || c.summary ? `<section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div>` : ''}${c.summary ? `<details data-d="summary"${c.review ? '' : ' open'}><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>` : '';
       return `<section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
         <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p>
         ${c.summary ? `<details data-d="summary"><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>`;
     }
     function recipePage() {
       const steps = rpSteps(), t0 = RP.start;
-      return `<section class="bm-acard bm-recipe"><h3>Recipe from this cook</h3><p class="bm-sub">The steps this cook followed. Saving it as a recipe arrives with the cookbook.</p>
+      return `<section class="bm-acard bm-recipe"><h3>${SH ? 'How this cook went' : 'Recipe from this cook'}</h3><p class="bm-sub">${SH ? 'The steps ' + esc(SH.name) + ' followed, in order.' : 'The steps this cook followed. Saving it as a recipe arrives with the cookbook.'}</p>
         <ol class="bm-arecipe">${steps.map(([x, text]) => `<li><b>${esc(dur(x - t0))} in</b><span>${esc(text)}</span></li>`).join('') || '<li>No steps were logged.</li>'}</ol>
-        <p class="bm-arow"><button disabled>Build a recipe</button><button disabled>Update a recipe</button></p></section>`;
+        ${SH ? '' : '<p class="bm-arow"><button disabled>Build a recipe</button><button disabled>Update a recipe</button></p>'}</section>`;
     }
     // Read every line at the moment under the pointer. Edits the page in place, so nothing is redrawn while the pointer moves.
     function wireOver() {
@@ -1063,6 +1075,7 @@ ${SMOKE_SHELL_CSS}
       root.querySelectorAll('[data-rpat]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const jump = st.rpTab !== 'replay'; st.rpTab = 'replay'; seek(+b.dataset.rpat); if (jump) { root.scrollTo?.({ top: 0 }); window.scrollTo?.({ top: 0 }); } }));
       root.querySelectorAll('[data-rpjump]').forEach(b => b.addEventListener('click', () => seek(RP.jump(+b.dataset.rpjump))));
       const end = root.querySelector('[data-rpend]'); if (end) end.addEventListener('click', () => seek(RP.end));
+      root.querySelectorAll('[data-simple]').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('sb_cookview', 'simple'); } catch (e) {} }));
       root.querySelectorAll('[data-after]').forEach(i => i.addEventListener('input', () => { st.after[i.dataset.after] = i.value; st.afterMsg = ''; }));
       root.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.rate; st.after.rating = st.after.rating === n ? 0 : n; st.afterMsg = ''; render(); }));
       const sv = root.querySelector('[data-aftersave]');
@@ -1170,17 +1183,17 @@ ${SMOKE_SHELL_CSS}
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
       if(R){root.dataset.shell='';smokeShellFold();}
-      if(RP)root.dataset.replay='';
+      if(RP)root.dataset.replay='';if(SH)root.dataset.shared='';
       if(animNext){root.dataset.anim='';animNext=false;}else delete root.dataset.anim;
       const alarmsOffBar = R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : '';
       if (R && page() === 'settings') {
         root.innerHTML = `<aside class="sb-side">${smokeShellNav('settings', sideFoot(ageTxt, age > 180, po))}</aside><div class="bm-wrap">${shellTop()}${alarmsOffBar}${settingsPage()}</div>`;
       } else if (RP && st.rpTab !== 'replay') {
-        root.innerHTML = `<aside class="sb-side">${smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>')}</aside><div class="bm-wrap">${shellTop()}${rpTabs()}${st.rpTab === 'recipe' ? recipePage() : overviewPage()}</div>`;
+        root.innerHTML = `<aside class="sb-side">${rpSide()}</aside><div class="bm-wrap">${shellTop()}${rpTabs()}${st.rpTab === 'recipe' ? recipePage() : overviewPage()}</div>`;
         open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]:not([data-keep])`); if (x) x.open = true; });
         wireReplay(); return;
       } else
-      root.innerHTML = `${R ? `<aside class="sb-side">${RP ? smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>') : smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
+      root.innerHTML = `${R ? `<aside class="sb-side">${RP ? rpSide() : smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
         ${R ? `${shellTop()}${RP ? rpTabs() + replayBar() : alarmsOffBar}
         ${R.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px 16px;border-radius:14px">No signal from ${esc(d.name)} since ${esc(tstr(d.since))}</aside>`).join('') || ''}
         ${shellTools()}` : `<header><h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>

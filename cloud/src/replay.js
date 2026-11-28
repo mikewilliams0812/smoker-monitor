@@ -58,7 +58,10 @@ window.SmokeReplay = (() => {
   }
 
   async function load(id) {
-    const d = await fetch('/api/replay/' + encodeURIComponent(id), { cache: 'no-store' }).then(r => r.json());
+    // Three places a cook can come from: this site's own log, a friend's site (f<friend>-<uid>) or this site's public copy (p-<uid>).
+    const fr = /^f(\d+)-([0-9a-f]{24})$/.exec(String(id)), pu = /^p-([0-9a-f]{24})$/.exec(String(id));
+    const from = fr ? '/api/feed/replay?friend=' + fr[1] + '&uid=' + fr[2] : pu ? '/api/public/replay/' + pu[1] : '/api/replay/' + encodeURIComponent(id);
+    const d = await fetch(from, { cache: 'no-store' }).then(r => r.json());
     if (!d || d.error || !d.cook) throw d || {};
     F = d; rowT = d.rows.map(r => Date.parse(r[0])); S = {};
     const put = (dev, ch, t, v) => { const s = S[key(dev, ch)] ??= { t: [], v: [] }; s.t.push(t); s.v.push(v); };
@@ -139,7 +142,7 @@ window.SmokeReplay = (() => {
   }
   // Step to the moment before or after the one showing.
   function jump(dir) { const m = marks().map(x => x.t), all = [F.start, ...m, F.end]; const next = dir > 0 ? all.find(x => x > at + 30000) : [...all].reverse().find(x => x < at - 30000); return next ?? at; }
-  const api = { load, state, lines, facts, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; },
+  const api = { load, state, lines, facts, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; }, get shared() { return F.shared || null; },
     addNote(n) { F.notes.push(n); F.notes.sort((a, b) => a.t - b.t); }, setCook(c) { Object.assign(F.cook, c); } };
   return api;
 })();

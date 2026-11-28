@@ -441,6 +441,7 @@ export default {
       if (p === '/public') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/api/public') { await ensureSchema(env); return json(await publicBook(req, env)); }
       if (p.startsWith('/api/public/recipes/')) { await ensureSchema(env); const r = await publicRecipe(env, p.slice(20)); return json(r || { error: 'That recipe is not public.' }, r ? 200 : 404); }
+      if (p.startsWith('/api/public/replay/')) { await ensureSchema(env); const c = await publicReplay(env, p.slice(19)); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
       if (p.startsWith('/api/public/cooks/')) { await ensureSchema(env); const c = await sharedCook(env, p.slice(18), ['public'], false); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
       if (p.startsWith('/bridge/')) return bridgeRoute(req, env, url, ctx);
       if (p === '/api/unlock' && req.method === 'POST') { await ensureSchema(env); return unlockDevice(req, env, (await req.json().catch(() => ({}))).pin); }
@@ -473,6 +474,7 @@ export default {
       if (p === '/feed') return new Response(FEED_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/api/feed' && req.method === 'GET') { await ensureSchema(env); return json(await feedView(env, url.origin)); }
       if (p === '/api/profile' && req.method === 'GET') { await ensureSchema(env); return json(await myProfile(env, url.origin)); }
+      if (p === '/api/feed/replay' && req.method === 'GET') { await ensureSchema(env); try { return json(await feedReplay(env, Number(url.searchParams.get('friend')), url.searchParams.get('uid'))); } catch (e) { if (dbLimit(e)) throw e; return json({ error: e.message }, 400); } }
       if (p === '/api/feed/badge' && req.method === 'GET') { await ensureSchema(env); return json({ badge: await friendBadge(env) }); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {

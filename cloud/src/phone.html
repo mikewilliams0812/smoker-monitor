@@ -14,7 +14,7 @@ button{font:inherit;color:inherit}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 .screen{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top,0px)}
 .logo{height:40px;width:auto;display:block;flex:none}
-.pad{padding:14px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px}
+.pad{padding:14px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px}.pad>*{min-width:0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
 .top h2{font:800 21px/1.1 var(--head);letter-spacing:.02em;text-transform:uppercase;margin:0;display:flex;align-items:center;gap:8px;min-width:0;text-align:center}
 .top h2 span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -177,12 +177,15 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
 /* REPLAY */
 // RP is the past cook being replayed (null on a live cook). The clock is wherever its timeline is.
 let RP=null,LIVE=null;const clock=()=>RP?RP.at:Date.now();
+// SH is set when the cook on screen is someone else's (a friend's, or this site's public copy): nothing can be changed.
+const SH=()=>RP&&RP.shared||null,SHARED_ID=/^(f\d+|p)-[0-9a-f]{24}$/;
 const AFTER={};
 function applyReplay(){const r=RP.state();D.st=r;D.rows=r.rows.map((x,i)=>[r.rowT[i],x[1],x[2],x[3],x[4]]);D.lastTs=r.latest?r.latest.ts:0;}
 async function openReplay(id){
   try{const P=await SmokeReplay.load(id);if(!RP)LIVE={st:D.st,rows:D.rows,lastTs:D.lastTs};RP=P;const c=P.cook;Object.assign(AFTER,{rating:c.rating||0,outcome:c.outcome||'',next_time:c.next_time||'',msg:''});
     applyReplay();U.tab='home';U.view=null;U.sheet=null;U.edit=false;U.range='all';U.gz=0;U.rpTab='overview';go();}
-  catch(e){toast(e&&e.limit?'The database is at its daily limit. Try again after it resets.':'That cook could not be opened.');}
+  catch(e){if(!D.st&&SHARED_ID.test(String(id))){const pub=String(id)[0]==='p';$('#app').innerHTML='<div style="padding:48px 24px"><h3 class="title" style="margin:0 0 10px">That cook could not be opened</h3><p class="note" style="font-size:16px;line-height:1.5"></p><p><a class="btn" style="display:inline-flex;text-decoration:none" href="'+(pub?'/public':'/feed')+'">Back</a></p></div>';$('#app p').textContent=(e&&e.error)||'It may no longer be shared.';return;}
+    toast(e&&e.limit?'The database is at its daily limit. Try again after it resets.':(e&&e.error)||'That cook could not be opened.');}
 }
 function closeReplay(tab){if(!RP)return;RP=null;if(LIVE){D.st=LIVE.st;D.rows=LIVE.rows;D.lastTs=LIVE.lastTs;LIVE=null;}U.tab=tab||'history';U.view=null;U.sheet=null;try{history.replaceState(null,'','/phone')}catch{}}
 const seek=t=>{RP.seek(t);applyReplay();go();};
@@ -217,18 +220,20 @@ function rpOverview(){
   return `<div class="whnums">${cells.map(([k,v,x,col])=>`<div><span>${col?`<i style="background:${col}"></i>`:''}${esc(k)}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
    <div class="acard ovcard">${ls.length?`<div class="ovkey">${ls.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</div>${chartBox(cfg)}`:'<p class="note">No readings were saved for this cook.</p>'}
     ${marks.length?`<details class="ovmom"><summary>Key moments (${marks.length})</summary><ul class="asteps">${marks.map(li).join('')}</ul></details>`:''}</div>
-   <div class="acard"><div class="lab">My review</div><div class="stars" id="af-rate" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating>=n?'on':''}" data-afrate="${n}" aria-label="${n} out of 5">★</button>`).join('')}<span class="note">${AFTER.rating?AFTER.rating+' of 5':'Not rated yet'}</span></div>
+   ${SH()?`${c.rating||c.outcome||c.next_time?`<div class="acard"><div class="lab">${esc(SH().name)}’s review</div>${c.rating?`<div class="stars" aria-label="${c.rating} out of 5">${[1,2,3,4,5].map(n=>`<button disabled class="${c.rating>=n?'on':''}">★</button>`).join('')}<span class="note">${c.rating} of 5</span></div>`:''}${c.outcome?`<div class="whtext"><p>${esc(c.outcome).replace(/\n/g,'<br>')}</p></div>`:''}${c.next_time?`<p class="note"><b>Next time:</b> ${esc(c.next_time)}</p>`:''}</div>`:''}
+   ${c.review||c.summary?`<div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:''}${c.summary?`<details${c.review?'':' open'}><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`:''}
+   <div class="btns"><a class="btn" style="text-decoration:none" href="${esc(SH().back)}" data-simple>Simple view</a></div>`:`<div class="acard"><div class="lab">My review</div><div class="stars" id="af-rate" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating>=n?'on':''}" data-afrate="${n}" aria-label="${n} out of 5">★</button>`).join('')}<span class="note">${AFTER.rating?AFTER.rating+' of 5':'Not rated yet'}</span></div>
     <label class="f">How it turned out<textarea class="in" id="af-out" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(AFTER.outcome)}</textarea></label>
     <label class="f">Next time (one thing to change)<input class="in" id="af-next" maxlength="300" value="${esc(AFTER.next_time)}" placeholder="Wrap an hour sooner"></label>
     <div class="btns"><button class="btn pri" data-afsave>Save</button>${AFTER.msg?`<span class="note" style="align-self:center">${esc(AFTER.msg)}</span>`:''}</div></div>
    <div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button>
-    ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`;
+    ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`}`;
 }
 function rpRecipe(){
   const steps=rpSteps(),t0=RP.start;
-  return `<div class="acard"><div class="lab">Recipe from this cook</div><p class="note">The steps this cook followed. Saving it as a recipe arrives with the cookbook.</p>
+  return `<div class="acard"><div class="lab">${SH()?'How this cook went':'Recipe from this cook'}</div><p class="note">${SH()?'The steps '+esc(SH().name)+' followed, in order.':'The steps this cook followed. Saving it as a recipe arrives with the cookbook.'}</p>
    <ul class="asteps">${steps.map(([x,text])=>`<li><button data-rpat="${x}"><time>${esc(dur(x-t0))} in</time><span>${esc(text)}</span><span>›</span></button></li>`).join('')||'<li class="note">No steps were logged.</li>'}</ul>
-   <div class="btns"><button class="btn" disabled>Build a recipe</button><button class="btn" disabled>Update a recipe</button></div></div>`;
+   ${SH()?'':'<div class="btns"><button class="btn" disabled>Build a recipe</button><button class="btn" disabled>Update a recipe</button></div>'}</div>`;
 }
 
 // ---------- data ----------
@@ -247,6 +252,7 @@ async function refresh(){
   if(!layoutLoaded){layoutLoaded=true;if(r.phoneLayout?.tiles)layout=r.phoneLayout;}
 }
 async function post(path,body){
+  if(SH())return {error:'This is '+SH().name+'’s cook, so nothing can be changed here.'};
   if(RP&&path!=='/api/notes'&&path!=='/api/cooks/after')return {error:'This is a past cook, so that can’t be changed here.'};
   const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
   let pin=store.get('sm_pin_p','');let res=await send(pin);
@@ -453,7 +459,8 @@ function home(){
     s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
   const list=tiles();
   if(RP)return `<div class="screen home"><div class="pad">
-   <div class="top"><button class="pill" data-rpclose>‹ Past cooks</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span></div>
+   <div class="top"><button class="pill" style="white-space:nowrap" data-rpclose>${SH()?'‹ Back':'‹ Past cooks'}</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span></div>
+   ${SH()?`<p class="note" style="margin:2px 2px 8px">${esc(SH().name)}’s cook. Nothing here can be changed.</p>`:''}
    ${rpTabs()}
    ${U.rpTab==='replay'?`${replayBar()}<div class="grid" id="grid">${list.map(tileHtml).join('')}</div>`:U.rpTab==='recipe'?rpRecipe():rpOverview()}
   </div></div>`;
@@ -624,7 +631,7 @@ function render(){
   let h=U.tab==='home'?(U.view==='grill'?grillPage():U.view?.startsWith('piece:')?piecePage(U.view.slice(6)):U.view?.startsWith('probe|')?probePage(...U.view.split('|').slice(1)):home()):U.tab==='history'?historyPage():U.tab==='devices'?devicesPage():settingsPage();
   const navOn=RP?'history':U.tab;
   if(RP&&U.tab==='home'&&U.view)h=h.replace('<div class="pad">',()=>'<div class="pad">'+replayBar());
-  h+=`<nav class="nav" aria-label="Main">${[['home','Home',I.home],['history','Past cooks',I.hist]].map(t=>`<button class="${navOn===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}<button data-sheet="${RP?'note':'start'}" aria-label="${RP?'Add a note at this moment':S().cook?'Add a piece':'Start a cook'}"><span class="plus">${I.plus}</span></button>${[['devices','Devices',I.dev],['settings','Settings',I.set]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</nav>`;
+  if(!SH())h+=`<nav class="nav" aria-label="Main">${[['home','Home',I.home],['history','Past cooks',I.hist]].map(t=>`<button class="${navOn===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}<button data-sheet="${RP?'note':'start'}" aria-label="${RP?'Add a note at this moment':S().cook?'Add a piece':'Start a cook'}"><span class="plus">${I.plus}</span></button>${[['devices','Devices',I.dev],['settings','Settings',I.set]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</nav>`;
   h+=sheetHtml();if(U.toast)h+=`<div class="toast" role="status">${esc(U.toast)}</div>`;
   app.innerHTML=h;const n=app.querySelector('.screen');n.dataset.key=key;n.scrollTop=keep;
   open.forEach(d=>{const x=app.querySelector(`details[data-d="${d}"]`);if(x)x.open=true});const ns=app.querySelector('.sheet');if(ns)ns.scrollTop=sheetScroll;
@@ -643,6 +650,8 @@ document.addEventListener('click',async e=>{
   if(!t)return;const d=t.dataset;
   if('replay' in d){e.preventDefault();if(suppressClick)return;return openReplay(+d.replay);}
   if(RP){
+    if(SH()&&('rpclose' in d||'tab' in d)){location.href=SH().home;return;}
+    if(SH()&&'sheet' in d&&d.sheet==='note')return;
     if('rpclose' in d){closeReplay('history');go();fetch('/api/cooks').then(r=>r.json()).then(c=>{D.cooks=c;go()}).catch(()=>{});return;}
     if('rptab' in d){U.rpTab=d.rptab;U.range='all';U.gz=0;go();$('#app .screen')?.scrollTo({top:0});return;}
     if('rpjump' in d)return seek(RP.jump(+d.rpjump));
@@ -794,13 +803,16 @@ function smokeDownText(r){
 }
 async function boot(){
   // Opening the phone view on purpose ends a Classic view choice (the "Phone view" button on the classic page).
+  // Someone else's cook (a friend's, or the public copy): open it alone. A visitor has no live page behind it.
+  const pc=new URLSearchParams(location.search).get('cook');
+  if(pc&&SHARED_ID.test(pc)){await openReplay(pc);document.addEventListener('click',e=>{if(e.target.closest?.('[data-simple]'))try{localStorage.setItem('sb_cookview','simple')}catch{}},true);return;}
   if(!/[?&]keep/.test(location.search))store.set('sb_view','phone');
   try{await refresh();}catch(e){const [title,text]=smokeDownText(e.reply);
     $('#app').innerHTML='<div style="padding:48px 24px"><img src="/logo.svg" alt="Smoke Book" width="130" style="display:block;margin-bottom:20px"><h3 class="title" style="margin:0 0 10px"></h3><p class="note" style="font-size:16px;line-height:1.5"></p></div>';
     $('#app h3').textContent=title;$('#app p').textContent=text;setTimeout(boot,e.reply?.limit?60000:5000);return;}
   $('#app').classList.add('first');setTimeout(()=>$('#app').classList.remove('first'),1400);
   render();
-  const pc=new URLSearchParams(location.search).get('cook');if(pc)openReplay(+pc);
+  if(pc)openReplay(+pc);
   setInterval(async()=>{if(RP)return;try{await refresh();render();}catch{}},30000);
   document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&!RP){try{await refresh();render();}catch{}}});
   let lock;const wake=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch{}};document.addEventListener('click',()=>{if(!lock||lock.released)wake()},{passive:true});

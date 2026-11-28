@@ -154,9 +154,12 @@ function threadHtml(i){
   <form class="say" data-comment>${to?`<div class="to">Replying to ${esc(to.name)} <button class="linkbtn" type="button" data-unreply>Cancel</button></div>`:''}
    <div class="in">${face(me())}<input class="field" maxlength="500" placeholder="${to?'Write a reply':'Add a comment'}" aria-label="${to?'Reply to '+esc(to.name):'Comment on '+esc(i.title)}" autocomplete="off"><button class="btn" type="submit">Post</button></div></form></div>`;
 }
+// A finished cook opens in the full Past Cook view (graph you can scrub, notes, reviews) unless this device chose the simple page.
+const wantSimple=()=>{try{return localStorage.getItem('sb_cookview')==='simple'}catch{return false}};
+const fullCook=(friend,uid,ownId)=>{const id=friend?'f'+friend+'-'+uid:ownId;if(!id)return '';let ph=false;try{ph=matchMedia('(max-width:700px)').matches}catch{}return (ph?'/phone':'/')+'?cook='+id};
 function postHtml(i){
  const d=i.data||{},own=!i.friend_id,k=keyOf(i),n=(i.likes||[]).length,nc=(i.comments||[]).length,ring=F.like||'smoke ring';
- const open=i.kind==='idea'?'':i.kind==='recipe'&&own?(i.own_recipe_id?'/cookbook#recipe-'+i.own_recipe_id:''):`#${i.kind}-${i.friend_id}-${i.uid}`;
+ const open=i.kind==='idea'?'':i.kind==='recipe'&&own?(i.own_recipe_id?'/cookbook#recipe-'+i.own_recipe_id:''):(i.kind==='cook'&&d.ended_at&&(own||!wantSimple())&&fullCook(i.friend_id,i.uid,i.own_cook_id))||`#${i.kind}-${i.friend_id}-${i.uid}`;
  const verb=i.kind==='recipe'?'Recipe':i.kind==='cook'?(d.ended_at?'Cook':'Cooking now'):'Idea for Smoke Book';
  const f=F.friends.find(x=>x.id===i.friend_id),place=own?F.me.place:f?.place;
  const media=i.kind==='cook'?sparkSvg(d.spark,i.title):'';
@@ -361,11 +364,13 @@ async function cook(friend,uid){
  const d=await post('/api/feed/item',{friend,kind:'cook',uid});if(d.error)throw d;
  $('#app').innerHTML=topBar(true)+`
  <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">From ${esc(d.friend)}’s Smoke Book · ${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
-  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
+  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}
+  ${friend&&d.ended_at?`<div class="row"><a class="btn go" id="fullcook" href="${fullCook(friend,uid)}">See the full cook</a></div><div class="small muted">The full view lets you scrub through the whole cook: every reading, note and review.</div>`:''}</div></div>
  ${(d.rows||[]).length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
  ${(d.pieces||[]).length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}${[p.rub,p.binder&&'binder: '+p.binder,p.brine&&'brine: '+p.brine,p.injection&&'injected: '+p.injection,p.sauce&&'sauce: '+p.sauce].filter(Boolean).map(x=>' · '+esc(x)).join('')}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
  ${(d.notes||[]).length?`<div class="sec"><h2>Notes along the way</h2><div>${d.notes.map(n=>`<div class="line" style="justify-content:flex-start;align-items:baseline"><span class="small muted" style="white-space:nowrap">${new Date(n.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span><span>${esc(n.text)}</span></div>`).join('')}</div></div>`:''}
  ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
+ const fc=$('#fullcook');if(fc)fc.onclick=()=>{try{localStorage.setItem('sb_cookview','full')}catch{}};
  window.scrollTo(0,0);if((d.rows||[]).length>2)graph(d);
 }
 function graph(gr){

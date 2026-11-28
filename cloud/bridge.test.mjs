@@ -100,10 +100,43 @@ const fid0=df.friends[0].id;
 const fullCook=await j(DAD,'/api/feed/item',{body:{friend:fid0,kind:'cook',uid:ck.uid}});
 assert.equal(fullCook.notes[0].text,'Spritzed, lid open 1 min');assert.ok(fullCook.rows.length>20&&fullCook.rows.length<=31);assert.equal(fullCook.pieces[0].target,203);assert.equal(fullCook.id,undefined);
 assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404,'a Friends cook is not public');
+// The same cook in the full Past Cook view: one request to Mike's site, the whole cook comes back, and nothing private rides along.
+MIKE.db.prepare('UPDATE cooks SET review=?,review_at=?,next_time=? WHERE id=1').run('Pit held steady. Wrap sooner.',t0+6*3600e3,'Wrap at 165');
+MIKE.db.prepare('INSERT INTO events(ts,text) VALUES(?,?)').run(t0+1800e3,'Alarm: pit low');MIKE.db.prepare('INSERT INTO events(ts,text) VALUES(?,?)').run(t0+1900e3,'Friend removed: Somebody');
+calls=[];
+const rp=await j(DAD,'/api/feed/replay?friend='+fid0+'&uid='+ck.uid);
+assert.deepEqual(calls,['GET mike.example.com/bridge/v1/replay/'+ck.uid]);
+assert.equal(rp.format,2);assert.equal(rp.cook.title,'Sunday ribs');assert.equal(rp.cook.id,0);assert.equal(rp.cook.review,'Pit held steady. Wrap sooner.');assert.equal(rp.cook.next_time,'Wrap at 165');
+assert.equal(rp.notes[0].text,'Spritzed, lid open 1 min');assert.ok(rp.rows.length>=60,'every reading, not the small card graph');assert.equal(rp.pieces[0].name,'Rack 1');assert.equal(rp.pieces[0].cook_id,0);
+assert.deepEqual(rp.shared,{kind:'friend',name:'Mike',back:'/feed#cook-'+fid0+'-'+ck.uid,home:'/feed'});
+assert.deepEqual(rp.events.map(e=>e.text),['Alarm: pit low'],'log lines about friends and the lock stay home');
+assert.ok((rp.primaryId==null||/^d\d+$/.test(rp.primaryId))&&!JSON.stringify(rp).includes(MIKE.env.TW_API_KEY)&&rp.settings.pushover===undefined&&rp.settings.ntfyTopic===undefined,'no device ids, keys or phone-alert settings cross');
+assert.match((await j(DAD,'/api/feed/replay?friend='+fid0+'&uid='+'9'.repeat(24))).error,/not shared any more|not found/);
+assert.equal((await call(DAD,'/api/feed/replay?friend='+fid0+'&uid='+ck.uid,{pin:false})).status,200,'reading a shared cook needs no PIN while the public page is off');
+assert.equal((await call(MIKE,'/bridge/v1/replay/'+ck.uid,{pin:false})).status,403,'only a friend can ask the bridge for it');
+assert.equal((await call(MIKE,'/api/public/replay/'+ck.uid,{pin:false})).status,404,'a Friends cook has no public copy');
+// A site answering with junk: markup and odd keys are dropped before the page sees them.
+{const real=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({format:2,cook:{title:'<b>T</b>',id:55,started_at:1,ended_at:2},start:1,end:2,primaryId:'<img src=x onerror=alert(1)>',rows:[['2026-01-01T00:00:00.000Z',200,null,null,null]],samples:[],pieces:[{id:1,name:'P',cut:'ribs',probes:[{device_id:'javascript:alert(1)',channel:2}]}],'<script>':1,shared:{kind:'public',home:'https://evil.example.com'}}),{status:200});
+ const bad=await j(DAD,'/api/feed/replay?friend='+fid0+'&uid='+ck.uid);globalThis.fetch=real;
+ assert.equal(bad.primaryId,null);assert.equal(bad.pieces[0].probes[0].device_id,null);assert.equal(bad['<script>'],undefined);assert.equal(bad.cook.id,0);assert.equal(bad.shared.home,'/feed','where Back goes is set here, never by the other site');assert.equal(bad.cook.title,'<b>T</b>','text stays text; the page escapes it');}
 await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'public'}});
 const pubCook=await j(MIKE,'/api/public/cooks/'+ck.uid,{pin:false});assert.equal(pubCook.title,'Sunday ribs');assert.deepEqual(pubCook.notes,[]);assert.ok(pubCook.rows.length>20);
 assert.deepEqual((await j(MIKE,'/api/public',{pin:false})).cooks.map(c=>c.title),['Sunday ribs']);
+// The public copy of the full view: readings, pieces and the outcome, but no notes, no log and no AI review.
+const prp=await j(MIKE,'/api/public/replay/'+ck.uid,{pin:false});
+assert.equal(prp.cook.title,'Sunday ribs');assert.equal(prp.cook.outcome,'Best yet');assert.deepEqual(prp.notes,[]);assert.deepEqual(prp.events,[]);assert.equal(prp.cook.review,undefined);assert.equal(prp.cook.notes,undefined);assert.deepEqual(prp.smoker.profile,[]);
+assert.ok(Object.values(prp.settings.ch).every(c=>c.low==null&&c.high==null&&c.hardHigh==null&&c.hardLow==null),'alarm limits are not public');assert.equal(prp.pieces[0].notes,'');
+assert.equal(prp.shared.kind,'public');assert.equal(prp.shared.home,'/public');assert.ok(prp.rows.length>=60);assert.ok(!JSON.stringify(prp).includes('Spritzed'));
+// With the public page on, a visitor can open that one cook in the full view and still nothing else.
+await j(MIKE,'/api/access',{body:{public:true}});
+assert.match(await (await call(MIKE,'/?cook=p-'+ck.uid,{pin:false})).text(),/SmokeReplay/,'the full view loads for a visitor');
+assert.match(await (await call(MIKE,'/phone?cook=p-'+ck.uid,{pin:false})).text(),/SmokeReplay/);
+assert.ok(!/SmokeReplay/.test(await (await call(MIKE,'/?cook=1',{pin:false})).text()),'a cook by its number stays locked');
+assert.equal((await call(MIKE,'/api/replay/1',{pin:false})).status,401);assert.equal((await call(MIKE,'/api/state',{pin:false})).status,401);
+assert.equal((await call(MIKE,'/api/feed/replay?friend=0&uid='+ck.uid,{pin:false})).status,401);
+await j(MIKE,'/api/access',{body:{public:false}});
 await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'private'}});
+assert.equal((await call(MIKE,'/api/public/replay/'+ck.uid,{pin:false})).status,404,'made private, the public copy is gone at once');
 assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404);
 assert.match((await j(DAD,'/api/feed/item',{body:{friend:fid0,kind:'cook',uid:ck.uid}})).error,/not shared any more/);
 assert.ok(!(await j(DAD,'/api/feed/refresh',{body:{}})).feed.items.some(i=>i.kind==='cook'),'unshared things leave the feed on the next Refresh');

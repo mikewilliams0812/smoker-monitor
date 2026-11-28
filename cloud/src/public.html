@@ -80,7 +80,8 @@ async function cook(uid){
  document.title=d.title+' · Smoke Book';
  $('#app').innerHTML=head(true)+`
  <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
-  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
+  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}
+  ${d.ended_at?`<div class="row"><a class="btn go" href="${(()=>{let ph=false;try{ph=matchMedia('(max-width:700px)').matches}catch{}return (ph?'/phone':'/')+'?cook=p-'+esc(uid)})()}">See the full cook</a></div><div class="small muted">Scrub through the whole cook, reading by reading.</div>`:''}</div></div>
  ${d.rows.length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
  ${d.pieces.length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
  ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;

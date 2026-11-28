@@ -39,11 +39,11 @@ async function bridgeSign(key, method, path, time, body) {
   return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(method + '\n' + path + '\n' + time + '\n' + (body || ''))));
 }
 // One signed request to a friend's site.
-async function bridgeCall(friend, method, path, body) {
+async function bridgeCall(friend, method, path, body, wait = 8000) {
   const time = Date.now(), text = body === undefined ? '' : JSON.stringify(body);
   let res;
   try {
-    res = await fetch(friend.url + path, { method, headers: { 'content-type': 'application/json', 'x-sb-pair': friend.pair, 'x-sb-time': String(time), 'x-sb-sign': await bridgeSign(friend.key, method, path, time, text) }, body: text || undefined, signal: AbortSignal.timeout(8000), redirect: 'error' });
+    res = await fetch(friend.url + path, { method, headers: { 'content-type': 'application/json', 'x-sb-pair': friend.pair, 'x-sb-time': String(time), 'x-sb-sign': await bridgeSign(friend.key, method, path, time, text) }, body: text || undefined, signal: AbortSignal.timeout(wait), redirect: 'error' });
   } catch { throw Error('Could not reach ' + friend.name + '\'s Smoke Book.'); }
   const out = await res.json().catch(() => null);
   if (res.status === 403) throw Error(out?.error && out.error !== NOT_FRIEND ? out.error : path === '/bridge/v1/accept' ? 'That invite is no longer good. Ask ' + friend.name + ' for a new code.' : friend.name + '\'s Smoke Book no longer has you as a friend.');
@@ -172,6 +172,7 @@ async function setCookShare(env, cookId, visibility) {
   const spark = visibility === 'private' ? null : await cookSpark(env, cook), now = Date.now();
   await env.DB.prepare('INSERT INTO cook_shares(cook_id,uid,visibility,updated_at,spark,spark_at) VALUES(?,?,?,?,?,?) ON CONFLICT(cook_id) DO UPDATE SET visibility=excluded.visibility,updated_at=excluded.updated_at,spark=COALESCE(excluded.spark,spark),spark_at=excluded.spark_at')
     .bind(cookId, recipeUid(), visibility, now, spark ? JSON.stringify(spark) : null, now).run();
+  publicReplayCache.delete(env.DB); // a cook made private stops being public right away
   return { ok: true, id: cookId, title: cook.title, visibility };
 }
 // A cook that ends becomes a post for friends on its own, unless the owner turned that off or already chose for this cook.
@@ -248,6 +249,76 @@ async function sharedCook(env, uid, levels, withNotes = true) {
   const notes = withNotes ? (await env.DB.prepare('SELECT ts,text FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts,id LIMIT 200').bind(s.started_at, end).all()).results : [];
   return { format: BRIDGE_FORMAT, uid, title: s.title, started_at: s.started_at, ended_at: s.ended_at, rating: s.rating, outcome: s.outcome || '', next_time: s.next_time || '', pieces, notes, rows };
 }
+// A shared cook as the Past Cook view needs it (format 2): every reading, the pieces and their probes, the settings
+// changes, and for friends the notes, the log and the reviews. It is the same body the owner's own past cook loads,
+// with what must stay home taken out: database ids are renumbered from 1, thermometer ids become d1, d2, and the
+// settings carry only the probe names and limits. The public copy also leaves out notes, the log, the AI review and
+// the "next time" line, which are written for the cook and their friends.
+const REPLAY_FORMAT = 2;
+// The public copy keeps each probe's name and target but not the owner's alarm limits, and leaves out what was typed about a piece.
+const pubCh = ch => Object.fromEntries(Object.entries(ch || {}).map(([k, c]) => [k, { name: c.name, role: c.role, on: c.on, target: c.target ?? null, hardLow: null, low: null, high: null, hardHigh: null }]));
+const PUBLIC_PIECE_BLANK = { notes: '', rub: null, binder: null, brine: null, injection: null, spritz: null, sauce: null, seasoned_when: null };
+async function sharedReplay(env, uid, levels, full) {
+  if (!UID.test(uid || '')) return null;
+  const s = await env.DB.prepare(`SELECT cook_id FROM cook_shares WHERE uid=? AND visibility IN (${levels.map(() => '?').join(',')})`).bind(uid, ...levels).first();
+  const d = s && await replayData(env, s.cook_id);
+  if (!d) return null;
+  const dev = new Map(), devId = id => { if (id == null) return null; if (!dev.has(id)) dev.set(id, 'd' + (dev.size + 1)); return dev.get(id); };
+  devId(d.primaryId);
+  const pid = new Map(d.pieces.map((p, i) => [p.id, i + 1]));
+  const probe = pc => x => ({ ...x, id: undefined, piece_id: pc, device_id: devId(x.device_id) });
+  const { id, notes, review, review_at, summary, ...cook } = d.cook;
+  const S = d.settings || {};
+  const quiet = t => !/smoke book|friend|invite|pin\b|key\b/i.test(t);
+  return {
+    format: REPLAY_FORMAT, by: (await cookbookProfile(env)).name,
+    cook: { ...cook, id: 0, ...(full ? { notes, review, review_at, summary } : {}) },
+    start: d.start, end: d.end,
+    settings: { ch: full ? S.ch : pubCh(S.ch), sustainMin: S.sustainMin, staleMin: S.staleMin, flameout: S.flameout, v4: S.v4, health: S.health },
+    primaryId: devId(d.primaryId), primaryLabel: 'Smoker', pit: d.pit ? { device_id: devId(d.pit.device_id), channel: d.pit.channel } : null,
+    devices: d.devices.map((x, i) => { const label = full ? x.label : 'Thermometer ' + (i + 1); return { id: devId(x.id), name: label, signals: x.signals, label }; }),
+    rows: d.rows, samples: d.samples.map(([a, ch, t, v]) => [devId(a), ch, t, v]),
+    pieces: d.pieces.map(p => ({ ...p, ...(full ? {} : PUBLIC_PIECE_BLANK), id: pid.get(p.id), cook_id: 0, probes: p.probes.map(probe(pid.get(p.id))), past_probes: (p.past_probes || []).map(probe(pid.get(p.id))) })),
+    notes: full ? d.notes.map((n, i) => ({ ...n, id: i + 1 })) : [], events: full ? d.events.filter(e => quiet(e.text)).map((e, i) => ({ ...e, id: i + 1 })) : [],
+    setpoints: d.setpoints.map((p, i) => ({ ...p, id: i + 1 })), setpointStats: d.setpointStats,
+    smoker: d.smoker ? { active: 1, name: d.smoker.name, list: [{ id: 1, name: d.smoker.name }], profile: full ? d.smoker.profile : [] } : null,
+    cutProfiles: d.cutProfiles, pinRequired: false,
+  };
+}
+// A replay that came from another site is rebuilt value by value before a page here draws it. Words are kept only under
+// the keys that hold words (the pages escape those); anything else has to be a number, a yes or no, or a short plain token.
+const REPLAY_TEXT = new Set(['title', 'name', 'text', 'outcome', 'next_time', 'review', 'summary', 'notes', 'label', 'cut', 'rub', 'binder', 'brine', 'injection', 'spritz', 'sauce', 'seasoned_when', 'wrap_plan', 'by', 'note']);
+function cleanReplay(v, key = '', depth = 0) {
+  if (v == null || typeof v === 'boolean') return v ?? null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') return REPLAY_TEXT.has(key) ? v.slice(0, 6000) : /^[\w .,:+\/-]{0,80}$/.test(v) ? v : null;
+  if (depth > 6) return null;
+  if (Array.isArray(v)) return v.slice(0, 30000).map(x => cleanReplay(x, key, depth + 1));
+  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => /^[\w -]{1,40}$/.test(k)).slice(0, 200).map(([k, x]) => [k, cleanReplay(x, k, depth + 1)]));
+  return null;
+}
+// A friend's shared cook, fetched from their site when it is opened in the Past Cook view. One request.
+async function feedReplay(env, friendId, uid) {
+  const f = await feedFriend(env, friendId);
+  if (!UID.test(uid || '')) throw Error('That cook was not found.');
+  const d = cleanReplay(await bridgeCall(f, 'GET', '/bridge/v1/replay/' + uid, undefined, 15000));
+  if (!d || !d.cook || !Array.isArray(d.rows) || !Array.isArray(d.samples) || !Array.isArray(d.pieces)) throw Error(f.name + '\'s Smoke Book runs an older version that cannot show the whole cook yet.');
+  for (const k of ['notes', 'events', 'setpoints', 'devices']) if (!Array.isArray(d[k])) d[k] = [];
+  d.cook.id = 0; d.pinRequired = false;
+  d.shared = { kind: 'friend', name: f.name, back: '/feed#cook-' + f.id + '-' + uid, home: '/feed' };
+  return d;
+}
+// The public copy is the same for every visitor, so it is kept for five minutes: a busy public page costs no extra reads.
+const publicReplayCache = new WeakMap();
+async function publicReplay(env, uid) {
+  const m = publicReplayCache.get(env.DB) || new Map(); publicReplayCache.set(env.DB, m);
+  const hit = m.get(uid); if (hit && Date.now() - hit.at < 5 * 60000) return hit.d;
+  const d = await sharedReplay(env, uid, ['public'], false);
+  if (d) d.shared = { kind: 'public', name: d.by, back: '/public#c-' + uid, home: '/public' };
+  if (m.size > 20) m.clear();
+  m.set(uid, { at: Date.now(), d });
+  return d;
+}
 // One small ping to some friends. Their site only lights a badge; it does not fetch anything.
 async function pingFriends(env, friends, text) {
   await Promise.all(friends.map(f => bridgeCall(f, 'POST', '/bridge/v1/ping', { text: String(text).slice(0, 120) }).catch(() => null)));
@@ -314,7 +385,8 @@ async function feedView(env, origin = '') {
   });
   // This cook's own posts sit in the same feed, so they can read and answer what friends said.
   const ids = new Map((await env.DB.prepare("SELECT id,uid FROM recipes WHERE visibility IN ('friends','public')").all()).results.map(r => [r.uid, r.id]));
-  const mine = (await sharedItems(env, ['friends', 'public'], 60, 0, origin)).map(i => ({ friend_id: 0, friend: me.name || 'You', photo: me.photo, avatar: me.avatar, site: origin, ...i, saved_recipe_id: null, own_recipe_id: i.kind === 'recipe' ? ids.get(i.uid) || null : null }));
+  const cookIds = new Map((await env.DB.prepare("SELECT cook_id,uid FROM cook_shares WHERE visibility IN ('friends','public')").all()).results.map(r => [r.uid, r.cook_id]));
+  const mine = (await sharedItems(env, ['friends', 'public'], 60, 0, origin)).map(i => ({ friend_id: 0, friend: me.name || 'You', photo: me.photo, avatar: me.avatar, site: origin, ...i, saved_recipe_id: null, own_recipe_id: i.kind === 'recipe' ? ids.get(i.uid) || null : null, own_cook_id: i.kind === 'cook' ? cookIds.get(i.uid) || null : null }));
   const fresh = ((await env.DB.prepare('SELECT COUNT(*) AS n FROM likes WHERE seen=0').first())?.n || 0) + ((await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE seen=0').first())?.n || 0);
   if (fresh) await env.DB.batch([env.DB.prepare('UPDATE likes SET seen=1 WHERE seen=0'), env.DB.prepare('UPDATE comments SET seen=1 WHERE seen=0')]);
   badgeCache.delete(env.DB);
@@ -447,6 +519,7 @@ async function bridgeRoute(req, env, url, ctx) {
     return r ? json({ format: BRIDGE_FORMAT, uid: r.uid, version: r.version, photo: r.photo, recipe: r.recipe }) : json({ error: 'That recipe is not shared any more.' }, 404);
   }
   if (p.startsWith('/bridge/v1/cook/') && req.method === 'GET') { const c = await sharedCook(env, p.slice(16), ['friends', 'public']); return c ? json(c) : json({ error: 'That cook is not shared any more.' }, 404); }
+  if (p.startsWith('/bridge/v1/replay/') && req.method === 'GET') { const c = await sharedReplay(env, p.slice(18), ['friends', 'public'], true); return c ? json(c) : json({ error: 'That cook is not shared any more.' }, 404); }
   if (req.method === 'POST' && ['/bridge/v1/like', '/bridge/v1/comment', '/bridge/v1/comment/delete'].includes(p)) {
     const kind = body.kind, uid = body.uid, title = await sharedTitle(env, kind, uid);
     if (title == null) return json({ error: 'That is not shared any more.' }, 404);
