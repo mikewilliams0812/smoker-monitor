@@ -11,6 +11,7 @@
 - **Post page** (`/feed#post`, the Post button). Sharing a cook is a short scroll list with a small Private / Friends / Public switch on each cook; Public takes a second tap. Ideas moved here too. Why: the owner found the share list chaotic and the You tab too long. The You tab is now only the profile, the stats board and your posts.
 - **Cooks post to friends when they end**, with one ping, unless "Post new cooks to friends when they end" is switched off (`share_cooks` in the profile, `autoShareCook`). A choice already made for a cook is kept. Why: the owner asked for Friends to be the default.
 - **Three little guys** are the default faces (`guySvg` in `recipe-view.js`, numbers 1 to 3). Pick one under Edit profile; with none picked the page chooses from the name. A photo sits on top. The number crosses the bridge as `avatar`.
+- **Recipe and dashboard, back and forth, while cooking.** A cook started from a recipe shows a Recipe line on the phone and a Recipe button on the desktop top bar. The recipe page shows "Back to the cook" in place of "Cook this" while that cook runs. Why: the owner wants to flip between the two during a cook, not be walked through steps. `/api/state` gains `cookRecipe` (one row, only while a cook runs).
 - The stamps table (`reactions`) from 9.11 is no longer used. 9.11 was never deployed, so there is nothing to move.
 - Tests: `cloud/bridge.test.mjs` now runs three sites (a friend of a friend) and covers rings, comments, replies, deletes, pings, profiles, photos and stats.
 

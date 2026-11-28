@@ -364,6 +364,7 @@ function home(){
     a.length&&!off?`<button class="banner alarm" data-sheet="alarms"><span>${esc(a[0])}${a.length>1?' (+'+(a.length-1)+' more)':''}</span><span>›</span></button>`:'',
     off?`<button class="banner gold" data-sheet="alarms"><span>All alarms are off ${off.until?'until '+esc(fmtT(off.until)):'until you turn them back on'}</span><span>›</span></button>`:'',
     ...(s.staleDevices||[]).map(d=>`<div class="banner"><span>No signal from ${esc(d.name)} since ${esc(fmtT(d.since))}</span></div>`),
+    s.cookRecipe&&c?`<a class="banner" href="/cookbook#recipe-${s.cookRecipe.id}" style="text-decoration:none"><span>Recipe: ${esc(s.cookRecipe.title)}</span><span>›</span></a>`:'',
     s.endPrompt&&c?`<button class="banner" data-sheet="finish"><span>Looks like the cook is over. Finish it?</span><span>›</span></button>`:'',
     s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
   const list=tiles();

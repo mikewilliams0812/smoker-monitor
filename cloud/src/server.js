@@ -298,6 +298,8 @@ async function state(env, since) {
     staleDevices: await kvGet(env,'staleDevices',[]),
     smoker: smokerView(await smokerBook(env)),
     friendsBadge: await friendBadge(env),
+    // The recipe this cook was started from, so the dashboard can offer the way back to it. One row, only while cooking.
+    cookRecipe: cook ? await env.DB.prepare('SELECT r.id,r.title FROM recipe_cooks rc JOIN recipes r ON r.id=rc.recipe_id WHERE rc.cook_id=?').bind(cook.id).first() : null,
     grill: await grillState(env), phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };

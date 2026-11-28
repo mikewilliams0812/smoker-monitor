@@ -95,6 +95,8 @@ assert.ok((await json('/api/recipes')).recipes[0].photo);
 const started=await json('/api/recipes/cook',{id:r.id});assert.equal(started.pieces,1);assert.equal(started.version,2);
 const pieces=db.prepare('SELECT name,cut,target FROM pieces WHERE cook_id=?').all(started.cook.id);assert.deepEqual(pieces.map(p=>({...p})),[{name:'Belly',cut:'pork belly',target:200}]);
 assert.equal((await call('/api/recipes/cook',{id:r.id})).status,400,'one cook at a time');
+// While it cooks, the dashboard knows which recipe it came from, and the recipe page shows the cook as running.
+assert.deepEqual((await json('/api/state')).cookRecipe,{id:r.id,title:(await json('/api/recipes/'+r.id)).title});assert.ok((await json('/api/recipes/'+r.id)).cooks.some(c=>!c.ended_at));
 assert.equal((await json('/api/recipes/'+r.id)).cooks.length,2);
 // Connector.
 assert.equal((await tool('list_recipes')).recipes.length,1);
