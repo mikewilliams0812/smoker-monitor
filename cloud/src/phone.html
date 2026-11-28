@@ -166,7 +166,7 @@ const I={
  pull:svg('<path d="M12 19V6M6 11l6-6 6 6"/>'),note:svg('<path d="M5 4h14v12l-4 4H5z"/><path d="M9 9h6M9 13h4"/>'),bell:svg('<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/>'),
  cow:svg('<path d="M5 8c-2 0-2-3 0-3M19 8c2 0 2-3 0-3M6 7h12l1 6-2 6H7l-2-6z"/><path d="M9 16h6"/>'),pig:svg('<ellipse cx="12" cy="13" rx="8" ry="6"/><ellipse cx="12" cy="14" rx="3" ry="2"/><path d="M6 8L5 5l3 2M18 8l1-3-3 2"/>'),
  bird:svg('<path d="M8 20l1-5a5 5 0 1 1 7-5l3 1-3 1c0 4-3 5-5 5l1 3"/>'),man:svg('<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>'),fish:svg('<path d="M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l3-3v6z"/>'),
- saus:svg('<path d="M5 17C3 13 9 5 15 5c3 0 5 3 3 5-3 3-7 2-9 8-1 2-3 1-4-1z"/>'),chat:svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+ saus:svg('<path d="M5 17C3 13 9 5 15 5c3 0 5 3 3 5-3 3-7 2-9 8-1 2-3 1-4-1z"/>'),chat:svg('<path d="M4 5h16v11H9l-5 4z"/>'),eye:svg('<path d="M2.5 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="2.800"/>'),friends:svg('<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.300 3-5 6-5s5.400 1.700 6 5"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.800c2 .6 3.200 2.200 3.600 4.700"/>'),book:svg('<path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/><path d="M9 8.5h5.5"/>'),
 };
 const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const deg=v=>v==null||!isFinite(v)?'—':Math.round(v)+'°';
@@ -232,6 +232,8 @@ function rpRecipe(){
 }
 
 // ---------- data ----------
+// How a piece was seasoned: [column on the piece, label, name the server takes, example].
+const SEASON=[['rub','Rub or seasoning','rub','Money rub, heavy on the fat side'],['binder','Binder','binder','Yellow mustard'],['brine','Brine or marinade','brine','Dry brine overnight'],['injection','Injection','injection','Apple juice and butter'],['spritz','Spritz or mop','spritz','Apple cider vinegar, every hour'],['sauce','Sauce or glaze','sauce','Thin coat for the last 30 min'],['seasoned_when','When it went on','when','The night before']];
 const D={rows:[],lastTs:0,st:null,cooks:null,therm:null};
 const U={tab:'home',view:null,sheet:null,toast:null,edit:false,range:'all',gz:0,allNotes:false,swOpen:null,editId:null,hq:'',err:null};
 async function refresh(){
@@ -384,7 +386,7 @@ const ring=(v,set)=>{const c=2*Math.PI*48,f=v==null?0:Math.max(.02,Math.min(1,v/
 // ---------- home tiles ----------
 // A tile is {k: key, s: size}. Sizes on the 4-column grid: S 1x1, M 2x2, W 4 wide x 2, L 4 wide x 1.
 // Every feature gets its own tile kind here, so it can be placed and sized on its own. New feature: add its kind, sizes, tileHtml branch and addtile row.
-const SIZES={grill:['W','M','S','L'],piece:['M','W','L','S'],probe:['S','M','L'],wrapped:['S','L'],pulled:['S','L'],addnote:['S','L'],pellets:['L','M','S'],claude:['L','S'],alarms:['S','L','M'],notes:['W','M'],plan:['L','M']};
+const SIZES={grill:['W','M','S','L'],piece:['M','W','L','S'],probe:['S','M','L'],wrapped:['S','L'],pulled:['S','L'],addnote:['S','L'],pellets:['L','M','S'],claude:['L','S'],cookbook:['S','L'],friends:['S','L'],public:['S','L'],alarms:['S','L','M'],notes:['W','M'],plan:['L','M']};
 const ACTS={wrapped:['wrap','Wrapped','wrapped'],pulled:['pull','Pulled','pulled'],addnote:['note','Note','note']};
 const SIZE_NAME={S:'Small',M:'Medium',W:'Wide',L:'Strip'};
 const kind=k=>k.split(':')[0];
@@ -422,6 +424,9 @@ function tileHtml(t){
   else if(ACTS[k]){const a=ACTS[k];attr=`data-sheet="${a[2]}"`;inner=z==='L'?`${I[a[0]]}<span style="font-weight:600">${a[1]}</span><span class="sub" style="flex:1;text-align:right">${k==='addnote'?'Logged with the time':'Pick the piece'}</span>`:`${I[a[0]]}<span class="lab">${a[1]}</span>`;}
   else if(k==='pellets'){const g=s.grill;attr='data-go="grill"';const v=g?.pellets;
     inner=z==='L'?`<span class="lab" style="flex:1">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`:z==='M'?`<div class="lab">Pellets</div><div class="big">${v==null?'—':v+'%'}</div><div><div class="bar"><i style="width:${v||0}%"></i></div><div class="sub" style="margin-top:6px">${v==null?'No pellet sensor':v<20?'Getting low':'Good'}</div></div>`:`<span class="lab">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`;}
+  else if(k==='public'){attr='data-public';inner=z==='L'?`${I.eye}<span style="font-weight:600">Public view</span><span class="sub" style="flex:1;text-align:right">What anyone sees</span>`:`${I.eye}<span class="lab">Public</span>`;}
+  else if(k==='friends'){const nb=D.st?.friendsBadge?'<i style="width:9px;height:9px;border-radius:50%;background:var(--ember);flex:none" aria-label="Something new"></i>':'';attr='data-friends';inner=z==='L'?`${I.friends}<span style="font-weight:600">Friends</span>${nb}<span class="sub" style="flex:1;text-align:right">${D.st?.friendsBadge?'Something new':'What friends shared'}</span>`:`${I.friends}<span class="lab">Friends</span>${nb}`;}
+  else if(k==='cookbook'){attr='data-cookbook';inner=z==='L'?`${I.book}<span style="font-weight:600">Cookbook</span><span class="sub" style="flex:1;text-align:right">Your recipes</span>`:`${I.book}<span class="lab">Cookbook</span>`;}
   else if(k==='claude'){cls+=' claude';attr='data-claude';inner=z==='L'?`${I.chat}<span>Ask Claude how it's going</span>`:`${I.chat}<span class="lab">Claude</span>`;}
   else if(k==='alarms'){const a=alarmList(),off=alarmsOff();attr='data-sheet="alarms"';const txt=off?'All alarms off':a.length?a[0]:'No alarms';
     if(a.length&&!off)cls+='" style="background:var(--maroon);border-color:var(--maroon)';
@@ -443,6 +448,7 @@ function home(){
     a.length&&!off?`<button class="banner alarm" data-sheet="alarms"><span>${esc(a[0])}${a.length>1?' (+'+(a.length-1)+' more)':''}</span><span>›</span></button>`:'',
     off?`<button class="banner gold" data-sheet="alarms"><span>All alarms are off ${off.until?'until '+esc(fmtT(off.until)):'until you turn them back on'}</span><span>›</span></button>`:'',
     ...(s.staleDevices||[]).map(d=>`<div class="banner"><span>No signal from ${esc(d.name)} since ${esc(fmtT(d.since))}</span></div>`),
+    s.cookRecipe&&c?`<a class="banner" href="/cookbook#recipe-${s.cookRecipe.id}" style="text-decoration:none"><span>Recipe: ${esc(s.cookRecipe.title)}</span><span>›</span></a>`:'',
     s.endPrompt&&c?`<button class="banner" data-sheet="finish"><span>Looks like the cook is over. Finish it?</span><span>›</span></button>`:'',
     s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
   const list=tiles();
@@ -479,6 +485,7 @@ function piecePage(id){
    <details data-d="probes"><summary>Probes on this piece (${p.spots?.length||0})</summary><ul>${(p.spots||[]).map(q=>`<li>${esc(q.spot)}: ${deg(q.value)}${p.spots.length>1&&q.channel===p.low.channel&&q.device_id===p.low.device_id?' (coolest, the one we go by)':''}</li>`).join('')||'<li>No probe assigned</li>'}</ul></details>
    <details data-d="notes" open><summary>Notes on this graph</summary><div id="gpins">${pinList()}</div><p><button class="btn" data-sheet="note">Add a note</button></p></details>
    <details data-d="more"><summary>Target, rest, rub and other details</summary><p>Target ${p.target}°, start probing at ${p.probe_tender_start}°, planned rest ${p.planned_rest??'—'} min, wrap plan: ${esc(p.wrap_plan||'none')}.${p.rub?' Rub: '+esc(p.rub)+'.':''}</p><p><button class="btn" data-editpiece="${p.id}">Change name, target or probes</button></p></details>
+   <button class="btn" data-season="${p.id}">${SEASON.some(x=>p[x[0]])?'Seasoning: '+esc(SEASON.filter(x=>p[x[0]]).map(x=>p[x[0]]).join(' · ').slice(0,70)):'How was it seasoned?'}</button>
   </div></div>`;
 }
 function grillPage(){
@@ -590,6 +597,8 @@ function sheetHtml(){
   if(sh==='finish'){b=head('Finish this cook')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
      <label class="f">One line on what to change next time<input class="in" id="fin-out" placeholder="Pull 30 minutes earlier" maxlength="300"></label>
      <button class="btn pri" data-finishgo>Finish and save</button><p class="note">The cook is saved to History with its graph, notes and summary.</p>`;}
+  if(sh==='season'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Seasoning')+'<p class="note">That piece is no longer on the smoker.</p>';else
+    b=head('Seasoning: '+esc(p.name))+`<p class="note">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>`+SEASON.map(x=>`<label class="f">${x[1]}<input class="in" data-seasonin="${x[2]}" value="${esc(p[x[0]]||'')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')+`<button class="btn pri" data-seasonsave="${p.id}">Save</button>`;}
   if(sh==='piece'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Piece')+'<p class="note">That piece is no longer on the smoker.</p>';else{
     const own=p.probes.map(q=>({dev:q.device_id,ch:q.channel,value:(s.devices||[]).find(d=>d.id===q.device_id)?.vals?.[q.channel]})),opts=[...own.map(q=>[q,true]),...freeProbes().map(q=>[q,false])];
     b=head(esc(p.name))+`<label class="f">Name<input class="in" id="pe-name" value="${esc(p.name)}" maxlength="60"></label>
@@ -598,7 +607,7 @@ function sheetHtml(){
      <label class="f">Weight in pounds (optional)<input class="in" id="pe-weight" type="number" inputmode="decimal" step="0.1" value="${p.weight_lb??''}"></label>
      <p class="err" id="pe-err" hidden></p><button class="btn pri" data-piecesave="${p.id}">Save</button>`;}}
   if(sh==='setpoint'){b=head('Smoker setting')+`<label class="f">What is the smoker set to now?<input class="in" id="sp-temp" type="number" inputmode="numeric" placeholder="250"></label><button class="btn pri" data-setpointgo>Log it</button>`;}
-  if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Grill','Pit temp and setting'],['wrapped','Wrapped','Log a wrap with the time'],['pulled','Pulled','Log a pull with the time and temp'],['addnote','Note','Add a timed note'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['pellets','Pellets','Hopper level (needs a pellet sensor)'],
+  if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Grill','Pit temp and setting'],['wrapped','Wrapped','Log a wrap with the time'],['pulled','Pulled','Log a pull with the time and temp'],['addnote','Note','Add a timed note'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['cookbook','Cookbook','Your recipes, built from your cooks'],['friends','Friends','What friends shared, updated when you press Refresh'],['public','Public view','See your page the way anyone sees it'],['pellets','Pellets','Hopper level (needs a pellet sensor)'],
       ...pieces().map(p=>[pieceKey(p),p.name,'Piece on the smoker']),...allProbes().map(q=>['probe|'+q.dev+'|'+q.ch,probeName(q.dev,q.ch)+' probe',probeLabel({device_id:q.dev,channel:q.ch})+' · '+deg(q.value)])].filter(o=>!have.has(o[0]));
     b=head('Add a tile')+`<div class="list">${opts.map(o=>`<button class="rowi" data-addtile="${esc(o[0])}"><span class="mid"><b>${esc(o[1])}</b><span>${esc(o[2])}</span></span><span class="end">＋</span></button>`).join('')||'<p class="note">Every tile is already on the home screen.</p>'}</div>`;}
   return `<div class="sheetbg" data-bg><div class="sheet" role="dialog" aria-modal="true">${b}</div></div>`;
@@ -630,7 +639,7 @@ document.addEventListener('click',async e=>{
   const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){U.sheet=null;startCut=null;return go();}
   // Like a phone home screen: a tap on empty space ends rearranging.
   if(U.edit&&!U.sheet&&!e.target.closest('.tile,.editbar,.nav,.sheetbg')){U.edit=false;return go();}
-  const t=e.target.closest('[data-replay],[data-rptab],[data-rpclose],[data-rpjump],[data-rpend],[data-rpat],[data-afrate],[data-afsave],[data-afask],[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
+  const t=e.target.closest('[data-replay],[data-rptab],[data-rpclose],[data-rpjump],[data-rpend],[data-rpat],[data-afrate],[data-afsave],[data-afask],[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-cookbook],[data-friends],[data-public],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-season],[data-seasonsave],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
   if(!t)return;const d=t.dataset;
   if('replay' in d){e.preventDefault();if(suppressClick)return;return openReplay(+d.replay);}
   if(RP){
@@ -652,6 +661,9 @@ document.addEventListener('click',async e=>{
   if('tab' in d){U.tab=d.tab;U.view=null;U.sheet=null;U.edit=false;U.range='all';go();if(d.tab==='history')fetch('/api/cooks').then(r=>r.json()).then(c=>{D.cooks=c;go()}).catch(()=>{});if(d.tab==='devices')fetch('/api/thermometers',{cache:'no-store'}).then(r=>r.json()).then(o=>{D.therm=o;go()}).catch(()=>{});return;}
   if('view' in d){U.view=d.view||null;U.range='all';U.gz=0;return go();}
   if('go' in d){U.view=d.go==='grill'?'grill':d.go;U.range='all';U.gz=0;return go();}
+  if('public' in d){location.href='/public';return;}
+  if('cookbook' in d){location.href='/cookbook';return;}
+  if('friends' in d){location.href='/feed';return;}
   if('claude' in d){window.open('https://claude.ai/new?q='+encodeURIComponent(CLAUDE_Q),'_blank','noopener');return;}
   if('done' in d){U.edit=false;return go();}
   if('addtile' in d){const list=tiles(),k=d.addtile;list.push({k,s:SIZES[kind(k)][0]});layout.removed=(layout.removed||[]).filter(x=>x!==k);saveLayout(list);U.sheet=null;return go();}
@@ -661,6 +673,8 @@ document.addEventListener('click',async e=>{
   if('again' in d){if(S().cook)return toast('Finish the cook that is running first.');const r=await post('/api/cooks/again',{id:+d.again});if(r.error)return toast(r.error);U.swOpen=null;U.tab='home';U.view=null;try{await refresh()}catch{}toast(r.pieces?'Started. Tap each piece to pick its probe.':'Started. Add your pieces with +.');return;}
   if('delcook' in d){if(d.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to delete';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Delete';}},4000);return;}
     const r=await post('/api/cooks/delete',{id:+d.delcook});if(r.error)return toast(r.error);U.swOpen=null;D.cooks=(D.cooks||[]).filter(c=>c.id!==+d.delcook);toast('Cook deleted');return;}
+  if('season' in d){U.editId=d.season;U.sheet='season';return go();}
+  if('seasonsave' in d){const seasoning=Object.fromEntries([...document.querySelectorAll('[data-seasonin]')].map(i=>[i.dataset.seasonin,i.value]));U.sheet=null;return act('/api/pieces/seasoning',{id:Number(d.seasonsave),seasoning},'Seasoning saved');}
   if('editpiece' in d){U.editId=d.editpiece;U.sheet='piece';return go();}
   if('piecesave' in d)return pieceSave(t);
   if('served' in d){U.sheet=null;return act('/api/cook/served',{},'Marked as served at '+fmtT(clock()));}

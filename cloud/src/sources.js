@@ -4,7 +4,7 @@
 const SOURCE_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS sources(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_seen INTEGER, readings INTEGER NOT NULL DEFAULT 0)',
 ];
-const SOURCE_KINDS = { pifire: 'PiFire', homeassistant: 'Home Assistant', other: 'Thermometer' };
+const SOURCE_KINDS = { pifire: 'PiFire', homeassistant: 'Home Assistant', other: 'Thermometer', meater: 'MEATER', fireboard: 'FireBoard' };
 const PUSH_MAX_CHANNELS = 8, PUSH_MIN_GAP_MS = 5000;
 
 async function tokenHash(token) {
@@ -31,6 +31,7 @@ async function deleteSource(env, id) {
   const mine = d => d === prefix || String(d).startsWith(prefix + ':');
   if (cook && (await getPieces(env, cook.id)).some(p => !p.pulled_at && p.probes.some(x => mine(x.device_id)))) throw Error('A piece in the cook that is running uses this thermometer. Move its probes first.');
   await env.DB.prepare('DELETE FROM sources WHERE id=?').bind(id).run();
+  await env.DB.prepare('DELETE FROM connections WHERE source_id=?').bind(id).run();   // a connected account goes with it, token and all
   const pushed = await kvGet(env, 'pushDevices', {});
   for (const k of Object.keys(pushed)) if (mine(k)) delete pushed[k];
   await kvSet(env, 'pushDevices', pushed);
@@ -65,6 +66,12 @@ async function ingest(env, token, body) {
   if (!body || typeof body !== 'object') return { status: 400, error: 'Send JSON, for example {"probes":{"1":231.5,"2":150}}' };
   const now = Date.now();
   if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
+  const out = await ingestBody(env, s, body, now);
+  if (out.status === 200) await env.DB.prepare('UPDATE sources SET last_seen=?, readings=readings+1 WHERE id=?').bind(now, s.id).run();
+  return out;
+}
+// One set of readings for a source that is already known: from its address, or from a connected account.
+async function ingestBody(env, s, body, now) {
   let ts = body.time == null ? now : typeof body.time === 'number' ? body.time : Date.parse(body.time);
   if (!Number.isFinite(ts) || ts > now + 60000 || ts < now - 10 * 60000) ts = now;
   const { vals, names, toF } = pushProbes(body);
@@ -104,7 +111,6 @@ async function ingest(env, token, body) {
     }
     out.grill = true;
   }
-  await env.DB.prepare('UPDATE sources SET last_seen=?, readings=readings+1 WHERE id=?').bind(now, s.id).run();
   return out;
 }
 // Called from readDevices: pushed thermometers ride along after the ThermoWorks ones.
@@ -131,5 +137,6 @@ async function thermometerOverview(env) {
       battery: d.battery ?? null, wifi: d.wifi ?? null, live: !!d.ts && now - d.ts < 5 * 60000, last_seen: d.ts || null,
       probes: Object.keys(d.vals).map(Number).sort((a, b) => a - b).map(n => ({ channel: n, name: d.names?.[n] || null, value: d.vals[n], minutes_old: d.times[n] ? Math.round((now - d.times[n]) / 60000) : null })) })),
     sources: await listSources(env), grill: await grillState(env), status_at: status?.at || null,
+    vault: vaultReady(env), connections: await listConnections(env),
   };
 }

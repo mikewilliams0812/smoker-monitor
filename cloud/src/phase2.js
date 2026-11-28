@@ -26,7 +26,7 @@ const CUT_SEEDS = [
 ];
 // Added to existing tables only when missing (SQLite has no ADD COLUMN IF NOT EXISTS).
 const PHASE2_COLUMNS = {
-  pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER',past_probes:'TEXT'},
+  pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER',past_probes:'TEXT',binder:'TEXT',brine:'TEXT',sauce:'TEXT',seasoned_when:'TEXT'},
   cooks: {summary:'TEXT',served_at:'INTEGER',smoker_id:'INTEGER',next_time:'TEXT',review:'TEXT',review_at:'INTEGER'},
 };
 async function migratePhase2(env){

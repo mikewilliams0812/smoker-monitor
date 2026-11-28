@@ -1,6 +1,6 @@
 # Changelog
 
-## 9.8 — Past cook replay
+## 9.16 — Past cook replay
 - **A past cook opens on the dashboard itself.** `/?cook=12` on the desktop and `/phone?cook=12` (or a tap in Past cooks) on the phone draw the saved cook with the same cards, graphs, tiles and notes as a live cook. Why: the owner wanted a past cook to "look exactly how it looked on the day I cooked it", in the same app, not a separate report page.
 - **A timeline at the top.** Drag it, tap a marker (note, setting change, wrapped, pulled), use the arrow keys or the ‹ › buttons, and every card, graph and done-time guess shows what it showed at that moment. It opens at the end of the cook with the whole cook on the graph. Why: asked for, to scrub the cook and see notes and events on the graphs.
 - **No database reads while scrubbing.** The cook is fetched once (`/api/replay/:id`, thinned to 4,000 readings) and a small engine in the browser (`cloud/src/replay.js`) rebuilds the dashboard state for any time. The server's own estimate, plan-back and setpoint math is pasted into the engine at build time, so there is one copy of the math. Why: the 5 million row reads a day limit, and a guess that differs between live and replay would be confusing.
@@ -17,6 +17,80 @@
 - **"Last hour" is not shown on a past cook.** It stays on a live cook, where "the last hour" means something. Why: asked to drop it from the past cook.
 - Past cooks on the desktop now links straight to the replay.
 - New test: `node cloud/replay.test.mjs`.
+
+## 9.15 — The Connect box (MEATER and FireBoard accounts)
+- **Sign in on the Thermometers page.** MEATER (cloud) and FireBoard now have a small form: a name, the account email and password, Connect. The probes show under Connected within a minute and work like any other thermometer. Why: the owner asked how he would add a MEATER himself, and wanted keys entered in the app and stored safely, without a trip to Cloudflare or Claude.
+- **What is kept.** The password is used once and thrown away. Only the sign-in token is stored, encrypted with a new `VAULT_KEY` secret, and it is never sent to a browser, the log or Claude. Setting `VAULT_KEY` is a one-time step in Cloudflare; until then the page shows the steps. Why: the repo is public and the database is not a safe place for a readable token.
+- **Polite to the brands.** One read a minute, and a five minute rest after any failure. A probe that has gone quiet is left out, so it shows Idle, never an old number as new.
+- **Accounts** is its own card under Connected, with Remove. Removing deletes the token.
+- Both are **Ready, not Tested**: built from each brand's published guide, with nobody's real MEATER or FireBoard behind it yet.
+- `ingest` was split so an account and an address share one path (`ingestBody`).
+- New test: `node cloud/connect.test.mjs`.
+
+## 9.14 — Notes and alarm history are not re-read on every refresh
+- **Checked a full cook day against Cloudflare's free limits.** New `node cloud/reads.sim.mjs` runs one day minute by minute (a 12 hour cook, a computer and a phone open the whole time, fresh worker starts as often as the live site has them) and prints rows read and written by cause. A normal cook day comes to about 0.4 million rows read of the 5 million allowed, and about 31,000 rows written of 100,000. A heavy day (16 hours, two thermometers, three screens, an alarm every two minutes) comes to about 1.2 million. Why: the Thanksgiving cook ran out of reads, and 9.2 was never measured over a whole day.
+- **The one waste it found.** Every refresh re-read four days of notes and alarm history. On the live site that was about 110 rows a refresh on a quiet day and 240 during the Thanksgiving cook, and it grows with every alarm. Now a database trigger counts changes to each table (`rev/notes`, `rev/events` in `kv`), and a refresh reads that one number and reuses the list while it is unchanged. Before the fix the same two days measured 0.8 and 2.3 million. If the triggers cannot be made, refreshes read the tables as before.
+- These are estimates from a local copy of the database, checked against the live site's own query numbers. Cloudflare's count is the real one.
+
+## 9.13 — Friends: a real feed, profiles and a stats board
+- **Feed cards.** Each shared cook, recipe or idea is a post: face, name and time on top, the title, a row of numbers (time, pounds, pulled at, rating), a small graph of the cook, then smoke rings and comments. Why: the first Friends page was a list; the owner asked for the layout people know from Strava and Untappd.
+- **Smoke ring, comments and replies.** One like, called a smoke ring, replaces the five stamps. Comments have replies (one level), and can be deleted (your own anywhere, anyone's on your own post). Why: "a like (or our version) and comment section for each thing, replies and everything."
+- **How it connects.** A post's thread lives on the site that owns the post. A friend's ring or comment is one signed request to that site, which answers with the whole thread, so friends of the owner see each other's comments without being connected to each other. People already in a thread get one small ping when a new comment lands. Still nothing in the background: new activity from others shows on Refresh.
+- **Your own posts are in your feed**, so you can read and answer what friends said. Ideas are posts too.
+- **Profiles.** Name, where you cook, what you cook on, a short bio and a photo (cropped square and shrunk in the browser). Edit it under Friends, You, Edit profile.
+- **Stats board and leaderboard.** Cooks, hours cooked, pounds of meat, longest cook, recipes and average rating, counted from the cook log, with your rank among friends. The People tab ranks everyone by any of them. Why: the owner asked for leaderboard style stats.
+- **Public page** shows the photo, bio and (unless switched off) cooks, hours and pounds.
+- **Post page** (`/feed#post`, the Post button). Sharing a cook is a short scroll list with a small Private / Friends / Public switch on each cook; Public takes a second tap. Ideas moved here too. Why: the owner found the share list chaotic and the You tab too long. The You tab is now only the profile, the stats board and your posts.
+- **Cooks post to friends when they end**, with one ping, unless "Post new cooks to friends when they end" is switched off (`share_cooks` in the profile, `autoShareCook`). A choice already made for a cook is kept. Why: the owner asked for Friends to be the default.
+- **Three little guys** are the default faces (`guySvg` in `recipe-view.js`, numbers 1 to 3). Pick one under Edit profile; with none picked the page chooses from the name. A photo sits on top. The number crosses the bridge as `avatar`.
+- **Recipe and dashboard, back and forth, while cooking.** A cook started from a recipe shows a Recipe line on the phone and a Recipe button on the desktop top bar. The recipe page shows "Back to the cook" in place of "Cook this" while that cook runs. Why: the owner wants to flip between the two during a cook, not be walked through steps. `/api/state` gains `cookRecipe` (one row, only while a cook runs).
+- The stamps table (`reactions`) from 9.11 is no longer used. 9.11 was never deployed, so there is nothing to move.
+- Tests: `cloud/bridge.test.mjs` now runs three sites (a friend of a friend) and covers rings, comments, replies, deletes, pings, profiles, photos and stats.
+
+## 9.12 — How it was seasoned
+- **A seasoning section on every recipe.** Rub or seasoning, binder, brine or marinade, injection, spritz or mop, sauce or glaze, when it went on, and a notes box. Fill in what was used and leave the rest empty. The recipe card says "Seasoned with ...". Why: the owner asked for a place to say how the meat was seasoned, on recipe cards and in general.
+- **One flow, in cooking order.** Seasoning is not a block of its own on the page. What it is made of sits in "What you need" under Seasoning, putting it on is step 1 (with when it went on), and spritz and sauce show on the step where they happen. A recipe drafted from a cook no longer repeats the rub in three places. Why: the owner said the seasoning, the list and the steps read as the same thing three times. The three pages that show a recipe now share one piece of code (`cloud/src/recipe-view.js`).
+- **On a cook too.** On the phone, each piece has a "How was it seasoned?" button. It can be filled in before, during or after the cook (`POST /api/pieces/seasoning`), and Claude can write it down with the new `set_seasoning` tool.
+- **It carries both ways.** A recipe built from a cook picks up the seasoning from its pieces. "Cook this" fills the recipe's seasoning in on the new cook's pieces.
+- **Shared.** Friends and the public page see the seasoning with the recipe. A friend's shared cook shows it on each piece.
+- Fixed: "Cook this" failed on a recipe whose pieces had an empty start-probing temperature. Empty numbers now fall back to the cut's defaults.
+- Not in yet: a seasoning box on the desktop dashboard and on the past cook page (the past cook rebuild will add it).
+
+## 9.11 — Friends: sharing between separate Smoke Books
+- **Each person runs their own Smoke Book. Two of them can connect.** One makes an invite code on the new Friends page (`/feed`), the other pastes it. No accounts and no middle server: the two sites talk straight to each other, and every request is signed with a key only those two sites hold. Why: the owner chose separate sites plus a bridge, so his dad and brother each keep their own data, their own free database limit and their own edits.
+- **Sharing is a choice per item.** A recipe, a cook or an idea is Only you (the default), Friends or Public. Private things never leave the site.
+- **The feed updates only on Refresh.** Opening the Friends page calls nobody. Refresh asks each friend's site once. Why: the owner asked for a low-key feed with as few calls as possible.
+- **A small badge.** When something is first shared, the site sends each friend one small note. Their site lights a dot on Friends (desktop menu and phone tile). It fetches nothing until Refresh is pressed.
+- **Stamps and a comment** instead of a like: Save me a plate, Smoke ring, Stealing this, I'd drive over for that, Call for pizza. One request when tapped. The owner sees them under "What friends said".
+- **Save to my cookbook.** A friend's recipe opens with the real cooking temperatures and the dial setting for the smoker here. Saving makes a copy that says who it came from. Editing the copy makes it "your take"; the friend's recipe is never changed.
+- **Shared cooks.** Friends see the graph (one point every 10 minutes), the pieces and the timed notes. A Public cook shows on the public page without the notes.
+- **Ideas for Smoke Book.** A box for notes on what the app should do next. Marked Friends, the others can read them. Nothing is ever applied to anyone's app.
+- **Safety.** An invite code works once and for 7 days. A friend's address must be a plain https site (no numbers-only addresses, no ports), so a pasted code cannot make the site call inside a home network. Removing a friend shuts them out at once. The bridge stays open to friends when the public page is locked, and shut to everyone else.
+- **Cost.** The badge count is remembered for five minutes, so a page refresh reads nothing extra.
+- Two connected sites are tested end to end in `cloud/bridge.test.mjs` (two databases, real signed requests).
+- Not in yet: photos on cooks, and a look at what code the others changed.
+
+## 9.10 — Public page, with a lock
+- **A public page.** `/public` shows the recipes marked Public and nothing else: no cooks list, no live temperatures, no settings. Each recipe shows its steps, what you need, and the graph of the cook behind it (temperatures only). Why: the owner wants the site's address to show his public recipes to anyone.
+- **It can be the front page.** The cookbook has a "Your public page" box with one switch. Off (the default) changes nothing. On: a visitor who opens the address sees the public page, every app page sends them there, and the data routes answer "locked". It can only be turned on when a PIN is set in Cloudflare (`ADMIN_PIN`).
+- **The lock.** The lock in the top right of the public page asks for the PIN once, then that device goes straight into the app every time (a signed, HTTP-only cookie, kept about 13 months). A remembered device is not asked for the PIN again when it saves things. Changing the PIN signs every device out.
+- **Wrong tries.** Five wrong PINs in a row start a wait: 5 minutes, then 30, then 6 hours each time after. Devices already in are not affected. It is written to the cook log. A longer PIN is safer than four digits.
+- **Back to the public view.** "Public view" sits at the bottom left of the desktop menu, as a phone tile, and in the cookbook.
+- **Not locked, on purpose:** thermometer senders (`/ingest/<token>`) and the Claude connector (`/mcp/<token>`) have their own tokens. Recipe photos are reachable by a long random address.
+- New test: `node cloud/access.test.mjs`.
+
+## 9.9 — Cookbook
+- **A cookbook of your own cooks.** New page `/cookbook` (menu line "Cookbook" on the desktop, a Cookbook tile on the phone). A recipe is how to do a cook again: a numbers row, what you need, and numbered steps with badges for the cooker, the real cooking temperature, the meat temperature that triggers the step, and the time. Why: the owner wants his own step-by-step methods written down from real cooks, to repeat them and later to share them.
+- **Built from a cook.** `POST /api/recipes/from-cook` drafts a recipe from a saved cook with plain math: the pieces, the setting changes with what the pit really ran at, the wrap and pull marks, and the notes as "From the cook" tips. No AI call. Claude can then improve it through the connector (`recipe_from_cook`, `save_recipe`).
+- **Versions.** Saving a changed recipe makes a new version with a line on what changed. Old versions stay readable. Each cook points at the recipe and version behind it.
+- **Real temperatures, your own dial.** A step stores the real cooking temperature. The page then says what to set on the smoker in use ("set the dial to 225, it runs about 273° there"), from that smoker's learned settings. Why: the same recipe has to work on a different grill, where 225 on the dial means something else.
+- **Tags fill themselves in**: how it was cooked, what it is, the cut, the cooker and the length. Own tags are typed freely. There is no tag screen.
+- **Oven, roasts and more.** Steps can be on a smoker, oven, grill, stovetop, fryer, sous vide or cooler, and one recipe can move between them. A roast can be pulled early by doneness. Poultry cannot be saved with a pull under 165°.
+- **Cook this** starts a cook from a recipe with its pieces and targets filled in.
+- **Photos**: one per recipe, shrunk in the browser before it is sent and kept in the database (about 270 KB at most). Why: the free plan has no file storage without a card on the account.
+- **Who can see it** (Only you, Friends, Public) is saved now. It changes nothing yet: the public page and sharing between sites come next.
+- New tables `recipes`, `recipe_versions`, `recipe_tags`, `recipe_cooks`, `recipe_photos`. Nothing existing is changed. The list reads one row per recipe.
+- New test: `node cloud/recipes.test.mjs`.
 
 ## 9.6 — Green Mountain Grills (guide only)
 - `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.

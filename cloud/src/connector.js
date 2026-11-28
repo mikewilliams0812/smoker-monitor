@@ -37,7 +37,7 @@ function readQuery(sql) {
   const tokens=query.match(/'(?:''|[^'])*'|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|\s+|<>|!=|<=|>=|[-+*/%=(),.<>]/g)||[];
   if(tokens.join('')!==query||!/^\s*(SELECT|WITH)\b/i.test(query)||/--|\/\*/.test(query))throw Error('Enter one read-only SELECT or WITH query.');
   const words=tokens.filter(t=>!/^\s+$/.test(t));
-  const deny=/^(?:insert|update|delete|replace|create|alter|drop|attach|detach|pragma|vacuum|begin|commit|rollback|savepoint|release|reindex|analyze|returning|recursive|kv|main|temp|sqlite_.+|pragma_.+|d1_.+|_cf_.+)$/i;
+  const deny=/^(?:insert|update|delete|replace|create|alter|drop|attach|detach|pragma|vacuum|begin|commit|rollback|savepoint|release|reindex|analyze|returning|recursive|kv|connections|main|temp|sqlite_.+|pragma_.+|d1_.+|_cf_.+)$/i;
   const allowedCalls=/^(?:as|in|over|from|where|on|and|or|not|select|join|having|exists|count|min|max|avg|sum|total|round|abs|coalesce|nullif|strftime|datetime|date|time|unixepoch|length|lower|upper|substr|cast|row_number|lag|lead)$/i;
   if(words.some((t,i)=>deny.test(t.replace(/^'|'$/g,''))||(/^[a-z_]/i.test(t)&&words[i+1]==='('&&!allowedCalls.test(t))))throw Error('Only read-only cook data and common reporting functions are available.');
   return 'SELECT * FROM ('+query+') LIMIT 2000';
@@ -57,7 +57,7 @@ async function phaseTool(env,name,a){
       await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=?').bind(title,eat,notes,cook.id).run();
       return activeCook(env);
     }
-    case 'end_cook':return cook?endCook(env,cook.id,a.rating,a.outcome):{error:'No cook is active.'};
+    case 'end_cook':{if(!cook)return {error:'No cook is active.'};const out=await endCook(env,cook.id,a.rating,a.outcome);await autoShareCook(env,cook.id).catch(()=>null);return out}
     case 'set_pieces':return savePieces(env,cook,a.pieces,a.pit);
     case 'get_settings':{
       const settings=await getSettings(env);
