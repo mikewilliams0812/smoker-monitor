@@ -39,7 +39,7 @@ ThermoWorks Cloud (cloud.thermoworks.com)
 | Website + alarms | Cloudflare › Workers & Pages › `smoker-monitor` | URL: `smoker-monitor.<subdomain>.workers.dev` |
 | Database | Cloudflare › D1 › `smoker-db`, bound to the Worker as `DB` | Tables are created by the code on first run |
 | Schedule | Worker › Settings › Trigger events › cron, every minute | This is what makes it run with no browser open |
-| Secrets | Worker › Settings › Variables and secrets | `TW_API_KEY`, `MCP_TOKEN`, `PUSHOVER_USER`, `PUSHOVER_TOKEN`, optional `ADMIN_PIN` |
+| Secrets | Worker › Settings › Variables and secrets | `TW_API_KEY`, `MCP_TOKEN`, `PUSHOVER_USER`, `PUSHOVER_TOKEN`, optional `ADMIN_PIN`, optional `VAULT_KEY` (locks sign-ins saved by the Connect box) |
 | Plain settings | Same page | `NTFY_TOPIC`, `TIMEZONE` (default America/Chicago), optional `DEVICE_ID` (preferred legacy dashboard device) |
 | ThermoWorks API key | cloud.thermoworks.com › Account Settings › Integrations | Read-only access to each selected thermometer |
 | Chrome extension | `extension/` (loaded unpacked in `chrome://extensions`) | Backup. Needs the computer awake |
@@ -192,6 +192,17 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - `GET /api/thermometers` feeds the page: ThermoWorks key status, devices with probes, addresses (never tokens) and the grill.
 - Not built yet: direct FireBoard and MEATER connections, PiFire commands, probe names from senders on the dashboard, channels 5 to 8 on the dashboard.
 - Tests: `node cloud/sources.test.mjs` (separate process).
+
+## The Connect box (brand accounts)
+
+`cloud/src/connect.js`. A brand with its own cloud (MEATER, FireBoard) is signed in to from the Thermometers page.
+
+- `POST /api/connections {brand,label,email,password}` signs in once (`connectLogin`), makes a `sources` row for the account, and stores the token in `connections.secret`, encrypted with AES-GCM under a key made from the `VAULT_KEY` secret. The password and email are not stored.
+- `pollConnections` runs at the top of the every-minute `tick`. `connectRead` turns the brand's answer into the same body a pushed thermometer sends, and `ingestBody` (in `sources.js`) does the rest. So probes, tabs, pieces and alarms need no brand code.
+- A failure is written to `connections.last_error` in plain words and the connection rests five minutes. It never stops the rest of the tick.
+- Removing the source (`/api/sources/delete`) removes the connection row.
+- To add a brand: one entry in `CONNECT_BRANDS` and `SOURCE_KINDS`, a branch in `connectLogin` and `connectRead`, a catalog entry in `thermometers.html`, a section in THERMOMETERS.md, and a case in `cloud/connect.test.mjs`.
+- Never return `connections.secret` from any route or tool.
 
 ## Phone view
 

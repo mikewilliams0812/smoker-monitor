@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.15 — The Connect box (MEATER and FireBoard accounts)
+- **Sign in on the Thermometers page.** MEATER (cloud) and FireBoard now have a small form: a name, the account email and password, Connect. The probes show under Connected within a minute and work like any other thermometer. Why: the owner asked how he would add a MEATER himself, and wanted keys entered in the app and stored safely, without a trip to Cloudflare or Claude.
+- **What is kept.** The password is used once and thrown away. Only the sign-in token is stored, encrypted with a new `VAULT_KEY` secret, and it is never sent to a browser, the log or Claude. Setting `VAULT_KEY` is a one-time step in Cloudflare; until then the page shows the steps. Why: the repo is public and the database is not a safe place for a readable token.
+- **Polite to the brands.** One read a minute, and a five minute rest after any failure. A probe that has gone quiet is left out, so it shows Idle, never an old number as new.
+- **Accounts** is its own card under Connected, with Remove. Removing deletes the token.
+- Both are **Ready, not Tested**: built from each brand's published guide, with nobody's real MEATER or FireBoard behind it yet.
+- `ingest` was split so an account and an address share one path (`ingestBody`).
+- New test: `node cloud/connect.test.mjs`.
+
 ## 9.14 — Notes and alarm history are not re-read on every refresh
 - **Checked a full cook day against Cloudflare's free limits.** New `node cloud/reads.sim.mjs` runs one day minute by minute (a 12 hour cook, a computer and a phone open the whole time, fresh worker starts as often as the live site has them) and prints rows read and written by cause. A normal cook day comes to about 0.4 million rows read of the 5 million allowed, and about 31,000 rows written of 100,000. A heavy day (16 hours, two thermometers, three screens, an alarm every two minutes) comes to about 1.2 million. Why: the Thanksgiving cook ran out of reads, and 9.2 was never measured over a whole day.
 - **The one waste it found.** Every refresh re-read four days of notes and alarm history. On the live site that was about 110 rows a refresh on a quiet day and 240 during the Thanksgiving cook, and it grows with every alarm. Now a database trigger counts changes to each table (`rev/notes`, `rev/events` in `kv`), and a refresh reads that one number and reuses the list while it is unchanged. Before the fix the same two days measured 0.8 and 2.3 million. If the triggers cannot be made, refreshes read the tables as before.

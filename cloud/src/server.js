@@ -8,6 +8,7 @@
 //   PUSHOVER_USER    secret: Pushover user key (optional, recommended: rings through silent)
 //   PUSHOVER_TOKEN   secret: Pushover app token (optional)
 //   NTFY_TOPIC       variable: ntfy topic name (optional, free backup alerts)
+//   VAULT_KEY        secret: any long random text; locks the sign-in tokens saved by the Connect box (optional)
 //   ADMIN_PIN        secret: PIN needed to change settings or add notes from the website (optional)
 //   MCP_TOKEN        secret: long random text; the Claude connector URL is /mcp/<MCP_TOKEN> (optional)
 //   DEVICE_ID        variable: ThermoWorks device id to watch (optional; default = the Signals)
@@ -23,7 +24,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...RECIPE_SCHEMA,...BRIDGE_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...CONNECT_SCHEMA,...RECIPE_SCHEMA,...BRIDGE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -271,6 +272,7 @@ async function alarmSwitch(env){
 async function tick(env) {
   await ensureSchema(env);
   const S = await getSettings(env);
+  try { await pollConnections(env); } catch (e) { console.log('Connected accounts failed; the rest keeps running', e); }
   const r = await pollThermoWorks(env);
   if (r) await env.DB.prepare('INSERT OR IGNORE INTO readings (ts,c1,c2,c3,c4) VALUES (?,?,?,?,?)').bind(r.ts, r.vals[1] ?? null, r.vals[2] ?? null, r.vals[3] ?? null, r.vals[4] ?? null).run();
   const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
@@ -511,6 +513,7 @@ export default {
         if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/smokers') { try { return json(await updateSmokers(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/connections') { try { return json(await createConnection(env,body.brand,body.label,body.email,body.password)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint/delete') { try { return json(await deleteSetpoint(env,body.id)); } catch(e) { return json({error:e.message},400); } }

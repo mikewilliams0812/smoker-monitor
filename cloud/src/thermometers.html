@@ -38,7 +38,7 @@ button,.btn{font:600 16px "Barlow",system-ui,sans-serif;color:var(--text);backgr
 button.pri{background:var(--ember);border-color:var(--ember);color:#fff}
 button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input[type=text]{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;flex:1;min-width:140px}
+input[type=text],input[type=email],input[type=password]{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;flex:1;min-width:140px}
 .addr{background:var(--bg);border:1px dashed var(--brass);border-radius:12px;padding:12px;display:grid;gap:8px}
 .addr code,pre{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -76,6 +76,17 @@ let O=null;
 const BADGE={tested:['Tested','b-tested'],ready:['Ready','b-ready'],bridge:['Needs a helper','b-bridge'],later:['Not built yet','b-idle'],no:['Not possible','b-no']};
 // The address form: one tap makes a private address for a thermometer that sends its own readings.
 const addressForm=(kind,placeholder)=>`<div class="row"><input type="text" id="label-${kind}" placeholder="${esc(placeholder)}" aria-label="Name for this thermometer" maxlength="40"><button class="pri" data-create="${kind}">Create address</button></div><div id="made-${kind}"></div>`;
+// The Connect box: sign in to a brand's own cloud account. The password is used once and not kept.
+const connectForm=(o,brand,name)=>o.vault?`<div class="row"><input type="text" id="clabel-${brand}" placeholder="${esc(name)}" aria-label="Name for this account" maxlength="40"></div>
+  <div class="row"><input type="email" id="cemail-${brand}" placeholder="Account email" aria-label="${esc(name)} account email" autocomplete="off" autocapitalize="off" spellcheck="false"><input type="password" id="cpass-${brand}" placeholder="Password" aria-label="${esc(name)} account password" autocomplete="off"><button class="pri" data-connect="${brand}">Connect</button></div>
+  <div id="cmade-${brand}"></div>
+  <p class="muted">Your password is used once to sign in to ${esc(name)} and is not kept. Smoke Book keeps only the sign-in pass ${esc(name)} hands back, locked, and never shows it again.</p>`
+ :`<div class="status bad">One-time setup first. This is the lock for saved sign-ins.</div>
+  <ol class="steps">
+   <li>In Cloudflare, open the <b>smoker-monitor</b> Worker, then Settings, then Variables and secrets.</li>
+   <li>Add a <b>secret</b> named <b>VAULT_KEY</b>. For the value, type any long random phrase, 16 characters or more. You never need it again.</li>
+   <li>Save, then reload this page. After that, every brand here is sign in and go.</li>
+  </ol>`;
 const CATALOG=[
  {id:'tw-cloud',name:'ThermoWorks Cloud',sub:'Signals, BlueDOT, Smoke, RFX, Node',badge:'tested',body:o=>`
   <div class="status ${o.thermoworks.ok?'ok':'bad'}">${o.thermoworks.ok?`Connected. Smoke Book can see ${o.thermoworks.devices} thermometer${o.thermoworks.devices===1?'':'s'} on this account.`:o.thermoworks.key_set?esc(o.thermoworks.error||'The key is set, but ThermoWorks has not answered yet.'):'Not connected yet. No ThermoWorks key is set.'}</div>
@@ -126,8 +137,12 @@ const CATALOG=[
   <pre>curl -X POST YOUR-ADDRESS \\
   -H "content-type: application/json" \\
   -d '{"probes":{"1":231.5,"2":150}}'</pre>`},
- {id:'fireboard',name:'FireBoard',sub:'FireBoard cloud account',badge:'later',body:()=>`<p class="muted">FireBoard has a documented cloud connection, so this can be built as a direct link like ThermoWorks. It is not built yet because nobody here owns one to test. Until then, FireBoard can come in through "Something else". Details in <a href="${DOC}#fireboard" target="_blank" rel="noopener">the guide</a>.</p>`},
- {id:'meater',name:'MEATER (cloud)',sub:'MEATER Cloud account',badge:'later',body:()=>`<p class="muted">MEATER has a beta cloud connection that works while the MEATER app or Block is online. A direct link can be built. It is not built yet because nobody here owns one to test. Details in <a href="${DOC}#meater" target="_blank" rel="noopener">the guide</a>.</p>`},
+ {id:'meater',name:'MEATER (cloud)',sub:'Sign in with your MEATER Cloud account',badge:'ready',body:o=>`
+  <p class="muted">Reads your probes from MEATER Cloud about once a minute. It works while the MEATER app or a MEATER Block is online near the probe. Each probe shows as its own thermometer: ambient on 1, meat on 2. MEATER calls this connection a beta. Not yet tested on a real MEATER.</p>
+  ${connectForm(o,'meater','MEATER')}`},
+ {id:'fireboard',name:'FireBoard',sub:'Sign in with your FireBoard account',badge:'ready',body:o=>`
+  <p class="muted">Reads every FireBoard on your account about once a minute, with your channel names. Not yet tested on a real FireBoard. Details in <a href="${DOC}#fireboard" target="_blank" rel="noopener">the guide</a>.</p>
+  ${connectForm(o,'fireboard','FireBoard')}`},
  {id:'traeger',name:'Traeger WiFIRE grill',sub:'Grill temp, set temp, pellets',badge:'later',body:()=>`<p class="muted">There is an unofficial way to read a Wi-Fi Traeger that some people use with Home Assistant. Traeger does not support it and it can stop working. Not built or tested here. Details in <a href="${DOC}#traeger-wifire" target="_blank" rel="noopener">the guide</a>.</p>`},
  {id:'typhur',name:'Typhur Sync',sub:'Typhur does not share its data',badge:'no',body:()=>`<p class="muted">Typhur has said it has no plans to open its thermometers to other apps, and had a community-made reader taken down. There is no dependable way to connect one today.</p>`},
 ];
@@ -136,10 +151,13 @@ function connected(o){
    ${d.probes.map(p=>`<div class="probe"><i>${p.channel}</i><div>${esc(p.name||'Probe '+p.channel)}<small>${esc(ago(p.minutes_old))}</small></div><b>${p.value==null?'—':Math.round(p.value)+'°'}</b></div>`).join('')}</section>`);
   if(o.grill)cards.push(`<section class="card"><header><div><b>Grill</b><span class="sub">From ${esc(o.grill.label)} · ${esc(ago(o.grill.minutes_old))}</span></div><span class="badge b-live">Live</span></header>
    ${o.grill.setpoint!=null?`<div class="probe"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.mode?`<div class="probe"><i>M</i><div>Mode</div><b style="font-size:19px">${esc(o.grill.mode)}</b></div>`:''}${o.grill.pellets!=null?`<div class="probe"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</section>`);
-  const waiting=o.sources.filter(s=>!o.devices.some(d=>d.source_id===s.id));
-  const src=o.sources.length?`<section class="card"><header><div><b>Addresses</b><span class="sub">Private addresses that thermometers send to</span></div></header>
-   ${o.sources.map(s=>`<div class="probe" style="grid-template-columns:1fr auto"><div>${esc(s.label)}<small>${s.last_seen?'Last heard from '+esc(ago(Math.round((Date.now()-s.last_seen)/60000)))+' · '+s.readings+(s.readings===1?' reading':' readings'):'Waiting for the first reading'}</small></div><button data-remove="${s.id}">Remove</button></div>`).join('')}</section>`:'';
-  $('#connected').innerHTML=cards.join('')+src;
+  const accounts=o.connections||[], linked=new Set(accounts.map(c=>c.source_id)), addresses=o.sources.filter(s=>!linked.has(s.id));
+  const waiting=addresses.filter(s=>!o.devices.some(d=>d.source_id===s.id));
+  const acc=accounts.length?`<section class="card"><header><div><b>Accounts</b><span class="sub">Brands Smoke Book signs in to for you</span></div></header>
+   ${accounts.map(c=>`<div class="probe" style="grid-template-columns:1fr auto"><div>${esc(c.label)}<small>${c.last_error?esc(c.last_error):c.last_ok?'Checked '+esc(ago(Math.round((Date.now()-c.last_ok)/60000))):'Not checked yet'}</small></div><button data-remove="${c.source_id}">Remove</button></div>`).join('')}</section>`:'';
+  const src=addresses.length?`<section class="card"><header><div><b>Addresses</b><span class="sub">Private addresses that thermometers send to</span></div></header>
+   ${addresses.map(s=>`<div class="probe" style="grid-template-columns:1fr auto"><div>${esc(s.label)}<small>${s.last_seen?'Last heard from '+esc(ago(Math.round((Date.now()-s.last_seen)/60000)))+' · '+s.readings+(s.readings===1?' reading':' readings'):'Waiting for the first reading'}</small></div><button data-remove="${s.id}">Remove</button></div>`).join('')}</section>`:'';
+  $('#connected').innerHTML=cards.join('')+acc+src;
   $('#lead').textContent=o.devices.length?`${o.devices.length} connected${waiting.length?' · '+waiting.length+' waiting for a first reading':''}.`:'Nothing connected yet. Pick one below.';
 }
 function catalog(o){
@@ -161,6 +179,14 @@ document.addEventListener('click',async e=>{
     if(r.error){out.innerHTML=`<div class="status bad">${esc(r.error)}</div>`;return;}
     const url=location.origin+r.path;
     out.innerHTML=`<div class="addr"><b>Address for ${esc(r.label)}</b><code id="addr-${kind}">${esc(url)}</code><div class="row"><button class="pri" data-copy="addr-${kind}">Copy address</button><span class="muted" id="copied-${kind}"></span></div><p class="muted">Copy it now. It is shown once. Treat it like a password: anyone who has it can send readings. If it gets lost, remove it above and create a new one.</p></div>`;
+    load(false);
+  }
+  if(t.dataset.connect){
+    const brand=t.dataset.connect, out=$('#cmade-'+brand), pass=$('#cpass-'+brand);t.disabled=true;out.innerHTML='<div class="status">Signing in…</div>';
+    const r=await post('/api/connections',{brand,label:$('#clabel-'+brand).value,email:$('#cemail-'+brand).value,password:pass.value});t.disabled=false;
+    if(r.error){out.innerHTML=`<div class="status bad">${esc(r.error)}</div>`;return;}
+    pass.value='';$('#cemail-'+brand).value='';
+    out.innerHTML=`<div class="status ok">Connected ${esc(r.label)}. ${r.note?esc(r.note):r.devices+(r.devices===1?' thermometer':' thermometers')+' found. See Connected above.'}</div>`;
     load(false);
   }
   if(t.dataset.copy){
