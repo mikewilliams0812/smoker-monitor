@@ -28,6 +28,30 @@
     },
   };
   window.__smokerBoot = async () => {
+    // A past cook: /?cook=12 replays it on this same dashboard. Nothing is polled and nothing live can be changed.
+    const cookId = new URLSearchParams(location.search).get('cook');
+    if (cookId) {
+      try {
+        const P = await SmokeReplay.load(cookId);
+        R.replay = P; R.settings = JSON.parse(JSON.stringify(P.state().settings));
+        R.refresh = async function () {
+          const r = P.state();
+          this.log = r.rows; this.lastTs = r.latest ? r.latest.ts : 0;
+          this.notes.splice(0, this.notes.length, ...r.notes); this.events.splice(0, this.events.length, ...r.events);
+          this.latest = r.latest; this.latestTs = r.latest ? r.latest.ts : 0;
+          for (const k of ['primaryId','pieces','devices','pit','cook','endPrompt','questions','setpoints','setpointStats','smoker','others','cutProfiles','staleDevices','alarms','warn','silencedUntil','alarmsOff','pieceAlarmsOff','pushover','ntfyTopic','primaryLabel','spotChecks']) this[k] = r[k];
+          this.statusText = '';
+        };
+        const live = R.post.bind(R);
+        // Only two things can be saved from a past cook: a note at the moment showing, and the after-cook card.
+        R.post = async (path, body) => path === '/api/notes' || path === '/api/cooks/after' ? live(path, body) : new Response('{}', { status: 200 });
+        await R.refresh(); R.start(); return;
+      } catch (e) {
+        const [title, text] = e && e.limit ? smokeDownText(e) : ['That cook could not be opened', 'It may have been deleted. Go back to Past cooks and pick another.'];
+        document.body.innerHTML = '<main style="max-width:560px;padding:56px 34px;color:#ECE6D6;font:400 17px/1.5 Barlow,system-ui,sans-serif"><h1 style="font:800 26px/1.15 \'League Spartan\',system-ui,sans-serif;text-transform:uppercase;margin:0 0 10px"></h1><p style="margin:0 0 18px;color:#A39E86"></p><a href="/cooks" style="color:#C9A13B">Back to Past cooks</a></main>';
+        document.querySelector('main h1').textContent = title; document.querySelector('main p').textContent = text; return;
+      }
+    }
     try { await R.refresh(); } catch (e) { R.settings = R.settings || null; }
     if (!R.settings) {
       // Nothing to draw yet: say why in plain words, keep the menu, and try again in a minute.

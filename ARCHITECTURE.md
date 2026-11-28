@@ -221,6 +221,19 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
 - The phone view does not show this yet. When it does, it gets its own tile.
 
+## Past cook replay
+
+A finished cook is shown by the same code that shows a live one. Nothing has a separate "report" layout.
+
+- **Addresses.** Desktop `/?cook=ID`. Phone `/phone?cook=ID`, or tap a cook in Past cooks. The narrow-screen redirect keeps `cook=`.
+- **One fetch.** `GET /api/replay/:id` (`replayData` in `cloud/src/cooks.js`) returns the whole cook: readings thinned to `REPLAY_MAX` (4,000), pieces and their probes (current and past), notes, events, setpoints, settings, device labels, the smoker and cut profiles. After that, scrubbing reads nothing from the database.
+- **The engine.** `cloud/src/replay.js` is `window.SmokeReplay`. `load(id)` fetches the cook, `seek(t)` moves the clock, and `state()` returns an object shaped like `/api/state` as it would have been at that time, plus `replay:{at,start,end,id}`. `marks()` lists the timeline markers and `jump(±1)` moves between them.
+- **One copy of the math.** `cloud/build.mjs` cuts the pure functions out of `estimate.js` (up to `// End pure estimate.`), `phase2.js` (plan back, up to `// End plan back.`) and `setpoints.js`, and pastes them into the engine at `/* REPLAY_PURE */`. Keep those functions free of `env` and the database, and keep the markers.
+- **The clock.** In `shared/monitor.js` and `cloud/src/phone.html`, `clock()` returns the replay time in a replay and `Date.now()` otherwise. Anything that draws "now" must use `clock()`.
+- **Read only.** In a replay, only `POST /api/notes` (with `t`, the moment shown) and `POST /api/cooks/after` go to the server. There is no polling, no siren, no saved stall state and no saved graph range. Live-only controls (alarms, setpoint, wrap, pull, rename) are hidden.
+- **After the cook.** `cooks.next_time`, `cooks.review`, `cooks.review_at`. `saveAfterCook` saves stars, outcome and next time. The `save_cook_review` connector tool saves Claude's review. The desktop shows these as cards under the dashboard; the phone shows them as cards under the tiles.
+- **Tests.** `node cloud/replay.test.mjs`.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:

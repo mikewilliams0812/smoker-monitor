@@ -1,0 +1,117 @@
+// Replay engine: turns one saved cook into "what the app showed at time T".
+// It hands back the same shape as /api/state, so the dashboard and the phone draw a past cook with the very
+// same code that draws a live one. The cook is read from the server once; scrubbing reads nothing more.
+window.SmokeReplay = (() => {
+  const tstr = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // The server's own math (estimates, pull-by plan, smoker stats), pasted in by the build.
+  /* REPLAY_PURE */
+  let F = null, rowT = [], S = {}, pitRows = [], at = 0;
+  const FRESH = 300000;
+  // index of the last entry at or before t, or -1
+  const idx = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; } return lo - 1; };
+  const key = (d, c) => d + '/' + c;
+  const valAt = (d, c, t) => { const s = S[key(d, c)]; if (!s) return null; const i = idx(s.t, t); return i < 0 ? null : { value: s.v[i], ts: s.t[i] }; };
+
+  // Which probes a piece was using at time t. A probe moved to another piece later still belongs to this one until it came off.
+  function probesAt(p, t) {
+    if (p.pulled_at && t >= p.pulled_at) return p.probes;
+    const seen = new Set(), out = [];
+    for (const x of [...p.probes, ...(p.past_probes || [])]) { const k = key(x.device_id, x.channel); if (!seen.has(k)) { seen.add(k); out.push(x); } }
+    return out;
+  }
+  function tempAt(p, t) {
+    const spots = probesAt(p, t).map(x => { const r = valAt(x.device_id, x.channel, t); return { ...x, value: r ? r.value : null, ts: r ? r.ts : 0 }; });
+    const readings = spots.filter(s => s.value != null), fresh = readings.filter(s => t - s.ts < FRESH), stale = fresh.length === 0;
+    const sorted = (stale ? readings : fresh).sort((a, b) => a.value - b.value), low = sorted[0], high = sorted.at(-1);
+    return { spots, low, high, spread: low ? high.value - low.value : null, stale, readingCount: sorted.length, readingTs: Math.max(0, ...sorted.map(s => s.ts)) };
+  }
+  // Walk each piece through its cook once, the way the server did live, so the stall and the done-time guess can be shown for any moment.
+  function prep() {
+    const gap = Math.max(120000, 3 * Math.ceil((F.end - F.start) / 4000));
+    for (const p of F.pieces) {
+      const on = p.on_at || F.start, off = p.pulled_at || F.end, first = probesAt(p, on)[0];
+      const grid = first && first.device_id !== F.primaryId ? (S[key(first.device_id, first.channel)]?.t || []) : rowT;
+      const H = [], ST = []; let s = {}, w0 = 0;
+      for (const t of grid) {
+        if (t < on || t > off) continue;
+        const x = tempAt(p, t); if (!x.low || x.stale) continue;
+        if (H.length && t - H.at(-1).ts > gap) w0 = H.length;
+        H.push({ ts: t, value: x.low.value });
+        while (H[w0].ts < t - 7200000) w0++;
+        s = stallStep(s, p, t, x.low.value, trend(H.slice(w0), 30)); ST.push(s);
+      }
+      p._h = H; p._ht = H.map(h => h.ts); p._s = ST;
+      const prof = F.cutProfiles?.[p.cut];
+      if (prof && prof.stall_min_h != null && prof.stall_max_h != null) p.stallHours = [prof.stall_min_h, prof.stall_max_h];
+    }
+  }
+  function pieceAt(p, t, cook) {
+    const x = tempAt(p, t), i = idx(p._ht, t), s = i < 0 ? {} : p._s[i];
+    let j = i; while (j > 0 && p._ht[j - 1] >= t - 7200000 && p._ht[j] - p._ht[j - 1] <= 600000) j--;
+    const hist = i < 0 ? [] : p._h.slice(j, i + 1);
+    const q = { ...p, ...x, probes: probesAt(p, t), wrapped_at: p.wrapped_at && p.wrapped_at <= t ? p.wrapped_at : null,
+      pulled_at: p.pulled_at && p.pulled_at <= t ? p.pulled_at : null };
+    if (!q.pulled_at) q.pulled_temp = null;
+    delete q._h; delete q._ht; delete q._s;
+    const e = finishEstimate(q, cook, s, hist, t), plan = planBack(q.name, e, cook, q.planned_rest, q.target, t);
+    if (plan) e.plan = plan; q.estimate = e; return q;
+  }
+
+  async function load(id) {
+    const d = await fetch('/api/replay/' + encodeURIComponent(id), { cache: 'no-store' }).then(r => r.json());
+    if (!d || d.error || !d.cook) throw d || {};
+    F = d; rowT = d.rows.map(r => Date.parse(r[0])); S = {};
+    const put = (dev, ch, t, v) => { const s = S[key(dev, ch)] ??= { t: [], v: [] }; s.t.push(t); s.v.push(v); };
+    d.rows.forEach((r, i) => { for (let n = 1; n <= 4; n++) if (r[n] != null) put(d.primaryId, n, rowT[i], r[n]); });
+    for (const [dev, ch, t, v] of d.samples) if (dev !== d.primaryId || !d.rows.length) put(dev, ch, t, v);
+    pitRows = d.rows.map((r, i) => ({ ts: rowT[i], c1: r[1] }));
+    prep(); at = d.end; return api;
+  }
+  // Every moment worth jumping to: notes, setting changes, wraps, pulls, the start and the end.
+  function marks() {
+    const out = [];
+    for (const n of F.notes) if (n.t >= F.start && n.source !== 'setpoint') out.push({ t: n.t, kind: 'note', text: n.text });
+    for (const p of F.setpoints) out.push({ t: p.t, kind: 'set', text: 'Smoker set to ' + Math.round(p.temp) + '°' });
+    for (const p of F.pieces) {
+      if (p.wrapped_at) out.push({ t: p.wrapped_at, kind: 'wrap', text: p.name + ' wrapped' });
+      if (p.pulled_at) out.push({ t: p.pulled_at, kind: 'pull', text: p.name + ' pulled' + (p.pulled_temp != null ? ' at ' + Math.round(p.pulled_temp) + '°' : '') });
+    }
+    return out.filter(m => m.t >= F.start && m.t <= F.end).sort((a, b) => a.t - b.t);
+  }
+  // The pit line for the timeline bar, thinned to a few hundred points.
+  function pitLine(max = 320) {
+    const src = pitRows.filter(r => r.c1 != null), step = Math.max(1, Math.ceil(src.length / max));
+    return src.filter((_, i) => i % step === 0 || i === src.length - 1).map(r => [r.ts, r.c1]);
+  }
+  function state(t = at) {
+    t = Math.max(F.start, Math.min(F.end, t)); at = t;
+    const n = idx(rowT, t) + 1, rows = F.rows.slice(0, n), last = n ? F.rows[n - 1] : null;
+    const cook = { ...F.cook, ended_at: null, replay: true };
+    const devs = F.devices.filter(d => d.id === F.primaryId || Object.keys(S).some(k => k.startsWith(d.id + '/'))).map(d => {
+      const vals = {}, times = {};
+      for (let c = 1; c <= 4; c++) { const r = valAt(d.id, c, t); if (r || d.id === F.primaryId) { vals[c] = r && t - r.ts < 3 * FRESH ? r.value : null; times[c] = r ? r.ts : 0; } }
+      return { ...d, vals, times, ts: Math.max(0, ...Object.values(times)), battery: null, wifi: null };
+    });
+    const others = devs.filter(d => d.id !== F.primaryId && (d.signals || Object.keys(d.vals).length > 1)).map(d => {
+      const hist = {};
+      for (const c of Object.keys(d.vals)) { const s = S[key(d.id, c)], m = idx(s.t, t) + 1; hist[c] = s.t.slice(0, m).map((x, i) => [x, s.v[i]]); }
+      return { ...d, hist };
+    });
+    const setpoints = F.setpoints.filter(p => p.t <= t);
+    let stats = null;
+    try { stats = setpoints.length ? setpointStats(pitRows.slice(0, n), setpoints.map(p => ({ id: p.id, ts: p.t, temp: p.temp })), t) : null; } catch (e) {}
+    return { replay: { at: t, start: F.start, end: F.end, id: F.cook.id }, rowT: rowT.slice(0, n),
+      devices: devs, primaryId: F.primaryId, others, spotChecks: [], primaryLabel: F.primaryLabel, pit: F.pit,
+      pieces: F.pieces.filter(p => (p.on_at || F.start) <= t).map(p => pieceAt(p, t, cook)),
+      settings: F.settings, rows, notes: F.notes.filter(x => x.t <= t), events: F.events.filter(x => x.t <= t),
+      latest: last ? { ts: rowT[n - 1], 1: last[1], 2: last[2], 3: last[3], 4: last[4] } : null,
+      alarms: {}, warn: {}, silencedUntil: 0, alarmsOff: null, pieceAlarmsOff: {}, cook, endPrompt: false,
+      setpoints, setpointStats: stats, questions: [], cutProfiles: F.cutProfiles, staleDevices: [], smoker: F.smoker,
+      grill: null, phoneLayout: null, status: null, pushover: true, ntfyTopic: null, pinRequired: F.pinRequired };
+  }
+  // Step to the moment before or after the one showing.
+  function jump(dir) { const m = marks().map(x => x.t), all = [F.start, ...m, F.end]; const next = dir > 0 ? all.find(x => x > at + 30000) : [...all].reverse().find(x => x < at - 30000); return next ?? at; }
+  const api = { load, state, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; },
+    addNote(n) { F.notes.push(n); F.notes.sort((a, b) => a.t - b.t); }, setCook(c) { Object.assign(F.cook, c); } };
+  return api;
+})();

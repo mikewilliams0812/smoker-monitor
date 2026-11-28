@@ -25,6 +25,7 @@ const EXTRA_TOOLS=[
   ['get_smoker_stats','How the pit actually runs at each smoker setting: average, typical (median), usual range (10th–90th percentile), peaks, swing (standard deviation), how far off the setting it runs, how often it stays within 15° of the setting, and how long it takes to get there. The first 20 minutes after each change are left out so the climb or drop does not count. Default: the active cook. cook_id for another cook, or all_cooks true to compare across the last 20 cooks.',{cook_id:integerArg,all_cooks:{type:'boolean'}}],
   ['get_smokers','List the smokers, which one the cook is on, and how each dial setting usually runs on it: degrees hot or cool, and whether that was learned from past cooks or typed in.',{}],
   ['update_smoker','Manage smokers and what is known about them. action: add (name), rename (id, name), select (id: the smoker this cook is on), delete (id), offset (temp: the dial setting, offset: degrees the pit runs hot there, negative for cool, null to clear; use when the cook tells you how their smoker runs), relearn (rebuild from that smoker’s past cooks). id defaults to the smoker in use.',{action:{enum:['add','rename','select','delete','offset','relearn']},id:integerArg,name:stringArg,temp:{type:'number'},offset:{type:['number','null']}},['action']],
+  ['save_cook_review','Save your review of a finished cook so it shows on that cook’s page under "Claude’s review". Read the cook first with get_cook and get_smoker_stats. Plain words: what went well, what went wrong and why, and what to change next time. Up to 6,000 characters. Saving again replaces the last review.',{cook_id:integerArg,review:stringArg},['cook_id','review']],
   ['query_db','Read cook data with one SELECT or WITH query. Returns up to 2,000 rows.',{sql:stringArg},['sql']]
 ].map(([name,description,properties,required=[]])=>({name,description,inputSchema:{...objectSchema(properties),required}}));
 
@@ -84,6 +85,7 @@ async function phaseTool(env,name,a){
       if(!c)return {error:a.cook_id?'Cook not found.':'No cook is active. Pass cook_id or all_cooks.'};
       const s=await cookSetpointStats(env,c);return {cook_id:c.id,title:c.title,current:s.segments.at(-1)?.temp??null,...s,lines:s.by_setting.map(setpointLine)};
     }
+    case 'save_cook_review':return saveCookReview(env,a.cook_id,a.review);
     case 'get_smokers':return smokerView(await smokerBook(env));
     case 'update_smoker':return updateSmokers(env,{...a,source:'claude'});
     case 'query_db':return (await env.DB.prepare(readQuery(a.sql)).all()).results;

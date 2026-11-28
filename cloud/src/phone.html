@@ -21,6 +21,18 @@ button{font:inherit;color:inherit}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px #9bc46a33;flex:none}.dot.off{background:#0005;box-shadow:none}
 .iconbtn{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--white);display:grid;place-items:center;cursor:pointer;flex:none}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Past cook: timeline bar and after-cook cards */
+.rp{position:sticky;top:0;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 14px 8px;display:grid;gap:6px;margin:6px 0 12px;box-shadow:0 12px 22px -16px #000}
+.rphead{display:flex;justify-content:space-between;align-items:center;gap:8px}.rphead>div:first-child{display:flex;align-items:baseline;gap:8px;min-width:0}
+.rphead b{font:800 24px/1 var(--head);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}.rphead span{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpbtns{display:flex;gap:6px;flex:none}.rpbtns button{min-width:40px;min-height:40px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--white);font:600 15px var(--text);padding:0 12px;cursor:pointer}.rpbtns button[disabled]{opacity:.4}
+.rptrack{position:relative;height:52px;border-radius:12px;background:var(--panel2);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.rptrack svg{position:absolute;inset:2px 0;width:100%;height:calc(100% - 4px)}.rpall{fill:none;stroke:var(--muted);stroke-opacity:.45;stroke-width:1.5;vector-effect:non-scaling-stroke}.rpdone{fill:none;stroke:var(--ember);stroke-width:2;vector-effect:non-scaling-stroke}
+.rppin{position:absolute;bottom:4px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 2px var(--panel2);pointer-events:none}.rppin.k-set{background:var(--ember)}.rppin.k-wrap{background:var(--olive)}.rppin.k-pull{background:var(--white)}
+.rphandle{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--white);pointer-events:none}.rphandle::after{content:"";position:absolute;left:50%;top:-6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--white);box-shadow:0 0 0 3px var(--panel)}
+.rpaxis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.acard{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px;margin-top:12px}.acard pre{white-space:pre-wrap;font:400 14.5px/1.5 var(--text);margin:0}.acard textarea.in{resize:vertical;min-height:84px;font:inherit}
+.asteps{list-style:none;margin:0;padding:0}.asteps li{border-top:1px solid var(--line)}.asteps li:first-child{border-top:0}.asteps button{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;width:100%;min-height:44px;background:none;border:0;color:var(--white);font:400 15px var(--text);text-align:left;padding:6px 0;cursor:pointer}.asteps time{color:var(--muted);font-variant-numeric:tabular-nums}.asteps button span:last-child{color:var(--muted)}
 .banner{border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;color:var(--white);width:100%;font:500 15px var(--text);cursor:pointer;background:#0003;text-align:left}
 .banner{background:var(--panel);border:1px solid var(--line)}.banner.alarm{background:var(--maroon);border:0;font-weight:600}.banner.gold{background:var(--panel);border:1px solid var(--brass)}
 /* tile grid */
@@ -151,10 +163,51 @@ const deg=v=>v==null||!isFinite(v)?'—':Math.round(v)+'°';
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,'0')} m`:`${m} min`};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
+// ---------- past cook replay ----------
+/* REPLAY */
+// RP is the past cook being replayed (null on a live cook). The clock is wherever its timeline is.
+let RP=null,LIVE=null;const clock=()=>RP?RP.at:Date.now();
+const AFTER={};
+function applyReplay(){const r=RP.state();D.st=r;D.rows=r.rows.map((x,i)=>[r.rowT[i],x[1],x[2],x[3],x[4]]);D.lastTs=r.latest?r.latest.ts:0;}
+async function openReplay(id){
+  try{const P=await SmokeReplay.load(id);if(!RP)LIVE={st:D.st,rows:D.rows,lastTs:D.lastTs};RP=P;const c=P.cook;Object.assign(AFTER,{rating:c.rating||0,outcome:c.outcome||'',next_time:c.next_time||'',msg:''});
+    applyReplay();U.tab='home';U.view=null;U.sheet=null;U.edit=false;U.range='all';go();}
+  catch(e){toast(e&&e.limit?'The database is at its daily limit. Try again after it resets.':'That cook could not be opened.');}
+}
+function closeReplay(tab){if(!RP)return;RP=null;if(LIVE){D.st=LIVE.st;D.rows=LIVE.rows;D.lastTs=LIVE.lastTs;LIVE=null;}U.tab=tab||'history';U.view=null;U.sheet=null;try{history.replaceState(null,'','/phone')}catch{}}
+const seek=t=>{RP.seek(t);applyReplay();go();};
+// The whole cook in miniature: the pit line, a mark for each moment worth jumping to, and a handle to drag.
+function replayBar(){
+  const a=RP.start,b=RP.end,t=RP.at,span=Math.max(1,b-a),pc=x=>((x-a)/span*100).toFixed(2);
+  const line=RP.pitLine(160),vs=line.map(p=>p[1]),lo=Math.min(...vs,0),hi=Math.max(...vs,1),W=600,H=44;
+  const pts=line.map(p=>((p[0]-a)/span*W).toFixed(1)+','+(H-3-(p[1]-lo)/Math.max(1,hi-lo)*(H-6)).toFixed(1)).join(' ');
+  const end=t>=b-30000;
+  return `<div class="rp"><div class="rphead"><div><b>${esc(fmtT(t))}</b><span>${end?'End of the cook':esc(dur(t-a))+' in'}</span></div><div class="rpbtns"><button data-rpjump="-1" aria-label="Previous moment">‹</button><button data-rpjump="1" aria-label="Next moment">›</button><button data-rpend${end?' disabled':''}>End</button></div></div>
+   <div class="rptrack" id="rptrack" role="slider" tabindex="0" aria-label="Time in the cook" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc(t))}" aria-valuetext="${esc(fmtT(t))}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="rpclip"><rect x="0" y="0" width="${((t-a)/span*W).toFixed(1)}" height="${H}"/></clipPath></defs><polyline class="rpall" points="${pts}"/><polyline class="rpdone" points="${pts}" clip-path="url(#rpclip)"/></svg>
+    ${RP.marks().map(m=>`<i class="rppin k-${m.kind}" style="left:${pc(m.t)}%"></i>`).join('')}<i class="rphandle" style="left:${pc(t)}%"></i></div>
+   <div class="rpaxis"><span>${esc(fmtT(a))}</span><span>${esc(dur(b-a))} cook</span><span>${esc(fmtT(b))}</span></div></div>`;
+}
+// What you add once the cook is over. Each is its own block.
+function afterCards(){
+  const c=RP.cook,F=RP.data,t0=RP.start;
+  const steps=[...F.setpoints.map(p=>[p.t,`Set the smoker to ${Math.round(p.temp)}°`]),...F.pieces.flatMap(p=>[[p.on_at||t0,`${p.name} goes on`],p.wrapped_at?[p.wrapped_at,`Wrap ${p.name}`]:null,p.pulled_at?[p.pulled_at,`Pull ${p.name}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''}`]:null]),c.served_at?[c.served_at,'Serve']:null].filter(Boolean).sort((x,y)=>x[0]-y[0]);
+  const ask=`Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
+  return `<h3 class="title" style="margin:22px 0 2px">After the cook</h3>
+   <div class="acard"><div class="lab">How it turned out</div><div class="fchips" id="af-rate">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating===n?'on':''}" data-afrate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
+    <label class="f">How did it eat?<textarea class="in" id="af-out" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(AFTER.outcome)}</textarea></label>
+    <label class="f">Next time (one thing to change)<input class="in" id="af-next" maxlength="300" value="${esc(AFTER.next_time)}" placeholder="Wrap an hour sooner"></label>
+    <div class="btns"><button class="btn pri" data-afsave>Save</button>${AFTER.msg?`<span class="note" style="align-self:center">${esc(AFTER.msg)}</span>`:''}</div></div>
+   <div class="acard"><div class="lab">What happened</div>${c.summary?`<pre>${esc(c.summary)}</pre>`:`<ul class="asteps">${steps.map(([x,text])=>`<li><button data-rpat="${x}"><time>${esc(fmtT(x))}</time><span>${esc(text)}</span><span>›</span></button></li>`).join('')||'<li class="note">Nothing was logged.</li>'}</ul>`}</div>
+   <div class="acard"><div class="lab">Claude’s review</div>${c.review?`<pre>${esc(c.review)}</pre>`:`<p class="note">No review yet. Claude can read this whole cook and write up what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Ask Claude for a new review':'Ask Claude to review this cook'}</button></div>
+   <div class="acard"><div class="lab">Recipe from this cook</div><p class="note">The steps this cook actually followed. Saving it as a recipe arrives with the cookbook.</p><ul class="asteps">${steps.map(([x,text])=>`<li><button data-rpat="${x}"><time>${esc(dur(x-t0))} in</time><span>${esc(text)}</span><span>›</span></button></li>`).join('')}</ul></div>`;
+}
+
 // ---------- data ----------
 const D={rows:[],lastTs:0,st:null,cooks:null,therm:null};
 const U={tab:'home',view:null,sheet:null,toast:null,edit:false,range:'all',gz:0,allNotes:false,swOpen:null,editId:null,hq:'',err:null};
 async function refresh(){
+  if(RP){applyReplay();return;}
   const since=D.lastTs||Date.now()-2*864e5;
   const r=await fetch('/api/state?since='+since,{cache:'no-store'}).then(x=>x.json());
   if(r.error)throw Object.assign(Error(r.error),{reply:r});
@@ -164,6 +217,7 @@ async function refresh(){
   if(!layoutLoaded){layoutLoaded=true;if(r.phoneLayout?.tiles)layout=r.phoneLayout;}
 }
 async function post(path,body){
+  if(RP&&path!=='/api/notes'&&path!=='/api/cooks/after')return {error:'This is a past cook, so that can’t be changed here.'};
   const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
   let pin=store.get('sm_pin_p','');let res=await send(pin);
   if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};store.set('sm_pin_p',pin);res=await send(pin);}
@@ -174,14 +228,14 @@ let toastTimer;function toast(m){U.toast=m;clearTimeout(toastTimer);toastTimer=s
 
 // ---------- helpers over state ----------
 const S=()=>D.st;
-const pieces=()=>(S().pieces||[]).filter(p=>!p.pulled_at);
+const pieces=()=>(S().pieces||[]).filter(p=>RP||!p.pulled_at);
 const pitNow=()=>S().latest?.[1]??null;
 const setNow=()=>S().grill?.setpoint??S().setpoints?.at(-1)?.temp??null;
-const fresh=()=>S().latest&&Date.now()-S().latest.ts<5*60000;
+const fresh=()=>S().latest&&clock()-S().latest.ts<5*60000;
 const alarmList=()=>Object.values(S().alarms||{});
-const alarmsOff=()=>{const a=S().alarmsOff;return a&&(a.until==null||a.until>Date.now())?a:null};
+const alarmsOff=()=>{const a=S().alarmsOff;return a&&(a.until==null||a.until>clock())?a:null};
 function grillWords(){
-  const s=S();if(!s.latest)return 'No readings yet';if(!fresh())return 'No signal for '+dur(Date.now()-s.latest.ts);
+  const s=S();if(!s.latest)return 'No readings yet';if(!fresh())return 'No signal for '+dur(clock()-s.latest.ts);
   if(s.alarms?.fire)return 'Fire may be dying';if(s.alarms?.ch1)return /over/.test(s.alarms.ch1)?'Too hot':'Too cool';
   if(s.warn?.ch1)return /hot/i.test(s.warn.ch1)?'Running hot':'Running cool';
   const sp=setNow(),v=pitNow();if(sp==null||v==null)return s.cook?'Cooking':'Idle';
@@ -205,7 +259,7 @@ const pct=p=>{const t=pieceTemp(p);if(t==null)return 0;return Math.max(3,Math.mi
 function probeName(dev,ch){const s=S();const p=(s.pieces||[]).find(x=>!x.pulled_at&&x.probes.some(q=>q.device_id===dev&&q.channel===ch));if(p)return p.name;
   if(s.pit?.device_id===dev&&s.pit?.channel===ch)return 'Pit';const d=(s.devices||[]).find(x=>x.id===dev);
   if(d?.names?.[ch])return d.names[ch];if(dev===s.primaryId)return s.settings.ch[ch]?.name||'Probe '+ch;return (S().others?.find(o=>o.id===dev)?.label||d?.name||'Probe')+' '+ch;}
-function allProbes(){const s=S(),out=[];for(const d of s.devices||[]){if(d.id!==s.primaryId&&!(d.ts>Date.now()-864e5))continue;for(const n of Object.keys(d.vals).map(Number).sort())out.push({dev:d.id,ch:n,value:d.vals[n],ts:d.times[n]});}return out;}
+function allProbes(){const s=S(),out=[];for(const d of s.devices||[]){if(d.id!==s.primaryId&&!(d.ts>clock()-864e5))continue;for(const n of Object.keys(d.vals).map(Number).sort())out.push({dev:d.id,ch:n,value:d.vals[n],ts:d.times[n]});}return out;}
 function freeProbes(){const s=S();const used=new Set((s.pieces||[]).filter(p=>!p.pulled_at).flatMap(p=>p.probes.map(q=>q.device_id+'|'+q.channel)));if(s.pit)used.add(s.pit.device_id+'|'+s.pit.channel);
   return allProbes().filter(p=>!used.has(p.dev+'|'+p.ch));}
 
@@ -213,7 +267,7 @@ function freeProbes(){const s=S();const used=new Set((s.pieces||[]).filter(p=>!p
 // One interactive chart per page: drag a finger on it to read any moment, left slider zooms the temperature
 // scale, right slider (and the 2/4/6/12 h chips) sets how much time it shows. G keeps what the handlers need.
 const G={cfg:null,geo:null,hold:false};
-const spanHours=()=>Math.max(1,(Date.now()-(G.cfg?.start||Date.now()-12*3600e3))/3600e3);
+const spanHours=()=>Math.max(1,(clock()-(G.cfg?.start||clock()-12*3600e3))/3600e3);
 const spanLabel=()=>U.range==='all'?(G.cfg?.allLabel||'Whole cook'):'Last '+dur(U.range*3600e3).replace(' 00 m','');
 const spanToSlider=()=>{if(U.range==='all')return 100;const tot=spanHours();if(tot<=.5)return 99;return Math.max(0,Math.min(99,Math.round(100*Math.log(U.range/.5)/Math.log(tot/.5))))};
 const sliderToSpan=v=>{if(v>=100)return 'all';const tot=spanHours();return Math.round(.5*Math.pow(Math.max(1.01,tot/.5),v/100)*12)/12};
@@ -232,7 +286,7 @@ function chartBox(cfg){
 function redrawChart(){const b=$('#gbox');if(!b||!G.cfg)return;b.innerHTML=chart(G.cfg);const g=$('#gseg');if(g)g.innerHTML=segHtml();const o=$('#gopts');if(o)o.innerHTML=optsHtml();const pl=$('#gpins');if(pl)pl.innerHTML=pinList();}
 const valAt=(pts,t)=>{if(!pts.length)return null;let lo=0,hi=pts.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(pts[m][0]<t)lo=m;else hi=m;}const a=pts[lo],b=pts[hi];return Math.abs(a[0]-t)<=Math.abs(b[0]-t)?a:b};
 function chart(cfg){
-  const from=U.range==='all'?(cfg.start||0):Date.now()-U.range*3600e3;
+  const from=U.range==='all'?(cfg.start||0):clock()-U.range*3600e3;
   const {series,hlines=[],shade=[],steps=null,band=null,pins=[]}=cfg.build(from);
   const W=350,h=200,L=34,R=8,T=12,B=22;const all=series.flatMap(s=>s.pts);G.geo=null;
   if(all.length<2)return '<p class="note" style="padding:24px;text-align:center">Not enough readings to draw yet.</p>';
@@ -316,7 +370,7 @@ function tiles(){
   let list=layout.tiles.filter(t=>kind(t.k)!=='piece'||live.has(t.k));
   for(const [k] of live)if(!list.some(t=>t.k===k)&&!layout.removed.includes(k)){let i=list.findLastIndex(t=>kind(t.k)==='piece'||t.k==='grill');list.splice(i+1,0,{k,s:'M'});}
   if(S().grill?.pellets!=null&&!list.some(t=>t.k==='pellets')&&!layout.removed.includes('pellets'))list.push({k:'pellets',s:'L'});
-  return list.filter(t=>SIZES[kind(t.k)]);
+  return list.filter(t=>SIZES[kind(t.k)]&&!(RP&&['wrapped','pulled','alarms','claude','pellets','plan'].includes(kind(t.k))));
 }
 function saveLayout(list){layout={v:2,tiles:list.map(t=>({k:t.k,s:t.s})),removed:layout.removed||[]};store.set('sb_layout',layout);clearTimeout(saveTimer);saveTimer=setTimeout(()=>post('/api/layout',{layout}).catch(()=>{}),800);}
 function tileHtml(t){
@@ -334,7 +388,7 @@ function tileHtml(t){
      :`<span class="lab">${esc(p.name)}</span><span class="big">${deg(v)}</span>`;}
   else if(k==='probe'){const [,dev,ch]=t.k.split('|');const d=(s.devices||[]).find(x=>x.id===dev);const v=d?.vals?.[ch],nm=probeName(dev,+ch);attr=`data-go="probe|${esc(dev)}|${ch}"`;
     inner=z==='S'?`<span class="lab">${esc(nm)}</span><span class="big">${deg(v)}</span>`:z==='L'?`<span class="lab" style="flex:none;max-width:45%">${esc(nm)}</span><span class="big">${deg(v)}</span><span class="sub" style="flex:1;text-align:right">${d?.times?.[ch]?esc(fmtT(d.times[ch])):''}</span>`
-     :`<div class="lab">${esc(nm)}</div><div class="big">${deg(v)}</div>${spark(probeHist(dev,+ch,Date.now()-3*3600e3))}`;}
+     :`<div class="lab">${esc(nm)}</div><div class="big">${deg(v)}</div>${spark(probeHist(dev,+ch,clock()-3*3600e3))}`;}
   else if(ACTS[k]){const a=ACTS[k];attr=`data-sheet="${a[2]}"`;inner=z==='L'?`${I[a[0]]}<span style="font-weight:600">${a[1]}</span><span class="sub" style="flex:1;text-align:right">${k==='addnote'?'Logged with the time':'Pick the piece'}</span>`:`${I[a[0]]}<span class="lab">${a[1]}</span>`;}
   else if(k==='pellets'){const g=s.grill;attr='data-go="grill"';const v=g?.pellets;
     inner=z==='L'?`<span class="lab" style="flex:1">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`:z==='M'?`<div class="lab">Pellets</div><div class="big">${v==null?'—':v+'%'}</div><div><div class="bar"><i style="width:${v||0}%"></i></div><div class="sub" style="margin-top:6px">${v==null?'No pellet sensor':v<20?'Getting low':'Good'}</div></div>`:`<span class="lab">Pellets</span><span class="big">${v==null?'—':v+'%'}</span>`;}
@@ -362,6 +416,12 @@ function home(){
     s.endPrompt&&c?`<button class="banner" data-sheet="finish"><span>Looks like the cook is over. Finish it?</span><span>›</span></button>`:'',
     s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
   const list=tiles();
+  if(RP)return `<div class="screen home"><div class="pad">
+   <div class="top"><button class="pill" data-rpclose>‹ Past cooks</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span></div>
+   ${replayBar()}
+   <div class="grid" id="grid">${list.map(tileHtml).join('')}</div>
+   ${afterCards()}
+  </div></div>`;
   return `<div class="screen home"><div class="pad">
    ${U.edit?`<div class="editbar"><span>Drag to move. Tap outside when done.</span><button class="pill" data-done>Done</button></div>`:
    `<div class="top"><img class="logo" src="/logo.svg" alt="Smoke Book"><h2><span class="dot ${c&&fresh()?'':'off'}"></span><span class="t">${esc(c?c.title:'No cook running')}</span></h2><button class="iconbtn" data-sheet="cook" aria-label="Cook options">${I.dots}</button></div>${banners}`}
@@ -380,7 +440,7 @@ function piecePage(id){
   return `<div class="screen"><div class="pad">
    <button class="back" data-view="">‹ Home</button>
    <div class="top"><div style="min-width:0"><h3 class="title">${esc(p.name)}</h3><span class="note">${p.spots?.length>1?esc(p.low.spot)+' is coolest · ':''}${esc(pieceState(p))}</span></div><button class="iconbtn" data-piecebell="${p.id}" aria-label="Alarms for this piece" aria-pressed="${!S().pieceAlarmsOff?.[p.id]}" style="${S().pieceAlarmsOff?.[p.id]?'opacity:.45':''}">${I.bell}</button></div>
-   <div class="remain"><small>${e.state==='Done'?'Reached target':'Time remaining'}</small><b>${e.state==='Done'?'Done':eta&&eta>Date.now()?esc(dur(eta-Date.now())):'—'}</b></div>
+   <div class="remain"><small>${e.state==='Done'?'Reached target':'Time remaining'}</small><b>${e.state==='Done'?'Done':eta&&eta>clock()?esc(dur(eta-clock())):'—'}</b></div>
    ${graph}
    <div class="chips"><div class="chip"><small>Now</small><b style="color:var(--ember2)">${deg(v)}</b></div><div class="chip"><small>Target</small><b>${p.target}°</b></div><div class="chip"><small>Pit</small><b>${deg(pitNow())}</b></div></div>
    ${e.window?`<div class="ready"><div><span class="note">Ready between</span><br><b>${esc(fmtT(e.window[0]))}–${esc(fmtT(e.window[1]))}</b></div>${e.best?`<div style="text-align:right"><span class="note">Best call</span><br><b style="color:var(--cream)">${esc(fmtT(e.best))}</b></div>`:''}</div>`:e.state==='Stalled'||/stall/i.test(e.state||'')&&!e.best?`<div class="ready"><span class="note">In the stall. The finish time opens up again once it starts climbing.</span></div>`:''}
@@ -393,11 +453,11 @@ function piecePage(id){
   </div></div>`;
 }
 function grillPage(){
-  const s=S(),sp=setNow(),last=pitHist(Date.now()-3600e3).map(p=>p[1]);
+  const s=S(),sp=setNow(),last=pitHist(clock()-3600e3).map(p=>p[1]);
   const pc=s.pit?.device_id===s.primaryId||!s.pit?s.settings.ch[s.pit?.channel||1]:null,c=pc||s.settings.ch[1],g=s.grill;
-  const ten=pitHist(Date.now()-600e3).map(p=>p[1]),whole=pitHist(s.cook?.started_at||Date.now()-12*3600e3).map(p=>p[1]);
+  const ten=pitHist(clock()-600e3).map(p=>p[1]),whole=pitHist(s.cook?.started_at||clock()-12*3600e3).map(p=>p[1]);
   const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,inz=a=>pc&&pc.low!=null&&pc.high!=null&&a.length?Math.round(100*a.filter(v=>v>=pc.low&&v<=pc.high).length/a.length):null;
-  const cfg={start:s.cook?.started_at||Date.now()-12*3600e3,allLabel:s.cook?'Whole cook':'12 h',build:from=>({series:[{name:'Pit',pts:pitHist(from),color:'#C9672F',w:2.2,dot:true}],
+  const cfg={start:s.cook?.started_at||clock()-12*3600e3,allLabel:s.cook?'Whole cook':'12 h',build:from=>({series:[{name:'Pit',pts:pitHist(from),color:'#C9672F',w:2.2,dot:true}],
     steps:(s.setpoints||[]).map(x=>[x.t,x.temp]),band:pc&&pc.low!=null&&pc.high!=null?{lo:pc.low,hi:pc.high,label:'safe zone'}:null,pins:pinsFor('grill')})};
   const graph=chartBox(cfg);
   const by=s.setpointStats?.by_setting||[];
@@ -420,7 +480,7 @@ function grillPage(){
 const probeLabel=p=>{if(!p)return '—';const s=S();const d=(s.devices||[]).find(x=>x.id===p.device_id);return (p.device_id===s.primaryId?s.primaryLabel||'Smoker':d?.name||'Thermometer')+' CH '+p.channel};
 function probePage(dev,ch){
   const d=(S().devices||[]).find(x=>x.id===dev),first=probeHist(dev,+ch)[0];
-  const cfg={start:first?first[0]:Date.now()-12*3600e3,allLabel:'All',build:from=>({series:[{name:probeName(dev,+ch),pts:probeHist(dev,+ch,from),color:'#C9672F',fill:true,dot:true}],pins:pinsFor(null)})};
+  const cfg={start:first?first[0]:clock()-12*3600e3,allLabel:'All',build:from=>({series:[{name:probeName(dev,+ch),pts:probeHist(dev,+ch,from),color:'#C9672F',fill:true,dot:true}],pins:pinsFor(null)})};
   const graph=chartBox(cfg);
   return `<div class="screen"><div class="pad"><button class="back" data-view="">‹ Home</button>
    <div class="top"><div><h3 class="title">${esc(probeName(dev,+ch))}</h3><span class="note">${esc(probeLabel({device_id:dev,channel:+ch}))}</span></div></div>
@@ -434,7 +494,7 @@ function historyPage(){
   const list=(D.cooks||[]).filter(c=>!q||(c.title+' '+new Date(c.started_at).toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'})).toLowerCase().includes(q));
   return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Past cooks</h3></div>
    <input class="search" id="hq" placeholder="Search cooks, cuts, dates" aria-label="Search cooks" value="${esc(U.hq)}">
-   <div class="list" id="hlist">${D.cooks==null?'<p class="note">Loading…</p>':list.map(c=>{const [ic,cl]=meatIcon(c.title);return `<div class="sw ${U.swOpen===c.id?'open':''}" data-sw="${c.id}"><div class="swact">${c.ended_at?`<button data-again="${c.id}">Cook it again</button><button class="del" data-delcook="${c.id}">Delete</button>`:`<button data-tab="home" style="width:184px">Cooking now. Open it</button>`}</div><div class="rowi"><a class="rowa" draggable="false" href="/cooks?id=${c.id}"><span class="meat ${cl}">${I[ic]}</span><span class="mid"><b>${esc(c.title)}</b><span>${esc(new Date(c.started_at).toLocaleDateString([], {month:'short',day:'numeric'}))}${c.ended_at?' · '+esc(dur(c.ended_at-c.started_at)):' · cooking now'}</span></span><span class="end">${c.rating?`<span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</span>`:''}</span></a><button class="more" data-more="${c.id}" aria-label="More for ${esc(c.title)}" aria-expanded="${U.swOpen===c.id}">⋯</button></div></div>`}).join('')||'<p class="note">No cooks match.</p>'}</div>
+   <div class="list" id="hlist">${D.cooks==null?'<p class="note">Loading…</p>':list.map(c=>{const [ic,cl]=meatIcon(c.title);return `<div class="sw ${U.swOpen===c.id?'open':''}" data-sw="${c.id}"><div class="swact">${c.ended_at?`<button data-again="${c.id}">Cook it again</button><button class="del" data-delcook="${c.id}">Delete</button>`:`<button data-tab="home" style="width:184px">Cooking now. Open it</button>`}</div><div class="rowi"><a class="rowa" draggable="false" href="/phone?cook=${c.id}" ${c.ended_at?`data-replay="${c.id}"`:'data-tab="home"'}><span class="meat ${cl}">${I[ic]}</span><span class="mid"><b>${esc(c.title)}</b><span>${esc(new Date(c.started_at).toLocaleDateString([], {month:'short',day:'numeric'}))}${c.ended_at?' · '+esc(dur(c.ended_at-c.started_at)):' · cooking now'}</span></span><span class="end">${c.rating?`<span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</span>`:''}</span></a><button class="more" data-more="${c.id}" aria-label="More for ${esc(c.title)}" aria-expanded="${U.swOpen===c.id}">⋯</button></div></div>`}).join('')||'<p class="note">No cooks match.</p>'}</div>
    <p class="note" style="font-size:13px">Every cook saves itself as it goes, even if you never tap Finish. Swipe a cook left, or tap the dots, to cook it again or delete it.</p>
   </div></div>`;
 }
@@ -475,7 +535,7 @@ function sheetHtml(){
        ${s.cook?'':`<label class="f">Cook name<input class="in" id="st-title" placeholder="Sunday brisket" maxlength="120"></label><label class="f">When do you want to eat? (optional)<input class="in" id="st-eat" type="datetime-local"></label>`}
        <p class="err" id="st-err" hidden></p><div class="btns"><button class="btn" data-cut="">Back</button><button class="btn pri" data-startgo>${s.cook?'Add it':'Start cook'}</button></div>`;}
   }
-  if(sh==='note'){const now=new Date();const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  if(sh==='note'){const now=new Date(clock());const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
     b=head('Add a note')+`<div class="fchips">${['Opened the lid','Spritzed','Added pellets','Stirred pellets','Flipped','Moved a probe','Rotated the meat'].map(t=>`<button data-quick="${t}">${t}</button>`).join('')}</div>
      <label class="f">What happened<input class="in" id="nt-text" placeholder="Checked the bark, looks set" maxlength="500"></label>
      <span class="note">About (decides which graph it shows on)</span><div class="fchips" id="nt-about">${(()=>{const cur=U.view==='grill'?'grill':U.view?.startsWith('piece:')?U.view.slice(6):'';return [['','Whole cook'],['grill','Grill'],...pieces().map(p=>[String(p.id),p.name])].map(o=>`<button class="${o[0]===cur?'on':''}" data-about="${esc(o[0])}">${esc(o[1])}</button>`).join('')})()}</div>
@@ -524,7 +584,9 @@ function render(){
   const sc=app.querySelector('.screen'),key=U.tab+'|'+U.view,keep=sc&&sc.dataset.key===key?sc.scrollTop:0;
   const open=[...app.querySelectorAll('details[open]')].map(d=>d.dataset.d);const sheetScroll=app.querySelector('.sheet')?.scrollTop||0;
   let h=U.tab==='home'?(U.view==='grill'?grillPage():U.view?.startsWith('piece:')?piecePage(U.view.slice(6)):U.view?.startsWith('probe|')?probePage(...U.view.split('|').slice(1)):home()):U.tab==='history'?historyPage():U.tab==='devices'?devicesPage():settingsPage();
-  h+=`<nav class="nav" aria-label="Main">${[['home','Home',I.home],['history','Past cooks',I.hist]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}<button data-sheet="start" aria-label="${S().cook?'Add a piece':'Start a cook'}"><span class="plus">${I.plus}</span></button>${[['devices','Devices',I.dev],['settings','Settings',I.set]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</nav>`;
+  const navOn=RP?'history':U.tab;
+  if(RP&&U.tab==='home'&&U.view)h=h.replace('<div class="pad">',()=>'<div class="pad">'+replayBar());
+  h+=`<nav class="nav" aria-label="Main">${[['home','Home',I.home],['history','Past cooks',I.hist]].map(t=>`<button class="${navOn===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}<button data-sheet="${RP?'note':'start'}" aria-label="${RP?'Add a note at this moment':S().cook?'Add a piece':'Start a cook'}"><span class="plus">${I.plus}</span></button>${[['devices','Devices',I.dev],['settings','Settings',I.set]].map(t=>`<button class="${U.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</nav>`;
   h+=sheetHtml();if(U.toast)h+=`<div class="toast" role="status">${esc(U.toast)}</div>`;
   app.innerHTML=h;const n=app.querySelector('.screen');n.dataset.key=key;n.scrollTop=keep;
   open.forEach(d=>{const x=app.querySelector(`details[data-d="${d}"]`);if(x)x.open=true});const ns=app.querySelector('.sheet');if(ns)ns.scrollTop=sheetScroll;
@@ -539,8 +601,21 @@ document.addEventListener('click',async e=>{
   const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){U.sheet=null;startCut=null;return go();}
   // Like a phone home screen: a tap on empty space ends rearranging.
   if(U.edit&&!U.sheet&&!e.target.closest('.tile,.editbar,.nav,.sheetbg')){U.edit=false;return go();}
-  const t=e.target.closest('[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
+  const t=e.target.closest('[data-replay],[data-rpclose],[data-rpjump],[data-rpend],[data-rpat],[data-afrate],[data-afsave],[data-afask],[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
   if(!t)return;const d=t.dataset;
+  if('replay' in d){e.preventDefault();if(suppressClick)return;return openReplay(+d.replay);}
+  if(RP){
+    if('rpclose' in d){closeReplay('history');go();fetch('/api/cooks').then(r=>r.json()).then(c=>{D.cooks=c;go()}).catch(()=>{});return;}
+    if('rpjump' in d)return seek(RP.jump(+d.rpjump));
+    if('rpend' in d)return seek(RP.end);
+    if('rpat' in d){seek(+d.rpat);$('#app .screen').scrollTo({top:0,behavior:'smooth'});return;}
+    const keepAfter=()=>{const o=$('#af-out'),n=$('#af-next');if(o)AFTER.outcome=o.value;if(n)AFTER.next_time=n.value;};
+    if('afrate' in d){keepAfter();AFTER.rating=AFTER.rating===+d.afrate?0:+d.afrate;AFTER.msg='';return go();}
+    if('afsave' in d){keepAfter();const r=await post('/api/cooks/after',{id:RP.cook.id,rating:AFTER.rating||null,outcome:AFTER.outcome,next_time:AFTER.next_time});
+      if(r.error)AFTER.msg=r.error;else{RP.setCook({rating:AFTER.rating||null,outcome:AFTER.outcome,next_time:AFTER.next_time});AFTER.msg='Saved';}return go();}
+    if('afask' in d){try{await navigator.clipboard.writeText(d.afask);toast('Copied. Paste it into Claude.');}catch{toast('Open Claude and ask it to review this cook.');}return;}
+    if('tab' in d)closeReplay(d.tab);
+  }
   if('rm' in d){const list=tiles().filter(x=>x.k!==d.rm);layout.removed=[...new Set([...(layout.removed||[]),d.rm])];saveLayout(list);return go();}
   if('size' in d){const list=tiles(),x=list.find(y=>y.k===d.size),o=SIZES[kind(x.k)];x.s=o[(o.indexOf(x.s)+1)%o.length];saveLayout(list);return go();}
   if(U.edit&&t.closest('.grid')&&!('sheet' in d))return;
@@ -558,7 +633,7 @@ document.addEventListener('click',async e=>{
     const r=await post('/api/cooks/delete',{id:+d.delcook});if(r.error)return toast(r.error);U.swOpen=null;D.cooks=(D.cooks||[]).filter(c=>c.id!==+d.delcook);toast('Cook deleted');return;}
   if('editpiece' in d){U.editId=d.editpiece;U.sheet='piece';return go();}
   if('piecesave' in d)return pieceSave(t);
-  if('served' in d){U.sheet=null;return act('/api/cook/served',{},'Marked as served at '+fmtT(Date.now()));}
+  if('served' in d){U.sheet=null;return act('/api/cook/served',{},'Marked as served at '+fmtT(clock()));}
   if('fit' in d){U.gz=0;const sl=$('[data-gz]');if(sl)sl.value=0;return redrawChart();}
   if('allnotes' in d){U.allNotes=!U.allNotes;return redrawChart();}
   if('about' in d){t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return;}
@@ -569,10 +644,10 @@ document.addEventListener('click',async e=>{
   if('quick' in d){const i=$('#nt-text');i.value=d.quick;i.focus();return;}
   if('rate' in d){t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return;}
   if('startgo' in d)return startGo(t);
-  if('notego' in d){let text=$('#nt-text').value.trim();if(!text)return toast('Type what happened first.');const ab=$('#nt-about .on')?.dataset.about||'';const ap=ab&&ab!=='grill'?pieces().find(p=>String(p.id)===ab):null;if(ap&&!text.toLowerCase().includes(ap.name.toLowerCase()))text=ap.name+': '+text;else if(ab==='grill'&&!/^grill\s*:/i.test(text))text='Grill: '+text;text=text.slice(0,500);const [h,m]=($('#nt-time').value||'').split(':').map(Number);const when=new Date();if(isFinite(h)){when.setHours(h,m,0,0);if(when.getTime()>Date.now()+60000)when.setDate(when.getDate()-1);}
+  if('notego' in d){let text=$('#nt-text').value.trim();if(!text)return toast('Type what happened first.');const ab=$('#nt-about .on')?.dataset.about||'';const ap=ab&&ab!=='grill'?pieces().find(p=>String(p.id)===ab):null;if(ap&&!text.toLowerCase().includes(ap.name.toLowerCase()))text=ap.name+': '+text;else if(ab==='grill'&&!/^grill\s*:/i.test(text))text='Grill: '+text;text=text.slice(0,500);const [h,m]=($('#nt-time').value||'').split(':').map(Number);const when=new Date(clock());if(isFinite(h)){when.setHours(h,m,0,0);if(when.getTime()>clock()+60000)when.setDate(when.getDate()-1);}
     U.sheet=null;return act('/api/notes',{text,t:when.getTime()},'Note saved at '+fmtT(when));}
-  if('wrap' in d){U.sheet=null;return act('/api/pieces/wrapped',{id:Number(d.wrap)},'Wrapped. Logged at '+fmtT(Date.now()));}
-  if('pull' in d){if(d.sure!=='1'&&!t.classList.contains('rowi')){t.dataset.sure='1';t.textContent='Tap again to confirm';return;}U.sheet=null;const r=await act('/api/pieces/pulled',{id:Number(d.pull)},'Pulled. Logged at '+fmtT(Date.now()));if(r){U.view=null;go();}return;}
+  if('wrap' in d){U.sheet=null;return act('/api/pieces/wrapped',{id:Number(d.wrap)},'Wrapped. Logged at '+fmtT(clock()));}
+  if('pull' in d){if(d.sure!=='1'&&!t.classList.contains('rowi')){t.dataset.sure='1';t.textContent='Tap again to confirm';return;}U.sheet=null;const r=await act('/api/pieces/pulled',{id:Number(d.pull)},'Pulled. Logged at '+fmtT(clock()));if(r){U.view=null;go();}return;}
   if('alarmoff' in d){const v=d.alarmoff;return act('/api/alarms',v==='on'?{off:false}:{off:true,minutes:v==='forever'?null:+v},v==='on'?'Alarms are back on':'Alarms are off');}
   if('piecebell' in d){const on=!!S().pieceAlarmsOff?.[d.piecebell];return act('/api/alarms/piece',{id:Number(d.piecebell),on},on?'Alarms on for this piece':'Alarms off for this piece');}
   if('answer' in d)return act('/api/questions/answer',{id:Number(d.answer),answer:d.a},'Logged');
@@ -615,11 +690,22 @@ async function startGo(btn){
   U.sheet=null;startCut=null;toast(name+' is on. Good luck.');await refresh().catch(()=>{});go();
 }
 
+// ---------- drag the past-cook timeline ----------
+document.addEventListener('pointerdown',e=>{
+  if(!RP||!e.target.closest?.('#rptrack'))return;e.preventDefault();
+  const at=x=>{const r=$('#rptrack').getBoundingClientRect();return RP.start+Math.max(0,Math.min(1,(x-r.left)/Math.max(1,r.width)))*(RP.end-RP.start);};
+  let frame=false,x=e.clientX;const run=()=>{frame=false;seek(at(x));};
+  const move=ev=>{x=ev.clientX;if(!frame){frame=true;requestAnimationFrame(run);}};
+  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);seek(at(x));
+});
+document.addEventListener('keydown',e=>{if(!RP||e.target.id!=='rptrack')return;const st=(e.shiftKey?10:1)*60000,to={ArrowLeft:RP.at-st,ArrowRight:RP.at+st,Home:RP.start,End:RP.end}[e.key];if(to==null)return;e.preventDefault();seek(to);$('#rptrack')?.focus({preventScroll:true});});
+
 // ---------- press and hold to rearrange ----------
 let holdTimer=null,holdStart=null,dragging=null,suppressClick=false,edgeTimer=null;
 const grid=()=>$('#grid');
 document.addEventListener('pointerdown',e=>{
-  const tile=e.target.closest?.('#grid .tile[data-k]');if(!tile||e.target.closest('.tb'))return;
+  const tile=e.target.closest?.('#grid .tile[data-k]');if(!tile||e.target.closest('.tb')||RP)return;
   if(U.edit){dragging=tile;tile.classList.add('drag');try{tile.setPointerCapture(e.pointerId)}catch{}e.preventDefault();return;}
   holdStart=[e.clientX,e.clientY];clearTimeout(holdTimer);
   holdTimer=setTimeout(()=>{holdTimer=null;U.edit=true;suppressClick=true;try{navigator.vibrate?.(12)}catch{}go();setTimeout(()=>suppressClick=false,700);},520);
@@ -670,8 +756,9 @@ async function boot(){
     $('#app h3').textContent=title;$('#app p').textContent=text;setTimeout(boot,e.reply?.limit?60000:5000);return;}
   $('#app').classList.add('first');setTimeout(()=>$('#app').classList.remove('first'),1400);
   render();
-  setInterval(async()=>{try{await refresh();render();}catch{}},30000);
-  document.addEventListener('visibilitychange',async()=>{if(!document.hidden){try{await refresh();render();}catch{}}});
+  const pc=new URLSearchParams(location.search).get('cook');if(pc)openReplay(+pc);
+  setInterval(async()=>{if(RP)return;try{await refresh();render();}catch{}},30000);
+  document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&!RP){try{await refresh();render();}catch{}}});
   let lock;const wake=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch{}};document.addEventListener('click',()=>{if(!lock||lock.released)wake()},{passive:true});
 }
 boot();

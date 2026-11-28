@@ -123,3 +123,48 @@ async function cookArchive(env,id,minutes=1) {
     row_count:limit-remaining,row_limit:limit,capped,
     ...(capped?{message:'Cook history capped at 3,000 rows. Increase every_minutes for a wider view.'}:{})};
 }
+
+// ---------- replay: one past cook, in the same shape the live dashboard reads ----------
+// Read once when a past cook is opened. The page then replays it on its own, with no further reads.
+const REPLAY_MAX = 4000; // readings sent for one cook; longer cooks are thinned evenly
+async function replayData(env,id){
+  const cook=await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
+  if(!cook)return null;
+  const start=cook.started_at, end=cook.ended_at??Date.now(), every=Math.max(1,Math.ceil((end-start)/REPLAY_MAX));
+  const rows=(await env.DB.prepare('SELECT r.* FROM readings r JOIN (SELECT MIN(ts) ts FROM readings WHERE ts BETWEEN ? AND ? GROUP BY CAST((ts-?)/? AS INTEGER)) b USING(ts) ORDER BY r.ts').bind(start,end,start,every).all()).results;
+  const samples=(await env.DB.prepare('SELECT s.device_id,s.channel,s.ts,s.value FROM samples s JOIN (SELECT device_id,channel,MIN(ts) ts FROM samples WHERE ts BETWEEN ? AND ? AND value IS NOT NULL GROUP BY device_id,channel,CAST((ts-?)/? AS INTEGER)) b USING(device_id,channel,ts) ORDER BY s.ts').bind(start,end,start,Math.max(every,60000)).all()).results;
+  const pieces=(await env.DB.prepare('SELECT * FROM pieces WHERE cook_id=? ORDER BY id').bind(id).all()).results;
+  const probes=(await env.DB.prepare('SELECT pp.* FROM piece_probes pp JOIN pieces p ON p.id=pp.piece_id WHERE p.cook_id=?').bind(id).all()).results;
+  for(const p of pieces){p.probes=probes.filter(x=>x.piece_id===p.id);try{p.past_probes=JSON.parse(p.past_probes||'[]');}catch{p.past_probes=[];}}
+  const notes=(await env.DB.prepare('SELECT id,ts,text,source FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts,id').bind(start-60000,end).all()).results;
+  const events=(await env.DB.prepare('SELECT id,ts,text FROM events WHERE ts BETWEEN ? AND ? ORDER BY ts,id').bind(start,end).all()).results;
+  const setpoints=await listSetpoints(env,start,end);
+  const S=await getSettings(env); S.health=healthLimits(S);
+  const devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices, labels=await deviceLabels(env);
+  const primaryId=(await primaryDevice(env,devices))?.id;
+  let stats=null; try{stats=await cookSetpointStats(env,cook);}catch(e){}
+  return {cook,start,end,settings:S,primaryId,pit:await pitProbe(env,devices),primaryLabel:labels[primaryId]||'Smoker',
+    devices:devices.map(d=>({id:d.id,name:d.name,signals:d.signals,label:labels[d.id]||d.name})),
+    rows:rows.map(r=>[new Date(r.ts).toISOString(),r.c1,r.c2,r.c3,r.c4,r.alarms||'']),samples:samples.map(s=>[s.device_id,s.channel,s.ts,Math.round(s.value*10)/10]),
+    pieces,notes:notes.map(n=>({id:n.id,t:n.ts,text:n.text,source:n.source})),events:events.map(e=>({id:e.id,t:e.ts,text:e.text})),
+    setpoints:setpoints.map(p=>({id:p.id,t:Math.max(p.ts,start),temp:p.temp,source:p.source})),setpointStats:stats,
+    smoker:smokerView(await smokerBook(env)),cutProfiles:await cutProfiles(env),pinRequired:!!env.ADMIN_PIN};
+}
+// What the cook says afterwards: how it turned out, and the one thing to change next time.
+async function saveAfterCook(env,body){
+  const id=Number(body.id), cook=await env.DB.prepare('SELECT id FROM cooks WHERE id=?').bind(id).first();
+  if(!cook)throw Error('That cook was not found.');
+  const rating=body.rating==null||body.rating===''?null:Number(body.rating);
+  if(rating!=null&&!(Number.isInteger(rating)&&rating>=1&&rating<=5))throw Error('Rating is 1 to 5.');
+  const txt=(v,n)=>{const t=String(v??'').trim().slice(0,n);return t||null;};
+  await env.DB.prepare('UPDATE cooks SET rating=?,outcome=?,next_time=? WHERE id=?').bind(rating,txt(body.outcome,2000),txt(body.next_time,300),id).run();
+  return {ok:true};
+}
+// Claude's review of a cook, written through the connector and kept with the cook.
+async function saveCookReview(env,id,text){
+  const cook=await env.DB.prepare('SELECT id FROM cooks WHERE id=?').bind(Number(id)).first();
+  if(!cook)throw Error('That cook was not found.');
+  const t=String(text??'').trim().slice(0,6000); if(!t)throw Error('Write the review text.');
+  await env.DB.prepare('UPDATE cooks SET review=?,review_at=? WHERE id=?').bind(t,Date.now(),Number(id)).run();
+  return {ok:true,cook_id:Number(id)};
+}
