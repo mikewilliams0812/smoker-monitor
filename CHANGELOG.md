@@ -8,6 +8,9 @@
 - **Profiles.** Name, where you cook, what you cook on, a short bio and a photo (cropped square and shrunk in the browser). Edit it under Friends, You, Edit profile.
 - **Stats board and leaderboard.** Cooks, hours cooked, pounds of meat, longest cook, recipes and average rating, counted from the cook log, with your rank among friends. The People tab ranks everyone by any of them. Why: the owner asked for leaderboard style stats.
 - **Public page** shows the photo, bio and (unless switched off) cooks, hours and pounds.
+- **Post page** (`/feed#post`, the Post button). Sharing a cook is a short scroll list with a small Private / Friends / Public switch on each cook; Public takes a second tap. Ideas moved here too. Why: the owner found the share list chaotic and the You tab too long. The You tab is now only the profile, the stats board and your posts.
+- **Cooks post to friends when they end**, with one ping, unless "Post new cooks to friends when they end" is switched off (`share_cooks` in the profile, `autoShareCook`). A choice already made for a cook is kept. Why: the owner asked for Friends to be the default.
+- **Three little guys** are the default faces (`guySvg` in `recipe-view.js`, numbers 1 to 3). Pick one under Edit profile; with none picked the page chooses from the name. A photo sits on top. The number crosses the bridge as `avatar`.
 - The stamps table (`reactions`) from 9.11 is no longer used. 9.11 was never deployed, so there is nothing to move.
 - Tests: `cloud/bridge.test.mjs` now runs three sites (a friend of a friend) and covers rings, comments, replies, deletes, pings, profiles, photos and stats.
 

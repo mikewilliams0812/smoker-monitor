@@ -525,7 +525,7 @@ export default {
           if (p === '/api/ideas') { const was=body.id==null?'private':(await env.DB.prepare('SELECT visibility FROM ideas WHERE id=?').bind(Number(body.id)).first())?.visibility; const out=await saveIdea(env,{id:body.id==null?null:Number(body.id),text:body.text,visibility:body.visibility}); if(was==='private'&&out.visibility==='friends')tell('shared an idea for Smoke Book'); return json(out); }
           if (p === '/api/ideas/delete') { await env.DB.prepare('DELETE FROM ideas WHERE id=?').bind(Number(body.id)).run(); return json({ok:true}); }
         } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
-        if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
+        if (p === '/api/cook/end') { const was=(await env.DB.prepare('SELECT ended_at FROM cooks WHERE id=?').bind(Number(body.id)).first()); const out=await endCook(env,body.id,body.rating,body.outcome); if (was && was.ended_at==null) { const t=await autoShareCook(env,Number(body.id)).catch(()=>null); if (t) tell('finished a cook: '+t); } return json(out); }
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
           let n = 0;

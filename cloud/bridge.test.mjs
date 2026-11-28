@@ -207,6 +207,24 @@ assert.deepEqual((await j(DAD,'/api/feed')).items.find(i=>i.kind==='idea').comme
 // The public page shows the profile, with the numbers only while Mike allows it. It never names friends.
 let pub=await j(MIKE,'/api/public',{pin:false});assert.equal(pub.profile.bio,'Low and slow.');assert.equal(pub.profile.stats.cooks,2);assert.equal(pub.profile.photo,withPhoto.photo);assert.ok(!JSON.stringify(pub).includes('Dad'));
 await j(MIKE,'/api/profile',{body:{public_stats:false}});pub=await j(MIKE,'/api/public',{pin:false});assert.equal(pub.profile.stats,null);assert.equal(pub.name,'Mike');
+// The little guys: a picked one travels with the profile and with every comment. Anything else is treated as none picked.
+assert.equal((await j(MIKE,'/api/profile',{body:{avatar:2}})).avatar,2);assert.equal((await j(MIKE,'/api/profile',{body:{avatar:9}})).avatar,0);await j(MIKE,'/api/profile',{body:{avatar:3}});
+await j(DAD,'/api/profile',{body:{avatar:1}});
+dfeed=(await j(DAD,'/api/feed/refresh',{body:{}})).feed;assert.equal(dfeed.friends[0].avatar,3);assert.equal(dfeed.items.find(i=>i.uid===shared.uid).avatar,3);assert.equal(dfeed.me.avatar,1);
+th=await j(DAD,'/api/feed/comment',{body:{...post,text:'Nice hat'}});assert.equal(th.comments.at(-1).avatar,1);
+assert.equal((await j(MIKE,'/api/feed')).items.find(i=>i.uid===shared.uid).comments.at(-1).avatar,1);
+await j(DAD,'/api/feed/comment/delete',{body:{...post,comment:th.comments.at(-1).uid}});
+assert.equal((await j(MIKE,'/api/public',{pin:false})).profile.avatar,3);
+// A cook that ends posts to friends on its own, with one ping. Switched off, it stays private. A choice already made is kept.
+MIKE.db.prepare('INSERT INTO cooks(id,title,started_at) VALUES(7,?,?)').run('Auto shared chicken',Date.now()-3600e3);
+calls=[];await j(MIKE,'/api/cook/end',{body:{id:7,rating:4}});await settle();
+assert.deepEqual(calls.sort(),['POST bro.example.com/bridge/v1/ping','POST dad.example.com/bridge/v1/ping']);
+assert.equal((await j(MIKE,'/api/feed')).cooks.find(c=>c.id===7).visibility,'friends');
+calls=[];await j(MIKE,'/api/cook/end',{body:{id:7,rating:5}});await settle();assert.deepEqual(calls,[],'ending it twice does not post twice');
+await j(MIKE,'/api/cooks/share',{body:{id:7,visibility:'private'}});
+assert.equal((await j(MIKE,'/api/profile',{body:{share_cooks:'private'}})).share_cooks,'private');
+MIKE.db.prepare('INSERT INTO cooks(id,title,started_at) VALUES(8,?,?)').run('Quiet test cook',Date.now()-3600e3);
+calls=[];await j(MIKE,'/api/cook/end',{body:{id:8}});await settle();assert.deepEqual(calls,[]);assert.equal((await j(MIKE,'/api/feed')).cooks.find(c=>c.id===8).visibility,null);
 // Removing the photo.
 assert.equal((await j(MIKE,'/api/profile/photo',{body:{remove:true}})).photo,null);assert.equal((await call(MIKE,new URL(withPhoto.photo).pathname,{pin:false})).status,404);
 await j(MIKE,'/api/feed/comment',{body:{friend:0,kind:'recipe',uid:shared.uid,text:'Thursday at 3'}});await j(DAD,'/api/feed/comment',{body:{...post,text:'See you then'}});await settle();

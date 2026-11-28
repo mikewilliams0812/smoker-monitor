@@ -79,7 +79,7 @@ async function accessGate(req, env, p) {
 async function publicBook(req, env) {
   const s = await accessState(env);
   const me = await myProfile(env, new URL(req.url).origin);
-  return { name: me.name, profile: { bio: me.bio, place: me.place, cooker: me.cooker, photo: me.photo, stats: me.public_stats ? me.stats : null }, lock: !!env.ADMIN_PIN, on: !!s.access.public, unlocked: await deviceOk(req, env),
+  return { name: me.name, profile: { bio: me.bio, place: me.place, cooker: me.cooker, photo: me.photo, avatar: me.avatar, stats: me.public_stats ? me.stats : null }, lock: !!env.ADMIN_PIN, on: !!s.access.public, unlocked: await deviceOk(req, env),
     recipes: (await listRecipes(env, { visibility: 'public' })).map(({ id, visibility, origin, ...r }) => r),
     cooks: (await sharedItems(env, ['public'], 40)).filter(i => i.kind === 'cook').map(({ uid, title, at, data }) => ({ uid, title, at, ...data })) };
 }

@@ -9,7 +9,7 @@
 //    Nothing is checked in the background.
 // What crosses the bridge is the small format-1 bodies only: no devices, no keys, no dial settings, no database ids.
 const BRIDGE_SCHEMA = [
-  'CREATE TABLE IF NOT EXISTS friends(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT NOT NULL UNIQUE,name TEXT NOT NULL,url TEXT,key TEXT NOT NULL,status TEXT NOT NULL,badge INTEGER NOT NULL DEFAULT 0,badge_text TEXT,created_at INTEGER NOT NULL,refreshed_at INTEGER,error TEXT,photo TEXT,photo_v INTEGER,profile TEXT)',
+  'CREATE TABLE IF NOT EXISTS friends(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT NOT NULL UNIQUE,name TEXT NOT NULL,url TEXT,key TEXT NOT NULL,status TEXT NOT NULL,badge INTEGER NOT NULL DEFAULT 0,badge_text TEXT,created_at INTEGER NOT NULL,refreshed_at INTEGER,error TEXT,photo TEXT,photo_v INTEGER,profile TEXT,avatar INTEGER)',
   // What friends have shared, as of the last Refresh. data holds the post and its thread (likes and comments) as last seen.
   'CREATE TABLE IF NOT EXISTS feed_items(friend_id INTEGER NOT NULL,kind TEXT NOT NULL,uid TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,at INTEGER NOT NULL,liked INTEGER NOT NULL DEFAULT 0,saved_recipe_id INTEGER,PRIMARY KEY(friend_id,kind,uid))',
   // Smoke rings and comments on this site's own posts. friend_id 0 is the owner (replying on their own post).
@@ -61,8 +61,8 @@ async function bridgeAuth(req, env, url, text, allowPending = false) {
 
 // ---------- connecting ----------
 async function listFriends(env) {
-  return (await env.DB.prepare('SELECT id,name,url,status,badge,badge_text,created_at,refreshed_at,error,photo,photo_v,profile FROM friends ORDER BY id').all()).results
-    .map(({ photo, photo_v, profile, ...f }) => { let p = {}; try { p = JSON.parse(profile || '{}'); } catch {} return { ...f, photo: personPhoto(f.url, photo, photo_v), bio: p.bio || '', place: p.place || '', stats: p.stats || null }; });
+  return (await env.DB.prepare('SELECT id,name,url,status,badge,badge_text,created_at,refreshed_at,error,photo,photo_v,profile,avatar FROM friends ORDER BY id').all()).results
+    .map(({ photo, photo_v, profile, ...f }) => { let p = {}; try { p = JSON.parse(profile || '{}'); } catch {} return { ...f, avatar: guyNumber(f.avatar), photo: personPhoto(f.url, photo, photo_v), bio: p.bio || '', place: p.place || '', stats: p.stats || null }; });
 }
 async function inviteFriend(env, origin, label) {
   const me = (await cookbookProfile(env)).name;
@@ -98,6 +98,8 @@ async function removeFriend(env, id) {
 }
 
 // ---------- profile: who this cook is, and their numbers ----------
+// The default faces: three little guys, numbered 1 to 3. 0 means none picked, and the page picks one from the name.
+const guyNumber = v => [1, 2, 3].includes(Number(v)) ? Number(v) : 0;
 const personPhoto = (url, uid, v) => url && UID.test(uid || '') ? url + '/profile-photo/' + uid + '?v=' + (Number(v) || 0) : null;
 // A photo address that came from another site is only kept if it is exactly a profile photo on a plain https site.
 function cleanPhotoUrl(u) {
@@ -124,6 +126,8 @@ async function saveProfile(env, set) {
   if (set.place !== undefined) cur.place = profileText(set.place, 60);
   if (set.cooker !== undefined) cur.cooker = profileText(set.cooker, 60);
   if (set.public_stats !== undefined) cur.public_stats = !!set.public_stats;
+  if (set.avatar !== undefined) cur.avatar = guyNumber(set.avatar);
+  if (set.share_cooks !== undefined) cur.share_cooks = set.share_cooks === 'private' ? 'private' : 'friends';
   await kvSet(env, 'cookbook', cur);
   return myProfile(env);
 }
@@ -131,11 +135,11 @@ async function myPhoto(env) { return env.DB.prepare('SELECT uid,updated_at FROM 
 // This cook's profile as their own pages show it. origin is this site's address, for the photo.
 async function myProfile(env, origin = '') {
   const cur = await kvGet(env, 'cookbook', {}), ph = await myPhoto(env);
-  return { name: cur.name || '', bio: cur.bio || '', place: cur.place || '', cooker: cur.cooker || '', public_stats: cur.public_stats !== false,
+  return { name: cur.name || '', bio: cur.bio || '', place: cur.place || '', cooker: cur.cooker || '', public_stats: cur.public_stats !== false, avatar: guyNumber(cur.avatar), share_cooks: cur.share_cooks === 'private' ? 'private' : 'friends',
     photo: ph ? origin + '/profile-photo/' + ph.uid + '?v=' + ph.updated_at : null, stats: await profileStats(env) };
 }
 // The small card that travels with every like and comment, so the other site can show a name and a face.
-async function meCard(env) { const ph = await myPhoto(env); return { name: (await cookbookProfile(env)).name, photo: ph ? { uid: ph.uid, v: ph.updated_at } : null }; }
+async function meCard(env) { const ph = await myPhoto(env), cur = await kvGet(env, 'cookbook', {}); return { name: cur.name || '', avatar: guyNumber(cur.avatar), photo: ph ? { uid: ph.uid, v: ph.updated_at } : null }; }
 async function saveProfilePhoto(env, data) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
   if (!m) throw Error('Send a JPEG, PNG or WebP photo.');
@@ -170,6 +174,13 @@ async function setCookShare(env, cookId, visibility) {
     .bind(cookId, recipeUid(), visibility, now, spark ? JSON.stringify(spark) : null, now).run();
   return { ok: true, id: cookId, title: cook.title, visibility };
 }
+// A cook that ends becomes a post for friends on its own, unless the owner turned that off or already chose for this cook.
+// Returns the cook's title when it was shared just now.
+async function autoShareCook(env, cookId) {
+  if ((await kvGet(env, 'cookbook', {})).share_cooks === 'private') return null;
+  if (await env.DB.prepare('SELECT cook_id FROM cook_shares WHERE cook_id=?').bind(cookId).first()) return null;
+  return (await setCookShare(env, cookId, 'friends')).title;
+}
 async function saveIdea(env, { id = null, text, visibility = 'private' }) {
   const t = String(text || '').replace(/[ \t]+/g, ' ').trim().slice(0, 1000);
   if (!t) throw Error('Type the idea first.');
@@ -189,8 +200,8 @@ async function sharedTitle(env, kind, uid) {
 // The thread on each of this site's posts, as one viewer sees it. viewer is a friend's id, or 0 for the owner.
 async function attachThreads(env, items, viewer, origin) {
   if (!items.length) return items;
-  const friends = (await env.DB.prepare('SELECT id,name,url,photo,photo_v FROM friends').all()).results, me = await myProfile(env, origin);
-  const who = id => { if (!id) return { name: me.name, photo: me.photo }; const f = friends.find(x => x.id === id); return { name: f?.name || 'Friend', photo: f ? personPhoto(f.url, f.photo, f.photo_v) : null }; };
+  const friends = (await env.DB.prepare('SELECT id,name,url,photo,photo_v,avatar FROM friends').all()).results, me = await myProfile(env, origin);
+  const who = id => { if (!id) return { name: me.name, photo: me.photo, avatar: me.avatar }; const f = friends.find(x => x.id === id); return { name: f?.name || 'Friend', photo: f ? personPhoto(f.url, f.photo, f.photo_v) : null, avatar: guyNumber(f?.avatar) }; };
   const likes = (await env.DB.prepare('SELECT kind,uid,friend_id,at FROM likes ORDER BY at LIMIT 2000').all()).results;
   const comments = (await env.DB.prepare('SELECT uid,kind,item_uid,friend_id,parent,text,at FROM comments ORDER BY at LIMIT 2000').all()).results;
   for (const it of items) {
@@ -255,7 +266,7 @@ async function pingThread(env, kind, uid, except, text) {
 // ---------- the feed on this site ----------
 // A thread as another site sent it: trimmed, and with only safe photo addresses kept.
 function cleanThread(t) {
-  const person = p => ({ name: profileText(p?.name, 60) || 'Friend', photo: cleanPhotoUrl(p?.photo) });
+  const person = p => ({ name: profileText(p?.name, 60) || 'Friend', photo: cleanPhotoUrl(p?.photo), avatar: guyNumber(p?.avatar) });
   const comments = (Array.isArray(t?.comments) ? t.comments : []).filter(c => UID.test(c?.uid || '')).slice(-THREAD_MAX)
     .map(c => ({ uid: c.uid, parent: UID.test(c.parent || '') ? c.parent : null, ...person(c), text: String(c.text || '').slice(0, COMMENT_MAX), at: Number(c.at) || 0, mine: !!c.mine, owner: !!c.owner }));
   const likes = (Array.isArray(t?.likes) ? t.likes : []).slice(0, 100).map(l => ({ ...person(l), mine: !!l.mine }));
@@ -281,8 +292,8 @@ async function refreshFeed(env, origin) {
         ...old.filter(o => !keep.has(o.kind + ':' + o.uid)).map(o => env.DB.prepare('DELETE FROM feed_items WHERE friend_id=? AND kind=? AND uid=?').bind(f.id, o.kind, o.uid)),
         ...items.map(i => { const t = cleanThread(i); return env.DB.prepare('INSERT INTO feed_items(friend_id,kind,uid,title,data,at,liked) VALUES(?,?,?,?,?,?,?) ON CONFLICT(friend_id,kind,uid) DO UPDATE SET title=excluded.title,data=excluded.data,at=excluded.at,liked=excluded.liked')
           .bind(f.id, i.kind, i.uid, String(i.title || '').slice(0, 200), JSON.stringify({ ...(i.data || {}), likes: t.likes, comments: t.comments }).slice(0, 60000), Number(i.at) || now, t.liked ? 1 : 0); }),
-        env.DB.prepare('UPDATE friends SET badge=0,badge_text=NULL,refreshed_at=?,error=NULL,name=?,photo=?,photo_v=?,profile=? WHERE id=?')
-          .bind(now, profileText(feed.name || p.name, 60) || f.name, photo?.uid || null, Number(photo?.v) || null, JSON.stringify({ bio: profileText(p.bio, 200), place: profileText(p.place, 60), cooker: profileText(p.cooker, 60), stats: st }), f.id),
+        env.DB.prepare('UPDATE friends SET badge=0,badge_text=NULL,refreshed_at=?,error=NULL,name=?,photo=?,photo_v=?,avatar=?,profile=? WHERE id=?')
+          .bind(now, profileText(feed.name || p.name, 60) || f.name, photo?.uid || null, Number(photo?.v) || null, guyNumber(p.avatar), JSON.stringify({ bio: profileText(p.bio, 200), place: profileText(p.place, 60), cooker: profileText(p.cooker, 60), stats: st }), f.id),
       ]);
       badgeCache.delete(env.DB);
       return { name: f.name, ok: true, items: items.length };
@@ -299,11 +310,11 @@ async function feedView(env, origin = '') {
   const theirs = (await env.DB.prepare('SELECT * FROM feed_items ORDER BY at DESC LIMIT 120').all()).results.map(i => {
     let data = {}; try { data = JSON.parse(i.data); } catch {}
     const { likes = [], comments = [], ...rest } = data, f = friends.find(x => x.id === i.friend_id);
-    return { friend_id: i.friend_id, friend: f?.name || 'Friend', photo: f?.photo || null, site: f?.url || null, kind: i.kind, uid: i.uid, title: i.title, at: i.at, data: rest, likes, liked: !!i.liked, comments, saved_recipe_id: i.saved_recipe_id };
+    return { friend_id: i.friend_id, friend: f?.name || 'Friend', photo: f?.photo || null, avatar: f?.avatar || 0, site: f?.url || null, kind: i.kind, uid: i.uid, title: i.title, at: i.at, data: rest, likes, liked: !!i.liked, comments, saved_recipe_id: i.saved_recipe_id };
   });
   // This cook's own posts sit in the same feed, so they can read and answer what friends said.
   const ids = new Map((await env.DB.prepare("SELECT id,uid FROM recipes WHERE visibility IN ('friends','public')").all()).results.map(r => [r.uid, r.id]));
-  const mine = (await sharedItems(env, ['friends', 'public'], 60, 0, origin)).map(i => ({ friend_id: 0, friend: me.name || 'You', photo: me.photo, site: origin, ...i, saved_recipe_id: null, own_recipe_id: i.kind === 'recipe' ? ids.get(i.uid) || null : null }));
+  const mine = (await sharedItems(env, ['friends', 'public'], 60, 0, origin)).map(i => ({ friend_id: 0, friend: me.name || 'You', photo: me.photo, avatar: me.avatar, site: origin, ...i, saved_recipe_id: null, own_recipe_id: i.kind === 'recipe' ? ids.get(i.uid) || null : null }));
   const fresh = ((await env.DB.prepare('SELECT COUNT(*) AS n FROM likes WHERE seen=0').first())?.n || 0) + ((await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE seen=0').first())?.n || 0);
   if (fresh) await env.DB.batch([env.DB.prepare('UPDATE likes SET seen=1 WHERE seen=0'), env.DB.prepare('UPDATE comments SET seen=1 WHERE seen=0')]);
   badgeCache.delete(env.DB);
@@ -413,7 +424,7 @@ async function bridgeRoute(req, env, url, ctx) {
   // Whoever writes tells us their current name and photo, so their comments show the right face.
   if (body.me && !accept) {
     const ph = UID.test(body.me.photo?.uid || '') ? body.me.photo : null, name = profileText(body.me.name, 60) || f.name;
-    if (name !== f.name || (ph?.uid || null) !== f.photo || (Number(ph?.v) || null) !== f.photo_v) await env.DB.prepare('UPDATE friends SET name=?,photo=?,photo_v=? WHERE id=?').bind(name, ph?.uid || null, Number(ph?.v) || null, f.id).run();
+    if (name !== f.name || (ph?.uid || null) !== f.photo || (Number(ph?.v) || null) !== f.photo_v || guyNumber(body.me.avatar) !== guyNumber(f.avatar)) await env.DB.prepare('UPDATE friends SET name=?,photo=?,photo_v=?,avatar=? WHERE id=?').bind(name, ph?.uid || null, Number(ph?.v) || null, guyNumber(body.me.avatar), f.id).run();
     f.name = name;
   }
   if (accept && req.method === 'POST') {
@@ -421,14 +432,14 @@ async function bridgeRoute(req, env, url, ctx) {
     if (Date.now() - f.created_at > INVITE_DAYS * 864e5) return json({ error: 'That invite is more than ' + INVITE_DAYS + ' days old. Ask for a new one.' }, 403);
     let their; try { their = friendUrl(body.url); } catch (e) { return json({ error: e.message }, 400); }
     const name = profileText(body.name, 60) || f.name, ph = UID.test(body.me?.photo?.uid || '') ? body.me.photo : null;
-    await env.DB.prepare("UPDATE friends SET status='connected',url=?,name=?,photo=?,photo_v=?,badge=1,badge_text=? WHERE id=?").bind(their, name, ph?.uid || null, Number(ph?.v) || null, name + ' accepted your invite.', f.id).run();
+    await env.DB.prepare("UPDATE friends SET status='connected',url=?,name=?,photo=?,photo_v=?,avatar=?,badge=1,badge_text=? WHERE id=?").bind(their, name, ph?.uid || null, Number(ph?.v) || null, guyNumber(body.me?.avatar), name + ' accepted your invite.', f.id).run();
     await logEvent(env, name + ' connected their Smoke Book');
     return json({ ok: true, name: (await cookbookProfile(env)).name });
   }
   const origin = url.origin;
   if (p === '/bridge/v1/feed' && req.method === 'GET') {
     const me = await myProfile(env), ph = await myPhoto(env);
-    return json({ format: BRIDGE_FORMAT, name: me.name, profile: { name: me.name, bio: me.bio, place: me.place, cooker: me.cooker, photo: ph ? { uid: ph.uid, v: ph.updated_at } : null, stats: me.stats }, items: await sharedItems(env, ['friends', 'public'], 60, f.id, origin) });
+    return json({ format: BRIDGE_FORMAT, name: me.name, profile: { name: me.name, bio: me.bio, place: me.place, cooker: me.cooker, avatar: me.avatar, photo: ph ? { uid: ph.uid, v: ph.updated_at } : null, stats: me.stats }, items: await sharedItems(env, ['friends', 'public'], 60, f.id, origin) });
   }
   if (p.startsWith('/bridge/v1/recipe/') && req.method === 'GET') {
     const row = await env.DB.prepare("SELECT id FROM recipes WHERE uid=? AND visibility IN ('friends','public')").bind(p.slice(18)).first();
