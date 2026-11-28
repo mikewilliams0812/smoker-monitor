@@ -65,9 +65,9 @@ async function unlockDevice(req, env, pin) {
 function lockDevice(req) { const res = json({ ok: true }); res.headers.append('set-cookie', deviceCookie(req, '', 0)); return res; }
 // Runs before every request. Returns a response when the visitor may not have what they asked for, otherwise null.
 const ACCESS_OPEN = new Set(['/public', '/api/unlock', '/api/lock', '/manifest.webmanifest', '/icon.svg', '/logo.svg']);
-const ACCESS_PAGES = new Set(['/index.html', '/phone', '/cooks', '/log', '/thermometers', '/cookbook']);
+const ACCESS_PAGES = new Set(['/index.html', '/phone', '/cooks', '/log', '/thermometers', '/cookbook', '/feed']);
 async function accessGate(req, env, p) {
-  if (!env.ADMIN_PIN || ACCESS_OPEN.has(p) || p.startsWith('/mcp/') || p.startsWith('/ingest/') || p.startsWith('/recipe-photo/') || p.startsWith('/api/public')) return null;
+  if (!env.ADMIN_PIN || ACCESS_OPEN.has(p) || p.startsWith('/mcp/') || p.startsWith('/ingest/') || p.startsWith('/recipe-photo/') || p.startsWith('/bridge/') || p.startsWith('/api/public')) return null;
   await ensureSchema(env);
   if (!(await accessState(env)).access.public) return null;
   if (sameText(req.headers.get('x-pin') ?? '', env.ADMIN_PIN) || await deviceOk(req, env)) return null;
@@ -79,7 +79,8 @@ async function accessGate(req, env, p) {
 async function publicBook(req, env) {
   const s = await accessState(env);
   return { name: (await cookbookProfile(env)).name, lock: !!env.ADMIN_PIN, on: !!s.access.public, unlocked: await deviceOk(req, env),
-    recipes: (await listRecipes(env, { visibility: 'public' })).map(({ id, visibility, origin, ...r }) => r) };
+    recipes: (await listRecipes(env, { visibility: 'public' })).map(({ id, visibility, origin, ...r }) => r),
+    cooks: (await sharedItems(env, ['public'], 40)).filter(i => i.kind === 'cook').map(({ uid, title, at, data }) => ({ uid, title, at, ...data })) };
 }
 async function publicRecipe(env, uid) {
   const row = await env.DB.prepare("SELECT id FROM recipes WHERE uid=? AND visibility='public'").bind(String(uid)).first();

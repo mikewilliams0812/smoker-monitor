@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.11 — Friends: sharing between separate Smoke Books
+- **Each person runs their own Smoke Book. Two of them can connect.** One makes an invite code on the new Friends page (`/feed`), the other pastes it. No accounts and no middle server: the two sites talk straight to each other, and every request is signed with a key only those two sites hold. Why: the owner chose separate sites plus a bridge, so his dad and brother each keep their own data, their own free database limit and their own edits.
+- **Sharing is a choice per item.** A recipe, a cook or an idea is Only you (the default), Friends or Public. Private things never leave the site.
+- **The feed updates only on Refresh.** Opening the Friends page calls nobody. Refresh asks each friend's site once. Why: the owner asked for a low-key feed with as few calls as possible.
+- **A small badge.** When something is first shared, the site sends each friend one small note. Their site lights a dot on Friends (desktop menu and phone tile). It fetches nothing until Refresh is pressed.
+- **Stamps and a comment** instead of a like: Save me a plate, Smoke ring, Stealing this, I'd drive over for that, Call for pizza. One request when tapped. The owner sees them under "What friends said".
+- **Save to my cookbook.** A friend's recipe opens with the real cooking temperatures and the dial setting for the smoker here. Saving makes a copy that says who it came from. Editing the copy makes it "your take"; the friend's recipe is never changed.
+- **Shared cooks.** Friends see the graph (one point every 10 minutes), the pieces and the timed notes. A Public cook shows on the public page without the notes.
+- **Ideas for Smoke Book.** A box for notes on what the app should do next. Marked Friends, the others can read them. Nothing is ever applied to anyone's app.
+- **Safety.** An invite code works once and for 7 days. A friend's address must be a plain https site (no numbers-only addresses, no ports), so a pasted code cannot make the site call inside a home network. Removing a friend shuts them out at once. The bridge stays open to friends when the public page is locked, and shut to everyone else.
+- **Cost.** The badge count is remembered for five minutes, so a page refresh reads nothing extra.
+- Two connected sites are tested end to end in `cloud/bridge.test.mjs` (two databases, real signed requests).
+- Not in yet: photos on cooks, and a look at what code the others changed.
+
 ## 9.10 — Public page, with a lock
 - **A public page.** `/public` shows the recipes marked Public and nothing else: no cooks list, no live temperatures, no settings. Each recipe shows its steps, what you need, and the graph of the cook behind it (temperatures only). Why: the owner wants the site's address to show his public recipes to anyone.
 - **It can be the front page.** The cookbook has a "Your public page" box with one switch. Off (the default) changes nothing. On: a visitor who opens the address sees the public page, every app page sends them there, and the data routes answer "locked". It can only be turned on when a PIN is set in Cloudflare (`ADMIN_PIN`).

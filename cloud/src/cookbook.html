@@ -109,7 +109,7 @@ let ALL=null,PROFILE={name:''},fM='All',fP='All',q='';
 const say=(t,bad)=>{const e=$('#say');if(!e)return;e.hidden=!t;e.textContent=t||'';bad?e.setAttribute('data-bad',''):e.removeAttribute('data-bad');if(t)e.scrollIntoView({block:'nearest',behavior:'smooth'})};
 const topBar=back=>`<div class="top">${back?`<a class="pillbtn" href="#">${I.back}Cookbook</a>`:`<a class="home" href="/phone">${I.back}Smoke Book</a>`}<span></span></div>`;
 const chips=r=>(r.methods||[]).map(m=>`<span class="chip m">${esc(m)}</span>`).join('')+(r.protein?`<span class="chip">${esc(r.protein)}</span>`:'')+(r.cookers||[]).map(c=>`<span class="chip o">${esc(c)}</span>`).join('');
-const fromLine=o=>o&&o.name?`<div><span class="chip from">Saved from ${esc(o.name)}</span></div>`:'';
+const fromLine=(o,ver)=>o&&o.name?`<div><span class="chip from">${ver>(o.at||1)?'Your take on '+esc(o.name)+'’s recipe':'Saved from '+esc(o.name)}</span></div>`:'';
 const photo=r=>r.photo?`style="background-image:url('/recipe-photo/${esc(r.uid)}?v=${r.photo}')"`:'';
 
 async function list(){
@@ -125,7 +125,7 @@ async function list(){
  <div class="cards">${rs.map(r=>`<a class="card" href="#recipe-${r.id}"><div class="ph" ${photo(r)}>${r.photo?'':`<span>${I.cam}No photo yet</span>`}</div><div class="body">
    <div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:'Not cooked yet'}${r.cook_min?' · '+dur(r.cook_min):''}</div>
-   ${fromLine(r.origin)}<div class="small muted">${VIS[r.visibility]||''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
+   ${fromLine(r.origin,r.version)}<div class="small muted">${VIS[r.visibility]||''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
  :`<div class="sec"><h2>No recipes yet</h2><div>A recipe is how to do a cook again. Open a finished cook in <a href="/cooks">Past cooks</a> and build one from it, or start a blank one here.</div></div>`}
  <div class="sec" id="pubsec" hidden></div>
  <div class="note" id="say" hidden></div>`;
@@ -154,7 +154,7 @@ async function recipe(id,version){
  <div class="hero"><button class="ph" id="ph" ${photo(d)} aria-label="${d.photo?'Change the photo':'Add a photo of the finished cook'}">${d.photo?'':`<span>${I.cam}Add a photo of the finished cook</span>`}</button><input type="file" id="file" accept="image/*" hidden><div class="in">
   <h1>${esc(d.title)}</h1>
   <div class="small muted">${r.by?'By '+esc(r.by)+' · ':''}Version ${d.version}${d.cooks.length?` · From ${d.cooks.length} real cook${d.cooks.length>1?'s':''}`:''}</div>
-  ${fromLine(d.origin)}${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
+  ${fromLine(d.origin,d.latest)}${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
   <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
   ${old?'':`<div class="row"><button class="btn go" id="cook">${I.play}Cook this</button><a class="btn" href="#edit-${d.id}">${I.edit}Edit</a>
    <label class="row small muted" style="gap:6px">Who can see it <select class="field" id="vis" style="width:auto;min-height:46px">${Object.entries(VIS).map(([k,v])=>`<option value="${k}" ${d.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label></div>`}
@@ -174,7 +174,7 @@ async function recipe(id,version){
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}
  ${d.versions.length>1?`<div class="sec"><h2>Versions</h2><div>${d.versions.map(v=>`<a class="cooklink" href="#recipe-${d.id}-v${v.version}"><div><b>Version ${v.version}${v.version===d.version?' (showing)':''}</b><div class="small muted">${esc(v.changed||'No note on what changed.')}</div></div><span class="small muted" style="white-space:nowrap">${day(v.created_at)}</span></a>`).join('')}</div></div>`:''}`;
  window.scrollTo(0,0);
- const v=$('#vis');if(v)v.onchange=async()=>{const o=await post('/api/recipes/visibility',{id:d.id,visibility:v.value});if(o.error){say(o.error,1);v.value=d.visibility}else{ALL=null;say(v.value==='private'?'Only you can see this now.':v.value==='friends'?'Marked for friends. Friends will see it once sharing is switched on.':'Marked public. It shows on your public page once that is switched on.')}};
+ const v=$('#vis');if(v)v.onchange=async()=>{const o=await post('/api/recipes/visibility',{id:d.id,visibility:v.value});if(o.error){say(o.error,1);v.value=d.visibility}else{ALL=null;say(v.value==='private'?'Only you can see this now.':v.value==='friends'?'Shared with friends. They see it the next time they press Refresh.':'Public. It shows on your public page, and friends see it too.')}};
  const c=$('#cook');if(c)c.onclick=async()=>{if(c.dataset.sure!=='1'){c.dataset.sure='1';c.innerHTML=I.play+'Tap again to start the cook';say('This starts a new cook named "'+d.title+'" with '+(r.pieces.length?r.pieces.length+' piece'+(r.pieces.length>1?'s':'')+' and their targets filled in.':'no pieces yet. Add them on the dashboard.'));return}
   c.disabled=true;const o=await post('/api/recipes/cook',{id:d.id});if(o.error){c.disabled=false;c.dataset.sure='';c.innerHTML=I.play+'Cook this';return say(o.error,1)}location.href='/'};
  const ph=$('#ph'),file=$('#file');if(ph&&!old){ph.onclick=()=>file.click();file.onchange=async()=>{const f=file.files[0];if(!f)return;say('Saving the photo…');
