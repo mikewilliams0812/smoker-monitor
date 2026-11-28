@@ -247,6 +247,18 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - **Reads.** The switch and secret are cached per database for a minute, so the gate adds no reads to most requests.
 - Tests: `node cloud/access.test.mjs`.
 
+## Friends and the bridge
+Separate Smoke Book sites share through `cloud/src/bridge.js`. There is no hub.
+- **Tables:** `friends` (pairing id, name, address, shared key, status, badge), `feed_items` (what friends shared as of the last Refresh, plus this site's stamp and comment), `reactions` (what friends said about this site's things), `cook_shares` (a cook's random id and who can see it), `ideas`.
+- **Connecting:** `POST /api/friends/invite` makes a code: `sb1.` plus the site address, the owner's name, a pairing id and a fresh key. The other site's `POST /api/friends/accept` calls `/bridge/v1/accept` on the first site, signed with that key. Codes work once, for 7 days.
+- **Signed requests:** headers `x-sb-pair`, `x-sb-time`, `x-sb-sign` (HMAC-SHA-256 of method, path, time and body). More than 5 minutes old is refused.
+- **What a friend's site may ask** (`/bridge/v1/...`): `feed` (everything marked Friends or Public), `recipe/<uid>`, `cook/<uid>`, `react`, `ping`. Nothing else, and never anything private.
+- **When this site calls out:** Refresh (`/api/feed/refresh`, one call per friend), opening an item (`/api/feed/item`), a stamp or comment (`/api/feed/react`), saving a recipe (`/api/feed/save`), and one `ping` per friend when something is first shared. Never on a timer and never on a page load.
+- **The page:** `cloud/src/feed.html` at `/feed`. It reads `/api/feed`, which only reads this site's own database.
+- **The badge:** `friendsBadge` in `/api/state`, remembered in memory for five minutes.
+- **Format:** bodies are format 1 (the recipe body in `recipes.js`, the cook in `sharedCook`). Other people's copies may run older code, so add fields rather than change them, and bump the number for anything that breaks.
+- **Same Cloudflare account:** two Workers on one account cannot call each other over workers.dev. Each person's site is on their own account, so this only matters for testing.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:

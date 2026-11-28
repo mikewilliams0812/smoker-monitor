@@ -40,7 +40,8 @@ async function list(){
  ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>`:''}
  <div class="cards">${rs.map(r=>`<a class="card" href="#r-${esc(r.uid)}"><div class="ph" ${photo(r)}></div><div class="body"><div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:''}${r.cooks&&r.cook_min?' · ':''}${r.cook_min?dur(r.cook_min):''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
- :`<div class="sec"><h2>Nothing here yet</h2><div>No recipes have been made public.</div></div>`}`;
+ :(BOOK.cooks||[]).length?'':`<div class="sec"><h2>Nothing here yet</h2><div>No recipes have been made public.</div></div>`}
+ ${(BOOK.cooks||[]).length?`<div class="sec"><h2>Cooks</h2><div>${BOOK.cooks.map(c=>`<a class="cooklink" href="#c-${esc(c.uid)}"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):' · cooking now'}${(c.pieces||[]).length?' · '+esc(c.pieces.map(p=>p.name).join(', ')):''}</div>${c.outcome?`<div class="small">${esc(c.outcome)}</div>`:''}</div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></a>`).join('')}</div></div>`:''}`;
  $$('[data-m]').forEach(b=>b.onclick=()=>{fM=b.dataset.m;list()});$$('[data-p]').forEach(b=>b.onclick=()=>{fP=b.dataset.p;list()});
  const s=$('#q');if(s)s.oninput=e=>{q=e.target.value;const p=e.target.selectionStart;list().then(()=>{const n=$('#q');n.focus();n.setSelectionRange(p,p)})};
  wire();
@@ -67,6 +68,18 @@ async function recipe(uid){
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
  window.scrollTo(0,0);wire();if(d.graph)graph(d.graph);
 }
+async function cook(uid){
+ if(!BOOK)BOOK=await get('/api/public');
+ const d=await get('/api/public/cooks/'+encodeURIComponent(uid));
+ document.title=d.title+' · Smoke Book';
+ $('#app').innerHTML=head(true)+`
+ <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
+  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
+ ${d.rows.length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
+ ${d.pieces.length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
+ ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
+ window.scrollTo(0,0);wire();if(d.rows.length>2)graph(d);
+}
 function graph(gr){
  const rows=gr.rows,cols=['#8E9A5A','#C9672F','#C9A13B','#ECE6D6'],keys=['c1','c2','c3','c4'].filter(k=>rows.some(r=>r[k]!=null));if(!keys.length)return;
  let lo=Infinity,hi=-Infinity;for(const r of rows)for(const k of keys)if(r[k]!=null){lo=Math.min(lo,r[k]);hi=Math.max(hi,r[k])}
@@ -92,6 +105,6 @@ function pin(){
   const m=$('#pinsay');m.hidden=false;m.textContent=(j.error||'That did not work.')+(j.tries_left?' '+j.tries_left+' tr'+(j.tries_left>1?'ies':'y')+' left before a wait.':'');$('#pinin').value='';$('#pinin').focus()};
 }
 function fail(e){$('#app').innerHTML=`<div class="top"><a class="pillbtn" href="#">${I.back}Cookbook</a></div><div class="note" data-bad>${esc(e&&e.error||'Could not reach Smoke Book. Check the connection and try again.')}</div>`}
-function route(){const m=/^#r-([0-9a-f]+)$/.exec(location.hash);return (m?recipe(m[1]):list()).catch(fail)}
+function route(){const m=/^#(r|c)-([0-9a-f]+)$/.exec(location.hash);return (m?(m[1]==='r'?recipe:cook)(m[2]):list()).catch(fail)}
 window.addEventListener('hashchange',route);route();
 </script></body></html>
