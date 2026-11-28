@@ -135,7 +135,7 @@ async function recipe(friend,uid){
  ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const dl=d.dials[n],t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
    ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
    ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}
-   ${dl?`<div class="dial">On your ${esc(d.smoker)}, set the dial to <b>${dl.setting}</b>. It runs about ${dl.runs}° there.</div>`:''}
+   ${dl?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${dl.setting}</b>. It runs about ${dl.runs}° there.</div>`:''}
    ${s.tip?`<div class="tip"><b>From the cook.</b> ${esc(s.tip)}</div>`:''}</div></div>`}).join('')}</div></div>`:''}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
  window.scrollTo(0,0);
