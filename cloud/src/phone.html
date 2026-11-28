@@ -37,7 +37,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .ovcard{padding:14px 8px 12px}.ovkey{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 8px;font-size:14px}.ovkey i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .stars{display:flex;align-items:center;gap:2px}.stars button{background:none;border:0;min-width:44px;min-height:44px;font-size:28px;line-height:1;color:var(--line);cursor:pointer;padding:0}.stars button.on{color:var(--brass,#C9A13B)}.stars .note{margin-left:8px}
 .whnums{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}.whnums>div{background:var(--panel);padding:12px 14px;display:grid;gap:3px;align-content:start;min-width:0}
-.whnums span{font:700 11px/1.2 var(--head);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}.whnums b{font:800 22px/1.1 var(--head);font-variant-numeric:tabular-nums}.whnums small{color:var(--muted);font-size:12.5px}
+.whnums>div:last-child:nth-child(odd){grid-column:1/-1}.whnums i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.whnums>div:first-child b{font-size:30px}.ovmom{padding:4px 8px 0;border-top:1px solid var(--line);margin-top:4px}.whnums span{font:700 11px/1.2 var(--head);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}.whnums b{font:800 22px/1.1 var(--head);font-variant-numeric:tabular-nums}.whnums small{color:var(--muted);font-size:12.5px}
 .whhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.whhead b{font-size:17px}.whbig{margin:0;font:800 38px/1 var(--head);display:flex;align-items:baseline;gap:10px}.whbig small{font:400 13px var(--text);color:var(--muted)}
 .whpiece dl{margin:0}.whpiece dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.whpiece dt{color:var(--muted)}.whpiece dd{margin:0;font-weight:600;text-align:right}
 .whtext p{margin:0 0 10px;line-height:1.5;font-size:15px}.acard details summary{color:var(--muted);font-size:14px;min-height:36px;display:flex;align-items:center;cursor:pointer}.acard .btn[disabled]{opacity:.5}
@@ -199,38 +199,30 @@ function replayBar(){
   </div>`;
 }
 // A past cook is four sections under a menu bar: Overview, Replay, What happened, Recipe.
-const RPTABS=[['overview','Overview'],['replay','Replay'],['what','What happened'],['recipe','Recipe']];
+const RPTABS=[['overview','Overview'],['replay','Replay'],['recipe','Recipe']];
 const RPCOL=['#7FB3D5','#E0B84F','#B79BDB','#8FC27A','#E58FA0'];
 const rpTabs=()=>`<div class="rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k,l])=>`<button class="${(U.rpTab||'overview')===k?'on':''}" data-rptab="${k}">${l}</button>`).join('')}</div>`;
 const rdeg=v=>v==null?'—':Math.round(v)+'°';
 const rpSteps=()=>{const c=RP.cook,F=RP.data,t0=RP.start;return [...F.setpoints.map(p=>[p.t,`Set the smoker to ${Math.round(p.temp)}°`]),...F.pieces.flatMap(p=>[[p.on_at||t0,`${p.name} goes on`],p.wrapped_at?[p.wrapped_at,`Wrap ${p.name}`]:null,p.pulled_at?[p.pulled_at,`Pull ${p.name}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''}`]:null]),c.served_at?[c.served_at,'Serve']:null].filter(Boolean).sort((x,y)=>x[0]-y[0]);};
-// Overview: the pit and every piece on one graph (drag a finger across it to read them all), then the review card.
+// Overview: the key numbers (the cook, the pit, each piece), one graph of the pit and every piece, my review, the AI review.
 function rpOverview(){
-  const f=RP.facts(),ls=RP.lines(300).map(l=>({...l,color:l.kind==='pit'?'#C9672F':RPCOL[l.index%RPCOL.length]}));
-  const cfg={start:RP.start,allLabel:'Whole cook',build:from=>({series:ls.map(l=>({name:l.name,color:l.color,w:l.kind==='pit'?1.5:2.6,pts:l.pts.filter(x=>x[0]>=from)})),pins:RP.marks().filter(m=>U.allNotes||m.kind!=='note').map(m=>({t:m.t,text:m.text}))})};
-  return `<p class="ovfacts"><span>Cook time <b>${esc(dur(f.duration))}</b></span><span>Pit average <b>${rdeg(f.pitAvg)}</b></span></p>
-   <div class="acard ovcard">${ls.length?`<div class="ovkey">${ls.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</div>${chartBox(cfg)}`:'<p class="note">No readings were saved for this cook.</p>'}</div>
-   <div class="acard"><div class="lab">My review</div><div class="stars" id="af-rate" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating>=n?'on':''}" data-afrate="${n}" aria-label="${n} out of 5">★</button>`).join('')}<span class="note">${AFTER.rating?AFTER.rating+' of 5':'Not rated yet'}</span></div>
-    <label class="f">How it turned out<textarea class="in" id="af-out" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(AFTER.outcome)}</textarea></label>
-    <label class="f">Next time (one thing to change)<input class="in" id="af-next" maxlength="300" value="${esc(AFTER.next_time)}" placeholder="Wrap an hour sooner"></label>
-    <div class="btns"><button class="btn pri" data-afsave>Save</button>${AFTER.msg?`<span class="note" style="align-self:center">${esc(AFTER.msg)}</span>`:''}</div></div>`;
-}
-// What happened: the cook in numbers, a card for each piece, the moments that mattered, then the AI review.
-function rpWhat(){
-  const f=RP.facts(),c=RP.cook,n=(x,w)=>x+' '+w+(x===1?'':'s'),marks=RP.marks();
-  const nums=[['Cook time',dur(f.duration),`${fmtT(f.start)} to ${fmtT(f.end)}`],['Pit average',rdeg(f.pitAvg),f.pitLow==null?'':`${rdeg(f.pitLow)} to ${rdeg(f.pitHigh)} once warm`],
-    ['Smoker set to',f.settings.length?f.settings.map(x=>x+'°').join(', '):'Not logged',f.settings.length?(f.settingChanges?n(f.settingChanges,'change'):'never changed'):''],['Logged',n(f.notes,'note'),f.alarms?n(f.alarms,'alarm'):'no alarms']];
-  const piece=p=>{const rows=[['On the smoker',dur(p.time)],['Stall',p.stall?`at ${rdeg(p.stall.temp)}${p.stall.duration?', '+dur(p.stall.duration):''}`:'None seen'],['Wrapped',p.wrappedAt?`at ${rdeg(p.wrappedTemp)}, ${fmtT(p.wrappedAt)}`:'No'],['Target',rdeg(p.target)]];
-    return `<div class="acard whpiece" style="border-top:3px solid ${RPCOL[p.index%RPCOL.length]}"><div class="whhead"><b>${esc(p.name)}</b><span class="note">${esc([p.cut,p.weight_lb?p.weight_lb+' lb':''].filter(Boolean).join(' · '))}</span></div>
-     <p class="whbig">${rdeg(p.pulled?p.pulledTemp:p.peak)}<small>${p.pulled?'when it came off':'highest reading'}</small></p><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`;};
+  const f=RP.facts(),c=RP.cook,n=(x,w)=>x+' '+w+(x===1?'':'s'),marks=RP.marks(),ls=RP.lines(300).map(l=>({...l,color:l.kind==='pit'?'#C9672F':RPCOL[l.index%RPCOL.length]}));
+  const cfg={start:RP.start,allLabel:'Whole cook',build:from=>({series:ls.map(l=>({name:l.name,color:l.color,w:l.kind==='pit'?1.5:2.6,pts:l.pts.filter(x=>x[0]>=from)})),pins:marks.filter(m=>U.allNotes||m.kind!=='note').map(m=>({t:m.t,text:m.text}))})};
+  const cells=[['Cook time',dur(f.duration),`${fmtT(f.start)} to ${fmtT(f.end)}`,''],['Pit average',rdeg(f.pitAvg),f.pitLow==null?'':`${rdeg(f.pitLow)} to ${rdeg(f.pitHigh)} once warm`,''],
+    ...f.pieces.map(p=>[p.name,rdeg(p.pulled?p.pulledTemp:p.peak),[p.pulled?'off after '+dur(p.time):'highest, '+dur(p.time)+' on',p.wrappedAt?'wrapped at '+rdeg(p.wrappedTemp):'not wrapped',p.stall?'stalled at '+rdeg(p.stall.temp)+(p.stall.duration?' for '+dur(p.stall.duration):''):'no stall'].join(' · '),RPCOL[p.index%RPCOL.length]]),
+    ['Smoker set to',f.settings.length?f.settings.map(x=>x+'°').join(', '):'Not logged',f.settings.length?(f.settingChanges?n(f.settingChanges,'change'):'never changed'):'','']];
   const li=m=>`<li><button data-rpat="${m.t}"><time>${esc(fmtT(m.t))}</time><span>${esc(m.text)}</span><span>›</span></button></li>`;
   const ask=`Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
   const paras=t=>String(t).split(/\n\s*\n/).map(x=>`<p>${esc(x.trim()).replace(/\n/g,'<br>')}</p>`).join('');
-  return `<div class="whnums">${nums.map(([k,v,x])=>`<div><span>${k}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
-   ${f.pieces.map(piece).join('')}
-   <div class="acard"><div class="lab">Key moments</div>${marks.length?`<ul class="asteps">${marks.slice(0,6).map(li).join('')}</ul>${marks.length>6?`<details><summary>All ${marks.length} moments</summary><ul class="asteps">${marks.slice(6).map(li).join('')}</ul></details>`:''}`:'<p class="note">Nothing was logged for this cook.</p>'}
-    ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>
-   <div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button></div>`;
+  return `<div class="whnums">${cells.map(([k,v,x,col])=>`<div><span>${col?`<i style="background:${col}"></i>`:''}${esc(k)}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
+   <div class="acard ovcard">${ls.length?`<div class="ovkey">${ls.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</div>${chartBox(cfg)}`:'<p class="note">No readings were saved for this cook.</p>'}
+    ${marks.length?`<details class="ovmom"><summary>Key moments (${marks.length})</summary><ul class="asteps">${marks.map(li).join('')}</ul></details>`:''}</div>
+   <div class="acard"><div class="lab">My review</div><div class="stars" id="af-rate" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating>=n?'on':''}" data-afrate="${n}" aria-label="${n} out of 5">★</button>`).join('')}<span class="note">${AFTER.rating?AFTER.rating+' of 5':'Not rated yet'}</span></div>
+    <label class="f">How it turned out<textarea class="in" id="af-out" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(AFTER.outcome)}</textarea></label>
+    <label class="f">Next time (one thing to change)<input class="in" id="af-next" maxlength="300" value="${esc(AFTER.next_time)}" placeholder="Wrap an hour sooner"></label>
+    <div class="btns"><button class="btn pri" data-afsave>Save</button>${AFTER.msg?`<span class="note" style="align-self:center">${esc(AFTER.msg)}</span>`:''}</div></div>
+   <div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button>
+    ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`;
 }
 function rpRecipe(){
   const steps=rpSteps(),t0=RP.start;
@@ -360,8 +352,10 @@ function scrub(e){
   const svgEl=$('#gbox svg'),q=G.geo;if(!svgEl||!q)return;
   const r=svgEl.getBoundingClientRect(),px=(e.clientX-r.left)*q.W/r.width,cx=Math.max(q.L,Math.min(q.W-q.R,px));
   const t=q.t0+(q.t1-q.t0)*(cx-q.L)/(q.W-q.L-q.R),y=v=>q.T+(q.h-q.T-q.B)*(1-(v-q.lo)/Math.max(1,q.hi-q.lo));
-  let dots='',words=[];
-  for(const sr of q.series){const pt=valAt(sr.pts,t);if(!pt||Math.abs(pt[0]-t)>20*60000)continue;const yy=y(pt[1]);if(yy>=q.T&&yy<=q.h-q.B)dots+=`<circle cx="${cx}" cy="${yy}" r="4" fill="${sr.color}" stroke="#ECE6D6" stroke-width="1.5"/>`;words.push(`${esc(sr.name)} <b>${Math.round(pt[1])}°</b>`);}
+  let dots='',words=[],best=null;const py=(e.clientY-r.top)*q.h/r.height;
+  for(const sr of q.series){const pt=valAt(sr.pts,t);if(!pt||Math.abs(pt[0]-t)>20*60000)continue;const yy=y(pt[1]);if(yy>=q.T&&yy<=q.h-q.B){dots+=`<circle cx="${cx}" cy="${yy}" r="4" fill="${sr.color}" stroke="#ECE6D6" stroke-width="1.5"/>`;if(!best||Math.abs(yy-py)<Math.abs(best.yy-py))best={yy,sr,pt};}words.push(`${esc(sr.name)} <b>${Math.round(pt[1])}°</b>`);}
+  if(best&&q.series.length>1){const txt=best.sr.name+' '+Math.round(best.pt[1])+'°',w=txt.length*6.6+16,bx=cx+10+w>q.W-q.R?cx-10-w:cx+10,by=Math.max(q.T,Math.min(q.h-q.B-22,best.yy-30));
+    dots+=`<circle cx="${cx}" cy="${best.yy}" r="6.5" fill="${best.sr.color}" stroke="#ECE6D6" stroke-width="2"/><rect x="${bx}" y="${by}" width="${w}" height="22" rx="7" fill="#1B1E16" stroke="${best.sr.color}" stroke-width="1.2"/><text x="${bx+8}" y="${by+15.5}" font-size="12" font-weight="700" fill="#ECE6D6">${esc(txt)}</text>`;}
   const near=q.pins.map(n=>[Math.abs(n.x-cx),n]).sort((a,b)=>a[0]-b[0])[0];
   $('#gcross').innerHTML=`<line x1="${cx}" x2="${cx}" y1="${q.T}" y2="${q.h-q.B}" stroke="#ECE6D6" opacity=".7"/>${dots}`;
   $('#gread').innerHTML=`<b>${esc(fmtT(t))}</b> · ${words.reverse().join(' · ')}${near&&near[0]<12?` · <b>${near[1].n}</b> ${esc(near[1].text)}`:''}`;
@@ -455,7 +449,7 @@ function home(){
   if(RP)return `<div class="screen home"><div class="pad">
    <div class="top"><button class="pill" data-rpclose>‹ Past cooks</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span></div>
    ${rpTabs()}
-   ${U.rpTab==='replay'?`${replayBar()}<div class="grid" id="grid">${list.map(tileHtml).join('')}</div>`:U.rpTab==='what'?rpWhat():U.rpTab==='recipe'?rpRecipe():rpOverview()}
+   ${U.rpTab==='replay'?`${replayBar()}<div class="grid" id="grid">${list.map(tileHtml).join('')}</div>`:U.rpTab==='recipe'?rpRecipe():rpOverview()}
   </div></div>`;
   return `<div class="screen home"><div class="pad">
    ${U.edit?`<div class="editbar"><span>Drag to move. Tap outside when done.</span><button class="pill" data-done>Done</button></div>`:

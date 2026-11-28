@@ -413,6 +413,8 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] .bm-rptrack button.bm-rppin{position:absolute;bottom:2px;width:10px;height:10px;min-width:0;min-height:0;margin:0 0 0 -5px;padding:0;border:2px solid var(--panel2);border-radius:50%;background:var(--brass);cursor:pointer;box-shadow:none}
 #bm[data-shell] .bm-rptrack button.bm-rppin:hover,#bm[data-shell] .bm-rptrack button.bm-rppin:focus-visible{transform:scale(1.5)}
 #bm[data-shell] .bm-rptrack button.bm-rppin.k-set,#bm i.k-set{background:var(--ember)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-wrap,#bm i.k-wrap{background:var(--olive)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-pull,#bm i.k-pull{background:var(--text)}#bm i.k-note{background:var(--brass)}
+#bm .bm-back{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);margin-right:14px;text-decoration:none}#bm .bm-back:hover{background:var(--panel2)}#bm .bm-back+.bm-title{margin-right:auto}
+#bm .bm-whnums i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}#bm .bm-ovmoments{border-top:1px solid var(--line);padding-top:8px}#bm .bm-ovmoments summary{cursor:pointer;color:var(--muted);font-size:13.5px}
 #bm .bm-ovfacts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0;color:var(--muted);font-size:14px}#bm .bm-ovfacts b{color:var(--text);font-weight:700;margin-left:4px}
 #bm .bm-over{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px 18px 10px;display:grid;gap:8px}
 #bm .bm-ovhead{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;min-height:44px}
@@ -424,7 +426,7 @@ ${SMOKE_SHELL_CSS}
 #bm .bm-revhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#bm .bm-revgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 #bm .bm-whnums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
 #bm .bm-whnums>div{background:var(--panel);padding:14px 18px;display:grid;gap:4px;align-content:start}#bm .bm-whnums span{font:700 11.5px/1.2 var(--head,"League Spartan",system-ui,sans-serif);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-#bm .bm-whnums b{font:800 26px/1.05 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-whnums small{color:var(--muted);font-size:12.5px;min-height:1em}
+#bm .bm-whnums b{font:800 32px/1.05 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-whnums small{color:var(--muted);font-size:12.5px;min-height:1em}
 #bm .bm-whpieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 #bm .bm-whpiece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--pc);border-radius:18px;padding:16px 18px;display:grid;gap:10px;align-content:start}
 #bm .bm-whpiece header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}#bm .bm-whpiece header b{font-size:17px}#bm .bm-whpiece header span{color:var(--muted);font-size:13px}
@@ -905,7 +907,7 @@ ${SMOKE_SHELL_CSS}
       return `<b id="bmclock"></b><span class="${late ? 'sb-warn' : ''}">Last reading ${ageTxt}</span>${R.statusText ? `<span class="sb-warn">${esc(R.statusText)}</span>` : ''}<span class="${po ? '' : 'sb-warn'}">${po ? 'Phone alerts on' : R.ntfyTopic ? 'Phone: ntfy only (may not ring)' : 'Phone alerts not set up'}</span>${st.wake ? '' : '<span class="sb-warn">Screen may sleep: click anywhere</span>'}`;
     }
     function shellTop() {
-      if (RP) return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">Past cook · ${esc(new Date(RP.start).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</span><h1>${esc(R.cook.title)}</h1></div><div class="bm-baract"><a class="bm-btn" href="/cooks">All past cooks</a></div></header>`;
+      if (RP) return `<header class="bm-bar"><a class="bm-back" href="/cooks" title="All past cooks" aria-label="Back to all past cooks"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><div class="bm-title"><span class="bm-eyebrow">Past cook · ${esc(new Date(RP.start).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</span><h1>${esc(R.cook.title)}</h1></div></header>`;
       const c = R.cook, q = R.questions?.length, set = page() === 'settings';
       return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">${set ? 'Smoke Book' : c ? '<i class="bm-live"></i>Cooking now · started ' + esc(tstr(c.started_at)) : 'No cook running'}</span><h1>${set ? 'Settings' : esc(c ? c.title : 'Ready when you are')}</h1></div>
         <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
@@ -917,7 +919,7 @@ ${SMOKE_SHELL_CSS}
     }
     // ---------- past cook: a menu bar, then one section at a time ----------
     // Overview (one graph of everything, then the review card), Replay (the dashboard at any moment), What happened, Recipe.
-    const RPTABS = [['overview', 'Overview'], ['replay', 'Replay'], ['what', 'What happened'], ['recipe', 'Recipe']];
+    const RPTABS = [['overview', 'Overview'], ['replay', 'Replay'], ['recipe', 'Recipe']];
     const rpTabs = () => `<div class="bm-rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k, l]) => `<button data-rptab="${k}" aria-pressed="${st.rpTab === k}">${l}</button>`).join('')}</div>`;
     const rpColor = l => l.kind === 'pit' ? '#C9672F' : l.kind === 'piece' ? PIECE_COLORS[l.index % PIECE_COLORS.length] : ['#7FB3D5', '#E0B84F', '#B79BDB'][l.index % 3];
     const deg = v => v == null ? '—' : Math.round(v) + '°';
@@ -960,15 +962,21 @@ ${SMOKE_SHELL_CSS}
         <div class="bm-ovhead"><div class="bm-ovwhen"><b data-ovtime>Whole cook</b><span data-ovnote>Point at the graph to read every probe at that moment.</span></div>
           <div class="bm-ovkey">${ls.map((l, i) => `<button data-ovopen="${i}" title="Open ${esc(l.name)} on its own in Replay"><i style="background:${l.color}"></i>${esc(l.name)} <b data-ovval="${i}">${deg(end(l))}</b></button>`).join('')}</div></div>
         <svg class="bm-ovsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and meat temperatures across the whole cook">${g}${targets}${paths}
-          <g data-ovcur hidden><line data-ovx y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".55"/>${ls.map((l, i) => `<circle data-ovdot="${i}" r="5" fill="${l.color}" stroke="#1B1E16" stroke-width="2"/>`).join('')}</g>
+          <g data-ovcur hidden><line data-ovx y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".55"/>${ls.map((l, i) => `<circle data-ovdot="${i}" r="5" fill="${l.color}" stroke="#1B1E16" stroke-width="2"/>`).join('')}<g data-ovtag><rect rx="8" height="30" fill="#1B1E16" stroke-width="1.5"/><text y="20" font-size="15" font-weight="700" fill="#ECE6D6"></text></g></g>
           <rect data-ovhit x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>${pins}</svg>
         <p class="bm-ovfoot"><span><i class="k-note"></i>Note</span><span><i class="k-set"></i>Setting</span><span><i class="k-wrap"></i>Wrapped</span><span><i class="k-pull"></i>Pulled</span><span class="bm-ovtip">Click the graph to open that moment in Replay.</span></p>
-      </section>`;
+        ${momentsFold()}</section>`;
     }
+    // Overview: the key numbers up top (the cook, the pit, then each piece), the one graph, then my review beside the AI review.
     function overviewPage() {
-      const f = RP.facts(), chips = [['Cook time', dur(f.duration)], ['Pit average', deg(f.pitAvg)],
-        ...f.pieces.map(p => [p.name, p.pulled ? `off at ${deg(p.pulledTemp)} after ${dur(p.time)}` : `reached ${deg(p.peak)}`])];
-      return `<p class="bm-ovfacts">${chips.map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</p>${overGraph()}${reviewCard()}`;
+      const f = RP.facts(), n = (x, w) => x + ' ' + w + (x === 1 ? '' : 's');
+      const cells = [['Cook time', dur(f.duration), `${tstr(f.start)} to ${tstr(f.end)}`, ''],
+        ['Pit average', deg(f.pitAvg), f.pitLow == null ? '' : `low ${deg(f.pitLow)} · high ${deg(f.pitHigh)} once warm`, ''],
+        ['Smoker set to', f.settings.length ? f.settings.map(x => x + '°').join(', ') : 'Not logged', f.settings.length ? (f.settingChanges ? n(f.settingChanges, 'change') : 'never changed') : '', ''],
+        ...f.pieces.map(p => [p.name, deg(p.pulled ? p.pulledTemp : p.peak), [p.pulled ? 'came off after ' + dur(p.time) : 'highest reading, ' + dur(p.time) + ' on',
+          p.wrappedAt ? 'wrapped at ' + deg(p.wrappedTemp) : 'not wrapped', p.stall ? 'stalled at ' + deg(p.stall.temp) + (p.stall.duration ? ' for ' + dur(p.stall.duration) : '') : 'no stall'].join(' · '), PIECE_COLORS[p.index % PIECE_COLORS.length]])];
+      return `<div class="bm-whnums">${cells.map(([k, v, x, col]) => `<div><span>${col ? `<i style="background:${col}"></i>` : ''}${esc(k)}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
+        ${overGraph()}<div class="bm-whcols">${reviewCard()}${aiCard()}</div>`;
     }
     // My review: a card to fill in. Stars, how it ate, and one thing for next time.
     function reviewCard() {
@@ -982,30 +990,17 @@ ${SMOKE_SHELL_CSS}
     const rpSteps = () => { const c = RP.cook, t0 = RP.start; return [...RP.data.setpoints.map(p => [p.t, `Set the smoker to ${Math.round(p.temp)}°`]),
       ...RP.data.pieces.flatMap(p => [[p.on_at || t0, `${p.name} goes on`], p.wrapped_at ? [p.wrapped_at, `Wrap ${p.name}`] : null, p.pulled_at ? [p.pulled_at, `Pull ${p.name}${p.pulled_temp != null ? ' at ' + Math.round(p.pulled_temp) + '°' : ''}`] : null]),
       c.served_at ? [c.served_at, 'Serve'] : null].filter(Boolean).sort((x, y) => x[0] - y[0]); };
-    // What happened: the cook in numbers, each piece on a card, the moments that mattered, then the AI review.
-    function whatPage() {
-      const f = RP.facts(), c = RP.cook, n = (x, w) => x + ' ' + w + (x === 1 ? '' : 's');
-      const nums = [['Cook time', dur(f.duration), `${tstr(f.start)} to ${tstr(f.end)}`],
-        ['Pit average', deg(f.pitAvg), f.pitLow == null ? '' : `low ${deg(f.pitLow)} · high ${deg(f.pitHigh)} once warm`],
-        ['Smoker set to', f.settings.length ? f.settings.map(x => x + '°').join(', ') : 'Not logged', f.settings.length ? (f.settingChanges ? n(f.settingChanges, 'change') : 'never changed') : ''],
-        ['Logged', n(f.notes, 'note'), f.alarms ? n(f.alarms, 'alarm') : 'no alarms']];
-      const piece = p => { const rows = [['On the smoker', dur(p.time), `${tstr(p.on)} to ${tstr(p.off)}`],
-          ['Stall', p.stall ? `at ${deg(p.stall.temp)}` : 'None seen', p.stall ? (p.stall.duration ? 'lasted ' + dur(p.stall.duration) : 'still in it at the end') : ''],
-          ['Wrapped', p.wrappedAt ? `at ${deg(p.wrappedTemp)}` : 'No', p.wrappedAt ? tstr(p.wrappedAt) + (p.wrapMethod ? ' · ' + p.wrapMethod : '') : ''],
-          ['Target', deg(p.target), '']];
-        return `<article class="bm-whpiece" style="--pc:${PIECE_COLORS[p.index % PIECE_COLORS.length]}"><header><b>${esc(p.name)}</b><span>${esc([p.cut, p.weight_lb ? p.weight_lb + ' lb' : ''].filter(Boolean).join(' · '))}</span></header>
-          <p class="bm-whbig">${deg(p.pulled ? p.pulledTemp : p.peak)}<small>${p.pulled ? 'when it came off' : 'highest reading'}</small></p>
-          <dl>${rows.map(([k, v, x]) => `<div><dt>${k}</dt><dd>${esc(v)}${x ? `<small>${esc(x)}</small>` : ''}</dd></div>`).join('')}</dl></article>`; };
-      const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' }, marks = RP.marks();
-      const li = m => `<li><time>${esc(tstr(m.t))}</time><i class="k-${m.kind}" title="${word[m.kind]}"></i><span>${esc(m.text)}</span><button data-rpat="${m.t}">Show</button></li>`;
-      const ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
+    // Every logged moment, folded under the graph. Each one opens in Replay.
+    function momentsFold() {
+      const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' }, marks = RP.marks(); if (!marks.length) return '';
+      return `<details class="bm-ovmoments" data-d="moments"><summary>Key moments (${marks.length})</summary><ul class="bm-whlist">${marks.map(m => `<li><time>${esc(tstr(m.t))}</time><i class="k-${m.kind}" title="${word[m.kind]}"></i><span>${esc(m.text)}</span><button data-rpat="${m.t}">Show</button></li>`).join('')}</ul></details>`;
+    }
+    function aiCard() {
+      const c = RP.cook, ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
       const paras = t => String(t).split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('');
-      return `<div class="bm-whnums">${nums.map(([k, v, x]) => `<div><span>${k}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
-        ${f.pieces.length ? `<div class="bm-whpieces">${f.pieces.map(piece).join('')}</div>` : ''}
-        <div class="bm-whcols"><section class="bm-acard"><h3>Key moments</h3>${marks.length ? `<ul class="bm-whlist">${marks.slice(0, 8).map(li).join('')}</ul>${marks.length > 8 ? `<details data-d="moments"><summary>All ${marks.length} moments</summary><ul class="bm-whlist">${marks.slice(8).map(li).join('')}</ul></details>` : ''}` : '<p class="bm-sub">Nothing was logged for this cook.</p>'}
-            ${c.summary ? `<details data-d="summary"><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>
-          <section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
-            <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p></section></div>`;
+      return `<section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
+        <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p>
+        ${c.summary ? `<details data-d="summary"><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>`;
     }
     function recipePage() {
       const steps = rpSteps(), t0 = RP.start;
@@ -1020,13 +1015,19 @@ ${SMOKE_SHELL_CSS}
       const tAt = e => { const r = svg.getBoundingClientRect(); return o.a + Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width * W - L) / iw)) * (o.b - o.a); };
       const near = (pts, t) => { let lo = 0, hi = pts.length - 1; if (t < pts[0][0] - 300000 || t > pts[hi][0] + 300000) return null; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m; else hi = m; } return Math.abs(pts[hi][0] - t) < Math.abs(pts[lo][0] - t) ? pts[hi] : pts[lo]; };
       const marks = RP.marks(), word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' };
-      const show = e => { const t = tAt(e), x = L + (t - o.a) / (o.b - o.a) * iw; st.ovT = t; cur.hidden = false;
+      const show = e => { const t = tAt(e), x = L + (t - o.a) / (o.b - o.a) * iw; st.ovT = t; cur.removeAttribute('hidden');
+        const rr = svg.getBoundingClientRect(), py = (e.clientY - rr.top) / rr.height * H; let best = null;
         const ln = cur.querySelector('[data-ovx]'); ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
         o.ls.forEach((l, i) => { const p = near(l.pts, t), dot = cur.querySelector(`[data-ovdot="${i}"]`), val = root.querySelector(`[data-ovval="${i}"]`);
-          dot.style.display = p ? '' : 'none'; if (p) { dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', (T + ih - (p[1] - o.lo) / (o.hi - o.lo) * ih).toFixed(1)); } val.textContent = p ? deg(p[1]) : '—'; });
+          dot.style.display = p ? '' : 'none'; if (p) { dot.setAttribute('cx', x.toFixed(1)); const cy = T + ih - (p[1] - o.lo) / (o.hi - o.lo) * ih; dot.setAttribute('cy', cy.toFixed(1)); dot.setAttribute('r', 5); if (!best || Math.abs(cy - py) < Math.abs(best.cy - py)) best = { cy, l, p, dot }; } val.textContent = p ? deg(p[1]) : '—'; });
+        // The line closest to the pointer says its own number, right at the point.
+        const tag = cur.querySelector('[data-ovtag]'); tag.style.display = best ? '' : 'none';
+        if (best) { best.dot.setAttribute('r', 7.5); const tx = tag.querySelector('text'), bx = tag.querySelector('rect'); tx.textContent = best.l.name + '  ' + deg(best.p[1]);
+          const w = Math.max(60, tx.getComputedTextLength?.() + 24 || best.l.name.length * 9 + 60), left = x + 14 + w > L + iw ? x - 14 - w : x + 14, top = Math.max(T, Math.min(T + ih - 30, best.cy - 38));
+          bx.setAttribute('width', w); bx.setAttribute('stroke', best.l.color); tx.setAttribute('x', 12); tag.setAttribute('transform', `translate(${left.toFixed(1)},${top.toFixed(1)})`); }
         const m = marks.filter(k => Math.abs(k.t - t) < (o.b - o.a) / 60).sort((p, q) => Math.abs(p.t - t) - Math.abs(q.t - t))[0];
         root.querySelector('[data-ovtime]').textContent = tstr(t); root.querySelector('[data-ovnote]').textContent = dur(t - o.a) + ' in' + (m ? ' · ' + word[m.kind] + ': ' + m.text : ''); };
-      const hide = () => { cur.hidden = true; st.ovT = null; root.querySelector('[data-ovtime]').textContent = 'Whole cook'; root.querySelector('[data-ovnote]').textContent = 'Point at the graph to read every probe at that moment.';
+      const hide = () => { cur.setAttribute('hidden', ''); st.ovT = null; root.querySelector('[data-ovtime]').textContent = 'Whole cook'; root.querySelector('[data-ovnote]').textContent = 'Point at the graph to read every probe at that moment.';
         o.ls.forEach((l, i) => { root.querySelector(`[data-ovval="${i}"]`).textContent = deg(l.pts.at(-1)[1]); }); };
       const hit = svg.querySelector('[data-ovhit]');
       hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
@@ -1173,7 +1174,7 @@ ${SMOKE_SHELL_CSS}
       if (R && page() === 'settings') {
         root.innerHTML = `<aside class="sb-side">${smokeShellNav('settings', sideFoot(ageTxt, age > 180, po))}</aside><div class="bm-wrap">${shellTop()}${alarmsOffBar}${settingsPage()}</div>`;
       } else if (RP && st.rpTab !== 'replay') {
-        root.innerHTML = `<aside class="sb-side">${smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>')}</aside><div class="bm-wrap">${shellTop()}${rpTabs()}${st.rpTab === 'what' ? whatPage() : st.rpTab === 'recipe' ? recipePage() : overviewPage()}</div>`;
+        root.innerHTML = `<aside class="sb-side">${smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>')}</aside><div class="bm-wrap">${shellTop()}${rpTabs()}${st.rpTab === 'recipe' ? recipePage() : overviewPage()}</div>`;
         open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]:not([data-keep])`); if (x) x.open = true; });
         wireReplay(); return;
       } else
