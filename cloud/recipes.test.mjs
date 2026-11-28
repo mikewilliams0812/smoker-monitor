@@ -105,6 +105,20 @@ assert.match((await tool('save_recipe',{recipe:{}})).error,/name/);
 assert.equal((await json('/api/recipes')).recipes.length,2);
 // Profile name and delete.
 assert.equal((await json('/api/recipes/profile',{name:'  Mike '})).name,'Mike');
+// Seasoning: on a recipe, on a piece of any cook, and carried from a cook into the recipe drafted from it and back onto a new cook.
+const zr=await json('/api/recipes',{recipe:{title:'Seasoned ribs',cut:'ribs',seasoning:{rub:'  Money rub ',binder:'Mustard',when:'The night before',junk:'x',sauce:''},pieces:[{name:'Rack',cut:'ribs',target:203}],steps:[{title:'Smoke',cooker:'Smoker',cook_temp:250}]}});
+assert.deepEqual({...zr.recipe.seasoning},{rub:'Money rub',binder:'Mustard',when:'The night before'});assert.equal(zr.card.seasoned,'Money rub');
+assert.equal((await json('/api/recipes')).recipes.find(r=>r.id===zr.id).seasoned,'Money rub');
+{const run=db.prepare('SELECT id FROM cooks WHERE ended_at IS NULL').get();if(run)await json('/api/cook/end',{id:run.id});}
+const zc=await json('/api/recipes/cook',{id:zr.id});const zp=db.prepare('SELECT * FROM pieces WHERE cook_id=?').get(zc.cook.id);
+assert.equal(zp.rub,'Money rub');assert.equal(zp.binder,'Mustard');assert.equal(zp.seasoned_when,'The night before');
+const zs=await json('/api/pieces/seasoning',{id:zp.id,seasoning:{injection:'Apple juice',binder:''}});assert.deepEqual({...zs.seasoning},{rub:'Money rub',injection:'Apple juice',when:'The night before'});
+assert.equal((await call('/api/pieces/seasoning',{id:999999,seasoning:{rub:'x'}})).status,400);assert.equal((await call('/api/pieces/seasoning',{id:zp.id,seasoning:{rub:'x'}},'0000')).status,401);
+assert.equal((await (await call('/api/state')).json()).pieces[0].injection,'Apple juice','the phone sees it');
+await json('/api/cook/end',{id:zc.cook.id});
+const zd=await json('/api/recipes/from-cook',{cook:zc.cook.id,fresh:true});assert.equal(zd.recipe.seasoning.injection,'Apple juice');assert.equal(zd.recipe.seasoning.rub,'Money rub');assert.match(zd.recipe.steps[0].text,/injected with Apple juice/);
+await json('/api/recipes/delete',{id:zd.id});await json('/api/recipes/delete',{id:zr.id});
+
 await json('/api/recipes/delete',{id:made.id});
 assert.equal((await json('/api/recipes')).recipes.length,1);assert.equal((await call('/api/recipes/'+made.id)).status,404);
 assert.equal(db.prepare('SELECT COUNT(*) n FROM recipe_versions WHERE recipe_id=?').get(made.id).n,0);

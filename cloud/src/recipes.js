@@ -69,17 +69,33 @@ function cleanRecipe(input){
   const pieces=list(input.pieces,12).map(p=>({name:text(p?.name,100),cut:Object.hasOwn(REST,p?.cut)?p.cut:'other',weight_lb:num(p?.weight_lb,0,200,'weight'),
     target:num(p?.target,32,400,'target'),probe_tender_start:num(p?.probe_tender_start,32,400,'start-probing temperature'),
     wrap_plan:['none','foil boat','foil','paper'].includes(p?.wrap_plan)?p.wrap_plan:'none',planned_rest:num(p?.planned_rest,0,1440,'rest'),rub:text(p?.rub,300)})).filter(p=>p.name);
+  const sz=input.seasoning||{}, seasoning={};
+  for(const k of SEASONING_KEYS){const v=k==='notes'?para(sz[k],600):text(sz[k],300);if(v)seasoning[k]=v;}
   if(protein==='Poultry')for(const s of steps)if(s.meat_temp!=null&&s.meat_temp<POULTRY_FLOOR&&/pull|done|off|serve|finish/i.test(s.title))
     throw Error('Poultry is not pulled below '+POULTRY_FLOOR+'°. Raise the meat temperature on "'+s.title+'".');
   return {format:RECIPE_FORMAT,title,by:text(input.by,60),summary:para(input.summary,1000),methods,protein,cut,cookers,tags,meta,
-    before:para(input.before,2000),need,steps,pieces,next_time:para(input.next_time,1000)};
+    before:para(input.before,2000),seasoning,need,steps,pieces,next_time:para(input.next_time,1000)};
+}
+// How it was seasoned. On a recipe it is one small record; on a cook each piece carries the same fields (seasoned_when for "when").
+const SEASONING_KEYS=['rub','binder','brine','injection','spritz','sauce','when','notes'];
+const PIECE_SEASONING={rub:'rub',binder:'binder',brine:'brine',injection:'injection',spritz:'spritz',sauce:'sauce',when:'seasoned_when'};
+const pieceSeasoning=p=>Object.fromEntries(Object.entries(PIECE_SEASONING).map(([k,col])=>[k,p?.[col]||'']).filter(x=>x[1]));
+// Works on any cook, running or finished, so seasoning can be written down before, during or after.
+async function setPieceSeasoning(env,id,fields){
+  const piece=await env.DB.prepare('SELECT id,name FROM pieces WHERE id=?').bind(id).first();
+  if(!piece)throw Error('That piece was not found.');
+  const clean=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,300)||null;
+  const cols=Object.entries(PIECE_SEASONING).filter(([k])=>fields&&fields[k]!==undefined);
+  if(!cols.length)throw Error('Nothing to save.');
+  await env.DB.prepare('UPDATE pieces SET '+cols.map(([,c])=>c+'=?').join(',')+' WHERE id=?').bind(...cols.map(([k])=>clean(fields[k])),id).run();
+  return {ok:true,id,name:piece.name,seasoning:pieceSeasoning(await env.DB.prepare('SELECT * FROM pieces WHERE id=?').bind(id).first())};
 }
 // The small record the cookbook list shows. Kept on the recipe row, so the list is one row per recipe.
 function recipeCard(body){
   const stepMin=body.steps.reduce((a,s)=>a+(s.minutes||0),0);
   const cookMin=body.meta.cook_min??(stepMin||null);
   const temps=[...new Set(body.steps.filter(s=>s.cook_temp!=null).map(s=>s.cook_temp))];
-  return {by:body.by,summary:body.summary.slice(0,220),methods:body.methods,protein:body.protein,cut:body.cut,cookers:body.cookers,tags:body.tags,
+  return {by:body.by,seasoned:[body.seasoning?.rub,body.seasoning?.brine,body.seasoning?.injection].filter(Boolean).join(' · ').slice(0,120),summary:body.summary.slice(0,220),methods:body.methods,protein:body.protein,cut:body.cut,cookers:body.cookers,tags:body.tags,
     length:recipeLength(cookMin),cook_min:cookMin,cook_temps:temps.slice(0,3),steps:body.steps.length};
 }
 function recipeTagRows(card){
@@ -206,7 +222,7 @@ function draftFromCook({cook,pieces,setpoints,stats,notes,by=''}){
   const ranAt=temp=>{const g=stats?.by_setting?.find(x=>x.temp===temp);return g?.stats?Math.round(g.stats.average/5)*5:temp;};
   const events=[];
   const firstOn=Math.min(...pieces.map(p=>p.on_at||cook.started_at),cook.started_at);
-  events.push({ts:cook.started_at-1,step:{title:'Season and prep',text:pieces.map(p=>p.name+(p.rub?': '+p.rub:'')).join('. ')||'Trim and season the meat.',cooker:''}});
+  events.push({ts:cook.started_at-1,step:{title:'Season and prep',text:pieces.map(p=>{const z=pieceSeasoning(p),said=[z.binder&&'binder: '+z.binder,z.rub,z.brine&&'brine: '+z.brine,z.injection&&'injected with '+z.injection,z.when].filter(Boolean).join(', ');return p.name+(said?': '+said:'')}).join('. ')||'Trim and season the meat.',cooker:''}});
   const pts=(setpoints||[]).map(p=>p.ts<cook.started_at?{...p,ts:cook.started_at}:p).filter(p=>p.ts<=end);
   pts.forEach((p,i)=>{
     const until=pts[i+1]?.ts??end;
@@ -236,6 +252,7 @@ function draftFromCook({cook,pieces,setpoints,stats,notes,by=''}){
     before:'Drafted from the cook on '+new Date(cook.started_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:TZ})+'. Edit anything that should be done differently next time.',
     need:[{group:'The meat',items:pieces.map(p=>({name:p.name,amount:p.weight_lb?p.weight_lb+' lb':''}))},
       ...(pieces.some(p=>p.rub)?[{group:'Rub',items:[...new Set(pieces.map(p=>p.rub).filter(Boolean))].map(r=>({name:r,amount:'to cover'}))}]:[])],
+    seasoning:(()=>{const out={};for(const k of Object.keys(PIECE_SEASONING)){const all=[...new Set(pieces.map(p=>pieceSeasoning(p)[k]).filter(Boolean))];if(all.length)out[k]=all.join('; ').slice(0,300);}return out;})(),
     steps:events.map(e=>e.step),
     pieces:pieces.map(p=>({name:p.name,cut:p.cut,weight_lb:p.weight_lb,target:p.target,probe_tender_start:p.probe_tender_start,wrap_plan:p.wrap_plan,planned_rest:p.planned_rest,rub:p.rub||''})),
     next_time:cook.next_time||''};
@@ -261,8 +278,12 @@ async function cookRecipe(env,id,eat=null){
   if(!r)throw Error('That recipe was not found.');
   if(await activeCook(env))throw Error('Finish the cook that is running first.');
   const cook=await startCook(env,r.title,eat);
-  const pieces=r.recipe.pieces.map(p=>({...p,probes:[]}));
+  // Empty numbers are left out, so the cut's own defaults fill them in.
+  const pieces=r.recipe.pieces.map(p=>({...Object.fromEntries(Object.entries(p).filter(([,v])=>v!=null&&v!=='')),probes:[]}));
   if(pieces.length)await savePieces(env,cook,pieces);
+  // The recipe's seasoning is filled in on each piece, so the cook starts with it written down.
+  const z=r.recipe.seasoning||{};
+  for(const [k,col] of Object.entries(PIECE_SEASONING))if(z[k])await env.DB.prepare(`UPDATE pieces SET ${col}=? WHERE cook_id=? AND (${col} IS NULL OR ${col}='')`).bind(z[k].slice(0,300),cook.id).run();
   await linkRecipeCook(env,id,cook.id,r.version);
   return {ok:true,cook,pieces:pieces.length,recipe_id:id,version:r.version};
 }
@@ -276,8 +297,9 @@ const RECIPE_TOOLS=[
   ['list_recipes','List the cookbook: each recipe with its tags (how it was cooked, what it is, cut, cooker, length), version, how many cooks are behind it and who can see it.',{}],
   ['get_recipe','Return one recipe: the steps with real cooking temperatures and meat-temperature triggers, what you need, the cooks behind it, its versions, and the dial setting this smoker needs for each smoker step. version is optional (default: latest).',{id:integerArg,version:integerArg},['id']],
   ['recipe_from_cook','Draft a recipe from a saved cook (plain math on its pieces, setting changes, wrap and pull marks and notes) and save it as a private recipe. Returns the recipe so you can improve it with save_recipe. A cook that already has a recipe returns that one unless fresh is true.',{cook_id:integerArg,fresh:{type:'boolean'}},['cook_id']],
-  ['save_recipe','Create a recipe, or save a new version of one (pass id). recipe: {title, by, summary, cut, protein, methods[], tags[] (the cook\'s own, like Thanksgiving), meta:{prep_min,cook_min,rest_min,pellets,feeds,doneness}, before, need:[{group,items:[{name,amount}]}], steps:[{title,text,cooker (Smoker, Oven, Grill, Stovetop, Fryer, Sous vide, Cooler),cook_temp (the REAL cooking temperature, not the dial),meat_temp,minutes,time_note,tip (what really happened at this step)}], pieces:[{name,cut,weight_lb,target,probe_tender_start,wrap_plan,planned_rest,rub}], next_time}. changed: one line on what changed and why. visibility: private, friends or public. Roasts: store the doneness wanted and a pull step 5 to 10° under it, because a roast keeps rising as it rests.',
+  ['save_recipe','Create a recipe, or save a new version of one (pass id). recipe: {title, by, summary, cut, protein, methods[], tags[] (the cook\'s own, like Thanksgiving), meta:{prep_min,cook_min,rest_min,pellets,feeds,doneness}, before, seasoning:{rub,binder,brine,injection,spritz,sauce,when (like "the night before"),notes}, need:[{group,items:[{name,amount}]}], steps:[{title,text,cooker (Smoker, Oven, Grill, Stovetop, Fryer, Sous vide, Cooler),cook_temp (the REAL cooking temperature, not the dial),meat_temp,minutes,time_note,tip (what really happened at this step)}], pieces:[{name,cut,weight_lb,target,probe_tender_start,wrap_plan,planned_rest,rub}], next_time}. changed: one line on what changed and why. visibility: private, friends or public. Roasts: store the doneness wanted and a pull step 5 to 10° under it, because a roast keeps rising as it rests.',
     {id:integerArg,recipe:{type:'object'},changed:stringArg,visibility:{enum:RECIPE_VISIBILITY},cook_id:integerArg},['recipe']],
+  ['set_seasoning','Write down how a piece was seasoned, on the running cook or a past one. Any of: rub (rub or seasoning), binder, brine (brine or marinade), injection, spritz (spritz or mop), sauce (sauce or glaze), when (when it went on, like "the night before"). An empty string clears one. Use it whenever the cook mentions seasoning.',{piece_id:integerArg,rub:stringArg,binder:stringArg,brine:stringArg,injection:stringArg,spritz:stringArg,sauce:stringArg,when:stringArg},['piece_id']],
   ['cook_recipe','Start a new cook from a recipe: same name and pieces with their targets, no probes assigned. eat_at is optional (ISO).',{id:integerArg,eat_at:stringArg},['id']],
 ].map(([name,description,properties,required=[]])=>({name,description,inputSchema:{...objectSchema(properties),required}}));
 async function recipeTool(env,name,a){
@@ -285,6 +307,7 @@ async function recipeTool(env,name,a){
   if(name==='get_recipe')return (await getRecipe(env,Number(a.id),a.version==null?null:Number(a.version)))||{error:'That recipe was not found.'};
   if(name==='recipe_from_cook')return recipeFromCook(env,Number(a.cook_id),{fresh:!!a.fresh});
   if(name==='save_recipe')return saveRecipe(env,{id:a.id==null?null:Number(a.id),recipe:a.recipe,changed:a.changed,visibility:a.visibility,cook_id:a.cook_id==null?null:Number(a.cook_id)});
+  if(name==='set_seasoning'){const {piece_id,...fields}=a;return setPieceSeasoning(env,Number(piece_id),fields);}
   if(name==='cook_recipe')return cookRecipe(env,Number(a.id),a.eat_at?parseTime(a.eat_at):null);
   return {error:'unknown tool '+name};
 }

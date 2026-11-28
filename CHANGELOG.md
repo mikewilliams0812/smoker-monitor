@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.12 — How it was seasoned
+- **A seasoning section on every recipe.** Rub or seasoning, binder, brine or marinade, injection, spritz or mop, sauce or glaze, when it went on, and a notes box. Fill in what was used and leave the rest empty. It shows on the recipe page above "What you need", and the recipe card says "Seasoned with ...". Why: the owner asked for a place to say how the meat was seasoned, on recipe cards and in general.
+- **On a cook too.** On the phone, each piece has a "How was it seasoned?" button. It can be filled in before, during or after the cook (`POST /api/pieces/seasoning`), and Claude can write it down with the new `set_seasoning` tool.
+- **It carries both ways.** A recipe built from a cook picks up the seasoning from its pieces. "Cook this" fills the recipe's seasoning in on the new cook's pieces.
+- **Shared.** Friends and the public page see the seasoning with the recipe. A friend's shared cook shows it on each piece.
+- Fixed: "Cook this" failed on a recipe whose pieces had an empty start-probing temperature. Empty numbers now fall back to the cut's defaults.
+- Not in yet: a seasoning box on the desktop dashboard and on the past cook page (the past cook rebuild will add it).
+
 ## 9.11 — Friends: sharing between separate Smoke Books
 - **Each person runs their own Smoke Book. Two of them can connect.** One makes an invite code on the new Friends page (`/feed`), the other pastes it. No accounts and no middle server: the two sites talk straight to each other, and every request is signed with a key only those two sites hold. Why: the owner chose separate sites plus a bridge, so his dad and brother each keep their own data, their own free database limit and their own edits.
 - **Sharing is a choice per item.** A recipe, a cook or an idea is Only you (the default), Friends or Public. Private things never leave the site.

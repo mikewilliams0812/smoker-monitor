@@ -93,6 +93,8 @@ const I={back:svg('<path d="m15 18-6-6 6-6"/>'),flame:svg('<path d="M12 3c.5 2.5
  play:svg('<path d="m6 3 14 9-14 9Z"/>'),edit:svg('<path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),
  trash:svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),up:svg('<path d="m6 15 6-6 6 6"/>')};
 const METHODS=['Smoke','Roast','Grill','Braise','Bake','Fry','Sear','Hold'],PROTEINS=['Beef','Pork','Poultry','Fish','Lamb','Veg','Sides','Dessert'],COOKERS=['Smoker','Oven','Grill','Stovetop','Fryer','Sous vide','Cooler'];
+const SEAS=[['rub','Rub or seasoning','Money rub, heavy on the fat side'],['binder','Binder','Yellow mustard'],['brine','Brine or marinade','Dry brine, 1/2 tsp salt per lb'],['injection','Injection','Apple juice and butter'],['spritz','Spritz or mop','Apple cider vinegar, every hour'],['sauce','Sauce or glaze','Thin coat for the last 30 min'],['when','When it went on','The night before, uncovered in the fridge']];
+const seasHtml=z=>{z=z||{};const rows=SEAS.filter(x=>z[x[0]]);return rows.length||z.notes?`<div class="sec"><h2>How it was seasoned</h2>${rows.length?`<ul class="ing">${rows.map(x=>`<li><span style="white-space:nowrap">${x[1]}</span><span class="q" style="text-align:right">${esc(z[x[0]])}</span></li>`).join('')}</ul>`:''}${z.notes?`<div class="pre">${esc(z.notes)}</div>`:''}</div>`:''};
 const VIS={private:'Only you',friends:'Shared with friends',public:'Public'};
 const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
 const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
@@ -124,6 +126,7 @@ async function list(){
  ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${p}">${p}</button>`).join('')}</div></div>`:''}
  <div class="cards">${rs.map(r=>`<a class="card" href="#recipe-${r.id}"><div class="ph" ${photo(r)}>${r.photo?'':`<span>${I.cam}No photo yet</span>`}</div><div class="body">
    <div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>
+   ${r.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(r.seasoned)}</div>`:''}
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:'Not cooked yet'}${r.cook_min?' · '+dur(r.cook_min):''}</div>
    ${fromLine(r.origin,r.version)}<div class="small muted">${VIS[r.visibility]||''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
  :`<div class="sec"><h2>No recipes yet</h2><div>A recipe is how to do a cook again. Open a finished cook in <a href="/cooks">Past cooks</a> and build one from it, or start a blank one here.</div></div>`}
@@ -162,6 +165,7 @@ async function recipe(id,version){
  <div class="note" id="say" hidden></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
+ ${seasHtml(r.seasoning)}
  ${r.need.length?`<div class="sec"><h2>What you need</h2>${r.need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
  ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const dl=d.dials[n],t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b">
    <div class="ti">${esc(s.title)}</div>
@@ -205,7 +209,7 @@ async function graph(c){
  $('#gsec').hidden=false;
 }
 
-const BLANK=()=>({title:'',by:PROFILE.name||'',summary:'',cut:'',protein:'',methods:[],tags:[],meta:{},before:'',need:[],steps:[{title:'',text:'',cooker:'',cook_temp:null,meat_temp:null,minutes:null,time_note:'',tip:''}],pieces:[],next_time:''});
+const BLANK=()=>({title:'',by:PROFILE.name||'',summary:'',cut:'',protein:'',methods:[],tags:[],meta:{},before:'',seasoning:{},need:[],steps:[{title:'',text:'',cooker:'',cook_temp:null,meat_temp:null,minutes:null,time_note:'',tip:''}],pieces:[],next_time:''});
 async function edit(id){
  if(!ALL)await list();
  const d=id?await get('/api/recipes/'+id):null;const r=d?structuredClone(d.recipe):BLANK(),m=r.meta||{};
@@ -231,6 +235,7 @@ async function edit(id){
  <div class="sec"><h2>Numbers</h2><div class="two">${f('Prep minutes',inp('prep',m.prep_min,'20','number','inputmode="numeric" min="0"'))}${f('Cook minutes (empty adds up the steps)',inp('cookmin',m.cook_min,'270','number','inputmode="numeric" min="0"'))}${f('Rest minutes',inp('rest',m.rest_min,'30','number','inputmode="numeric" min="0"'))}
   ${f('Doneness (roasts)',inp('doneness',m.doneness,'Medium rare'))}${f('Pellets',inp('pellets',m.pellets,'Hickory'))}${f('Feeds',inp('feeds',m.feeds,'8'))}</div></div>
  <div class="sec"><h2>Before you start</h2><textarea class="field" name="before" aria-label="Before you start">${esc(r.before)}</textarea></div>
+ <div class="sec"><h2>How it was seasoned</h2><div class="small muted">Fill in what you used. Leave the rest empty.</div><div class="two">${SEAS.map(x=>f(x[1],inp('z_'+x[0],(r.seasoning||{})[x[0]],x[2],'text','maxlength="300"'))).join('')}</div>${f('Anything else about the seasoning',`<textarea class="field" name="z_notes" maxlength="600">${esc((r.seasoning||{}).notes||'')}</textarea>`)}</div>
  <div class="sec"><h2>What you need</h2><div class="small muted">One thing per line. Put the amount after a bar, like <b>Pork belly | 11 lb</b>. Start a line with # for a group name, like <b># Rub</b>.</div><textarea class="field" name="need" style="min-height:140px" aria-label="What you need">${esc(needText)}</textarea></div>
  <div class="sec"><h2>Steps</h2><div id="steps" style="display:grid;gap:10px">${r.steps.map(stepHtml).join('')}</div><button type="button" class="btn" id="add">${I.plus}Add a step</button></div>
  <div class="sec"><h2>Next time</h2><textarea class="field" name="next" aria-label="Next time">${esc(r.next_time)}</textarea></div>
@@ -245,7 +250,7 @@ async function edit(id){
  $('#form').onsubmit=async e=>{e.preventDefault();const F=new FormData(e.target),v=k=>String(F.get(k)??'').trim(),n=x=>x===''||x==null?null:Number(x);
   const need=[];let g=null;for(const line of v('need').split('\n').map(x=>x.trim()).filter(Boolean)){if(line[0]==='#'){g={group:line.slice(1).trim(),items:[]};need.push(g)}else{if(!g){g={group:'',items:[]};need.push(g)}const [name,...rest]=line.split('|');g.items.push({name:name.trim(),amount:rest.join('|').trim()})}}
   const body={...r,title:v('title'),by:v('by'),cut:v('cut'),protein:v('protein'),summary:v('summary'),methods:F.getAll('method'),tags:v('tags').split(',').map(x=>x.trim()).filter(Boolean),
-   meta:{prep_min:n(v('prep')),cook_min:n(v('cookmin')),rest_min:n(v('rest')),doneness:v('doneness'),pellets:v('pellets'),feeds:v('feeds')},before:v('before'),need,next_time:v('next'),
+   meta:{prep_min:n(v('prep')),cook_min:n(v('cookmin')),rest_min:n(v('rest')),doneness:v('doneness'),pellets:v('pellets'),feeds:v('feeds')},before:v('before'),seasoning:Object.fromEntries([...SEAS.map(x=>x[0]),'notes'].map(k=>[k,v('z_'+k)])),need,next_time:v('next'),
    steps:$$('[data-step]').map(s=>{const x=k=>s.querySelector('[name='+k+']').value.trim();return {title:x('s_title'),text:x('s_text'),cooker:x('s_cooker')==='Not on a cooker'?'':x('s_cooker'),cook_temp:n(x('s_cook')),meat_temp:n(x('s_meat')),minutes:n(x('s_min')),time_note:x('s_note'),tip:x('s_tip')}})};
   const o=await post('/api/recipes',{id:d?.id??null,recipe:body,changed:d?v('changed'):''});if(o.error)return say(o.error,1);
   if(body.by&&body.by!==PROFILE.name&&!PROFILE.name){PROFILE.name=body.by;post('/api/recipes/profile',{name:body.by})}
