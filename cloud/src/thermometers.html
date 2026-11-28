@@ -73,6 +73,8 @@ async function post(path,body){
 }
 const ago=m=>m==null?'no reading yet':m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago';
 let O=null;
+// What happened to the last change sent to the grill, in a sentence.
+const cmdWords=c=>!c?'The grill picks a change up within about a minute.':({waiting:`Waiting for the grill to pick up ${c.setpoint}°…`,sent:`Sent ${c.setpoint}°. Waiting for the grill to confirm…`,done:`The grill confirmed ${c.setpoint}°.`,failed:`The change to ${c.setpoint}° did not take: ${c.error||'no reason given'}`,expired:`The change to ${c.setpoint}° was dropped. The grill did not check in within 5 minutes.`,unconfirmed:`The grill never confirmed ${c.setpoint}°. Check the grill.`})[c.status]||'';
 const BADGE={tested:['Tested','b-tested'],ready:['Ready','b-ready'],bridge:['Needs a helper','b-bridge'],later:['Not built yet','b-idle'],no:['Not possible','b-no']};
 // The address form: one tap makes a private address for a thermometer that sends its own readings.
 const addressForm=(kind,placeholder)=>`<div class="row"><input type="text" id="label-${kind}" placeholder="${esc(placeholder)}" aria-label="Name for this thermometer" maxlength="40"><button class="pri" data-create="${kind}">Create address</button></div><div id="made-${kind}"></div>`;
@@ -135,7 +137,8 @@ function connected(o){
   const cards=o.devices.map(d=>`<section class="card"><header><div><b>${esc(d.label)}</b><span class="sub">${esc(d.source)}${d.name&&d.name!==d.label?' · '+esc(d.name):''}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · main smoker thermometer':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
    ${d.probes.map(p=>`<div class="probe"><i>${p.channel}</i><div>${esc(p.name||'Probe '+p.channel)}<small>${esc(ago(p.minutes_old))}</small></div><b>${p.value==null?'—':Math.round(p.value)+'°'}</b></div>`).join('')}</section>`);
   if(o.grill)cards.push(`<section class="card"><header><div><b>Grill</b><span class="sub">From ${esc(o.grill.label)} · ${esc(ago(o.grill.minutes_old))}</span></div><span class="badge b-live">Live</span></header>
-   ${o.grill.setpoint!=null?`<div class="probe"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.mode?`<div class="probe"><i>M</i><div>Mode</div><b style="font-size:19px">${esc(o.grill.mode)}</b></div>`:''}${o.grill.pellets!=null?`<div class="probe"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</section>`);
+   ${o.grill.setpoint!=null?`<div class="probe"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.mode?`<div class="probe"><i>M</i><div>Mode</div><b style="font-size:19px">${esc(o.grill.mode)}</b></div>`:''}${o.grill.pellets!=null?`<div class="probe"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}
+   ${o.grill.can_set?`<div class="row" style="margin-top:10px"><input type="number" inputmode="numeric" id="grill-temp" placeholder="New set temp" aria-label="New set temperature" style="max-width:150px" value="${esc(document.getElementById('grill-temp')?.value||'')}"><button class="pri" data-grillset>Change it</button></div><div id="grillmsg" class="muted">${esc(cmdWords(o.grill.command))}</div>`:''}</section>`);
   const waiting=o.sources.filter(s=>!o.devices.some(d=>d.source_id===s.id));
   const src=o.sources.length?`<section class="card"><header><div><b>Addresses</b><span class="sub">Private addresses that thermometers send to</span></div></header>
    ${o.sources.map(s=>`<div class="probe" style="grid-template-columns:1fr auto"><div>${esc(s.label)}<small>${s.last_seen?'Last heard from '+esc(ago(Math.round((Date.now()-s.last_seen)/60000)))+' · '+s.readings+(s.readings===1?' reading':' readings'):'Waiting for the first reading'}</small></div><button data-remove="${s.id}">Remove</button></div>`).join('')}</section>`:'';
@@ -173,6 +176,13 @@ document.addEventListener('click',async e=>{
     const r=await post('/api/sources/delete',{id:+t.dataset.remove});
     if(r.error){t.textContent='Remove';t.dataset.sure='';const p=document.createElement('div');p.className='status bad';p.textContent=r.error;t.closest('.card').append(p);return;}
     load(false);
+  }
+  if('grillset' in t.dataset){
+    const v=Math.round(+$('#grill-temp').value),m=$('#grillmsg');
+    if(!v){m.textContent='Type the new temperature first.';return;}
+    t.disabled=true;const r=await post('/api/grill/set',{temp:v});
+    if(r.error){t.disabled=false;m.textContent=r.error;return;}
+    $('#grill-temp').value='';await load(false);
   }
   if('check' in t.dataset){
     const m=$('#checkmsg');m.textContent='Checking…';t.disabled=true;

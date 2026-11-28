@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.7 — Change the grill's set temp from Smoke Book
+- **New:** when a helper says it can change its grill (`grill.can_set`), the set temp can be changed from the Thermometers page, from a phone tile of its own ("Set grill temp"), or by Claude (`change_grill_temp`). Why: the owner asked to change grill settings from Smoke Book, and a PiFire build is next.
+- **How it travels:** the site never reaches into a home network. The change waits on the site and goes back in the answer to the helper's next send (about a minute). The helper sets the grill, reads it back, and reports. The page says waiting, sent, done or not done in plain words.
+- **No limits, on purpose.** No allowed range, no "fire must be running", no per-grill permission on the site. Why: the owner's words, "Please don't add in hard rules. We will use our own judgment." What is left is not a rule about cooking: the number must be a temperature, a change the helper never picked up is dropped after 5 minutes so it cannot land late, and the helper script has one switch, `ALLOW_CHANGES`, off until its owner turns it on.
+- Every change that lands is written in the cook log with who asked (on the site, or by Claude).
+- Set temp only. Turning a grill on or off is not built.
+- `gmg_push.py` in `THERMOMETERS.md` can now apply a change (`UT###!`). **Not yet tried on a real grill.** Reading is tested; writing is not. The PiFire script does not take changes yet.
+- Cheap to read: one small row (`kv` key `grillControl`), no extra database reads on refresh.
+- New test: `node cloud/grillcontrol.test.mjs`.
+
 ## 9.6 — Green Mountain Grills (guide only)
 - `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
 - **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0), through a full fire. Grill temp, food probe and set temp matched the Green Mountain app to the degree; start-up, running, cool-down and off all read correctly; the low-pellet warning showed once with an empty hopper.
