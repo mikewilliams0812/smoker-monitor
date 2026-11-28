@@ -23,7 +23,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...RECIPE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -337,7 +337,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [...EXTRA_TOOLS,
+const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -356,6 +356,7 @@ function parseTime(s) {
 async function callTool(env, name, a = {}) {
   await ensureSchema(env); const S = await getSettings(env);
   if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
+  if(RECIPE_TOOLS.some(t=>t.name===name)){try{return await recipeTool(env,name,a);}catch(e){return {error:e.message};}}
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
@@ -433,6 +434,14 @@ export default {
         const r = await ingest(env, p.slice(8), await req.json().catch(() => null));
         const { status, ...rest } = r; return json(rest, status);
       }
+      if (p === '/cookbook') return new Response(COOKBOOK_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p.startsWith('/recipe-photo/')) { await ensureSchema(env); return (await recipePhoto(env,p.slice(14))) || new Response('Not found',{status:404}); }
+      if (req.method === 'GET' && (p === '/api/recipes' || /^\/api\/recipes\/\d+$/.test(p))) {
+        await ensureSchema(env);
+        if (p === '/api/recipes') return json({recipes:await listRecipes(env),profile:await cookbookProfile(env)});
+        const v=url.searchParams.get('version');
+        const data=await getRecipe(env,Number(p.split('/').pop()),v?Number(v):null); return json(data || {error:'That recipe was not found.'},data?200:404);
+      }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
         await ensureSchema(env);
@@ -466,6 +475,16 @@ export default {
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint/delete') { try { return json(await deleteSetpoint(env,body.id)); } catch(e) { return json({error:e.message},400); } }
+        if (p.startsWith('/api/recipes')) { try {
+          if (p === '/api/recipes') return json(await saveRecipe(env,{id:body.id??null,recipe:body.recipe,changed:body.changed,visibility:body.visibility,cook_id:body.cook_id??null}));
+          if (p === '/api/recipes/from-cook') return json(await recipeFromCook(env,Number(body.cook??url.searchParams.get('cook')),{fresh:!!body.fresh}));
+          if (p === '/api/recipes/link') return json(await linkRecipeCook(env,Number(body.id),Number(body.cook)));
+          if (p === '/api/recipes/visibility') return json(await setRecipeVisibility(env,Number(body.id),body.visibility));
+          if (p === '/api/recipes/delete') return json(await deleteRecipe(env,Number(body.id)));
+          if (p === '/api/recipes/cook') return json(await cookRecipe(env,Number(body.id),body.eat_at??null));
+          if (p === '/api/recipes/photo') return json(await saveRecipePhoto(env,Number(body.id),body.data));
+          if (p === '/api/recipes/profile') return json(await cookbookProfile(env,{name:body.name}));
+        } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
         if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
