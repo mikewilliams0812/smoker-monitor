@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.19 — Past cook: build a recipe, write down the seasoning, full lines after a probe swap
+- **"Build a recipe" and "Update a recipe" work** in the Recipe section of a past cook, desktop and phone. Build drafts a recipe from the cook and opens it in the cookbook. Update lists your recipes, ties the cook to the one you pick and opens it for editing. Why: the buttons were placeholders waiting for the cookbook.
+- **Seasoning card on a past cook's Overview**: each piece with what was written down (rub, binder, brine, injection, spritz, sauce, when), and Add or Edit. Why: the owner asked for "a place to say how we seasoned it", and it is often remembered after the cook.
+- **A piece whose probe was swapped mid-cook keeps its whole line.** The graph and replay only followed the newest probe, so the line began at the swap (seen on the Thanksgiving cook: Round and Brisket started late). The old probe now counts until the new one starts reading, and stops counting once another piece is using that channel. Why: the line was missing hours of the cook.
+- A shared cook shows the seasoning the owner shared and none of the buttons.
+- Tests added to `cloud/replay.test.mjs`.
+- (9.18 is the share links change, in its own pull request.)
+
 ## 9.17 — A shared cook opens in the full Past Cook view
 - **A friend's cook, or a public one, opens in the same view as your own past cooks**: Overview, Replay and Recipe, with the graph you can scrub, the key numbers, the notes, the owner's review and the AI review. Desktop `/?cook=f<friend>-<uid>` or `/?cook=p-<uid>`, phone `/phone?cook=…`. Why: the owner wanted friends to see "the real data, the AI analysis, all the detail and notes", in the design he already likes, not a cut-down page.
 - **Simple and full.** In the app (Friends) a finished cook opens full by default; "Simple view" at the top goes to the short summary and this device remembers the choice until "See the full cook" is tapped. On the public page a visitor lands on the short summary first, with a "See the full cook" button. Why: the owner wanted full as his default, and worried a visitor would be overwhelmed.

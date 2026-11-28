@@ -43,8 +43,9 @@
           this.statusText = '';
         };
         const live = R.post.bind(R);
-        // Only two things can be saved from a past cook: a note at the moment showing, and the after-cook card.
-        R.post = async (path, body) => !P.shared && (path === '/api/notes' || path === '/api/cooks/after') ? live(path, body) : new Response('{}', { status: 200 });
+        // What can be saved from a past cook: a note at the moment showing, the after-cook card, how a piece was seasoned, and a recipe made from it.
+        const SAVES = ['/api/notes', '/api/cooks/after', '/api/pieces/seasoning', '/api/recipes/from-cook', '/api/recipes/link'];
+        R.post = async (path, body) => !P.shared && SAVES.includes(path) ? live(path, body) : new Response('{}', { status: 200 });
         await R.refresh(); R.start(); return;
       } catch (e) {
         const [title, text] = e && e.limit ? smokeDownText(e) : /^(f\d+|p)-/.test(cookId) ? ['That cook could not be opened', (e && e.error) || 'It may no longer be shared.'] : ['That cook could not be opened', 'It may have been deleted. Go back to Past cooks and pick another.'];

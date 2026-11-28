@@ -41,6 +41,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .whhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.whhead b{font-size:17px}.whbig{margin:0;font:800 38px/1 var(--head);display:flex;align-items:baseline;gap:10px}.whbig small{font:400 13px var(--text);color:var(--muted)}
 .whpiece dl{margin:0}.whpiece dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.whpiece dt{color:var(--muted)}.whpiece dd{margin:0;font-weight:600;text-align:right}
 .whtext p{margin:0 0 10px;line-height:1.5;font-size:15px}.acard details summary{color:var(--muted);font-size:14px;min-height:36px;display:flex;align-items:center;cursor:pointer}.acard .btn[disabled]{opacity:.5}
+.seasrow{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line)}.seasrow:first-of-type{border-top:0;padding-top:0}.seasrow b i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}.seasrow .note{margin:0}.seasrow .note span{color:var(--muted)}.seasrow .btn{justify-self:start;margin-top:4px}
 .acard{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px;margin-top:12px}.acard pre{white-space:pre-wrap;font:400 14.5px/1.5 var(--text);margin:0}.acard textarea.in{resize:vertical;min-height:84px;font:inherit}
 .asteps{list-style:none;margin:0;padding:0}.asteps li{border-top:1px solid var(--line)}.asteps li:first-child{border-top:0}.asteps button{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;width:100%;min-height:44px;background:none;border:0;color:var(--white);font:400 15px var(--text);text-align:left;padding:6px 0;cursor:pointer}.asteps time{color:var(--muted);font-variant-numeric:tabular-nums}.asteps button span:last-child{color:var(--muted)}
 .banner{border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;color:var(--white);width:100%;font:500 15px var(--text);cursor:pointer;background:#0003;text-align:left}
@@ -220,6 +221,7 @@ function rpOverview(){
   return `<div class="whnums">${cells.map(([k,v,x,col])=>`<div><span>${col?`<i style="background:${col}"></i>`:''}${esc(k)}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
    <div class="acard ovcard">${ls.length?`<div class="ovkey">${ls.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</div>${chartBox(cfg)}`:'<p class="note">No readings were saved for this cook.</p>'}
     ${marks.length?`<details class="ovmom"><summary>Key moments (${marks.length})</summary><ul class="asteps">${marks.map(li).join('')}</ul></details>`:''}</div>
+   ${rpSeason()}
    ${SH()?`${c.rating||c.outcome||c.next_time?`<div class="acard"><div class="lab">${esc(SH().name)}’s review</div>${c.rating?`<div class="stars" aria-label="${c.rating} out of 5">${[1,2,3,4,5].map(n=>`<button disabled class="${c.rating>=n?'on':''}">★</button>`).join('')}<span class="note">${c.rating} of 5</span></div>`:''}${c.outcome?`<div class="whtext"><p>${esc(c.outcome).replace(/\n/g,'<br>')}</p></div>`:''}${c.next_time?`<p class="note"><b>Next time:</b> ${esc(c.next_time)}</p>`:''}</div>`:''}
    ${c.review||c.summary?`<div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:''}${c.summary?`<details${c.review?'':' open'}><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`:''}
    <div class="btns"><a class="btn" style="text-decoration:none" href="${esc(SH().back)}" data-simple>Simple view</a></div>`:`<div class="acard"><div class="lab">My review</div><div class="stars" id="af-rate" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${AFTER.rating>=n?'on':''}" data-afrate="${n}" aria-label="${n} out of 5">★</button>`).join('')}<span class="note">${AFTER.rating?AFTER.rating+' of 5':'Not rated yet'}</span></div>
@@ -229,11 +231,18 @@ function rpOverview(){
    <div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button>
     ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`}`;
 }
+// How each piece was seasoned, on a past cook. The owner can fill it in afterwards; a visitor only sees what was shared.
+const RC={list:null};
+function rpSeason(){
+  const ps=RP.data.pieces,has=p=>SEASON.some(x=>p[x[0]]);if(!ps.length||(SH()&&!ps.some(has)))return '';
+  return `<div class="acard"><div class="lab">Seasoning</div>${ps.filter(p=>!SH()||has(p)).map(p=>`<div class="seasrow"><b><i style="background:${RPCOL[ps.indexOf(p)%RPCOL.length]}"></i>${esc(p.name)}</b>${has(p)?SEASON.filter(x=>p[x[0]]).map(x=>`<p class="note"><span>${x[1]}:</span> ${esc(p[x[0]])}</p>`).join(''):'<p class="note">Not written down yet.</p>'}${SH()?'':`<button class="btn" data-season="${p.id}">${has(p)?'Edit':'Add'}</button>`}</div>`).join('')}</div>`;
+}
 function rpRecipe(){
   const steps=rpSteps(),t0=RP.start;
-  return `<div class="acard"><div class="lab">${SH()?'How this cook went':'Recipe from this cook'}</div><p class="note">${SH()?'The steps '+esc(SH().name)+' followed, in order.':'The steps this cook followed. Saving it as a recipe arrives with the cookbook.'}</p>
+  return `<div class="acard"><div class="lab">${SH()?'How this cook went':'Recipe from this cook'}</div><p class="note">${SH()?'The steps '+esc(SH().name)+' followed, in order.':'The steps this cook followed. Build a recipe from them, or add this cook to a recipe you already have.'}</p>
    <ul class="asteps">${steps.map(([x,text])=>`<li><button data-rpat="${x}"><time>${esc(dur(x-t0))} in</time><span>${esc(text)}</span><span>›</span></button></li>`).join('')||'<li class="note">No steps were logged.</li>'}</ul>
-   ${SH()?'':'<div class="btns"><button class="btn" disabled>Build a recipe</button><button class="btn" disabled>Update a recipe</button></div>'}</div>`;
+   ${SH()?'':`<div class="btns"><button class="btn pri" data-rcbuild>Build a recipe</button><button class="btn" data-rcupdate>Update a recipe</button></div>
+    ${RC.list?(RC.list.length?`<label class="f">Which recipe?<select class="in" id="rc-pick">${RC.list.map(r=>`<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select></label><button class="btn pri" data-rclink>Add this cook and edit</button>`:'<p class="note">Your cookbook has no recipes yet. Build one from this cook first.</p>'):''}`}</div>`;
 }
 
 // ---------- data ----------
@@ -253,7 +262,7 @@ async function refresh(){
 }
 async function post(path,body){
   if(SH())return {error:'This is '+SH().name+'’s cook, so nothing can be changed here.'};
-  if(RP&&path!=='/api/notes'&&path!=='/api/cooks/after')return {error:'This is a past cook, so that can’t be changed here.'};
+  if(RP&&!['/api/notes','/api/cooks/after','/api/pieces/seasoning','/api/recipes/from-cook','/api/recipes/link'].includes(path))return {error:'This is a past cook, so that can’t be changed here.'};
   const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
   let pin=store.get('sm_pin_p','');let res=await send(pin);
   if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};store.set('sm_pin_p',pin);res=await send(pin);}
@@ -604,7 +613,7 @@ function sheetHtml(){
   if(sh==='finish'){b=head('Finish this cook')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
      <label class="f">One line on what to change next time<input class="in" id="fin-out" placeholder="Pull 30 minutes earlier" maxlength="300"></label>
      <button class="btn pri" data-finishgo>Finish and save</button><p class="note">The cook is saved to History with its graph, notes and summary.</p>`;}
-  if(sh==='season'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Seasoning')+'<p class="note">That piece is no longer on the smoker.</p>';else
+  if(sh==='season'){const p=(RP?RP.data.pieces:s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Seasoning')+'<p class="note">That piece is no longer on the smoker.</p>';else
     b=head('Seasoning: '+esc(p.name))+`<p class="note">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>`+SEASON.map(x=>`<label class="f">${x[1]}<input class="in" data-seasonin="${x[2]}" value="${esc(p[x[0]]||'')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')+`<button class="btn pri" data-seasonsave="${p.id}">Save</button>`;}
   if(sh==='piece'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Piece')+'<p class="note">That piece is no longer on the smoker.</p>';else{
     const own=p.probes.map(q=>({dev:q.device_id,ch:q.channel,value:(s.devices||[]).find(d=>d.id===q.device_id)?.vals?.[q.channel]})),opts=[...own.map(q=>[q,true]),...freeProbes().map(q=>[q,false])];
@@ -646,7 +655,7 @@ document.addEventListener('click',async e=>{
   const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){U.sheet=null;startCut=null;return go();}
   // Like a phone home screen: a tap on empty space ends rearranging.
   if(U.edit&&!U.sheet&&!e.target.closest('.tile,.editbar,.nav,.sheetbg')){U.edit=false;return go();}
-  const t=e.target.closest('[data-replay],[data-rptab],[data-rpclose],[data-rpjump],[data-rpend],[data-rpat],[data-afrate],[data-afsave],[data-afask],[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-cookbook],[data-friends],[data-public],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-season],[data-seasonsave],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
+  const t=e.target.closest('[data-replay],[data-rptab],[data-rpclose],[data-rpjump],[data-rpend],[data-rpat],[data-afrate],[data-afsave],[data-afask],[data-rcbuild],[data-rcupdate],[data-rclink],[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-cookbook],[data-friends],[data-public],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-season],[data-seasonsave],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
   if(!t)return;const d=t.dataset;
   if('replay' in d){e.preventDefault();if(suppressClick)return;return openReplay(+d.replay);}
   if(RP){
@@ -683,7 +692,12 @@ document.addEventListener('click',async e=>{
   if('delcook' in d){if(d.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to delete';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Delete';}},4000);return;}
     const r=await post('/api/cooks/delete',{id:+d.delcook});if(r.error)return toast(r.error);U.swOpen=null;D.cooks=(D.cooks||[]).filter(c=>c.id!==+d.delcook);toast('Cook deleted');return;}
   if('season' in d){U.editId=d.season;U.sheet='season';return go();}
-  if('seasonsave' in d){const seasoning=Object.fromEntries([...document.querySelectorAll('[data-seasonin]')].map(i=>[i.dataset.seasonin,i.value]));U.sheet=null;return act('/api/pieces/seasoning',{id:Number(d.seasonsave),seasoning},'Seasoning saved');}
+  if('seasonsave' in d){const seasoning=Object.fromEntries([...document.querySelectorAll('[data-seasonin]')].map(i=>[i.dataset.seasonin,i.value]));U.sheet=null;
+    if(RP){const r=await post('/api/pieces/seasoning',{id:Number(d.seasonsave),seasoning});if(r&&r.error)toast(r.error);else{RP.setPiece(Number(d.seasonsave),Object.fromEntries(SEASON.map(x=>[x[0],String(seasoning[x[2]]||'').replace(/\s+/g,' ').trim()||null])));toast('Seasoning saved');}return go();}
+    return act('/api/pieces/seasoning',{id:Number(d.seasonsave),seasoning},'Seasoning saved');}
+  if('rcbuild' in d){toast('Building the recipe…');const r=await post('/api/recipes/from-cook',{cook:RP.cook.id});if(!r||r.error||!r.id)return toast(r&&r.error||'Could not build the recipe. Try again.');location.href='/cookbook#recipe-'+r.id;return;}
+  if('rcupdate' in d){if(RC.list){RC.list=null;return go();}try{RC.list=(await fetch('/api/recipes',{cache:'no-store'}).then(x=>x.json())).recipes||[];}catch{toast('Could not read your cookbook. Try again.');}return go();}
+  if('rclink' in d){const id=Number(document.getElementById('rc-pick').value),r=await post('/api/recipes/link',{id,cook:RP.cook.id});if(!r||r.error)return toast(r&&r.error||'Could not save. Try again.');location.href='/cookbook#edit-'+id;return;}
   if('editpiece' in d){U.editId=d.editpiece;U.sheet='piece';return go();}
   if('piecesave' in d)return pieceSave(t);
   if('served' in d){U.sheet=null;return act('/api/cook/served',{},'Marked as served at '+fmtT(clock()));}

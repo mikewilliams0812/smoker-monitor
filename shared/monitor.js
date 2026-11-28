@@ -452,6 +452,7 @@ ${SMOKE_SHELL_CSS}
 #bm .bm-acard textarea,#bm .bm-acard input{font:inherit;font-weight:400;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;resize:vertical}
 #bm .bm-acard pre{white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.55;margin:0}
 #bm .bm-stars{display:flex;align-items:center;gap:4px}#bm .bm-stars button{min-height:30px;padding:0 5px;border:0;background:none;font-size:20px;color:var(--line)}#bm .bm-stars button[aria-pressed=true]{color:var(--brass)}#bm .bm-stars span{margin-left:8px;color:var(--muted);font-size:13px}
+#bm .bm-season ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}#bm .bm-season li{display:grid;grid-template-columns:minmax(120px,180px) 1fr auto;gap:14px;align-items:start;padding-top:10px;border-top:1px solid var(--line)}#bm .bm-season li:first-child{border-top:0;padding-top:0}#bm .bm-season b i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}#bm .bm-season dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 18px}#bm .bm-season dt{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}#bm .bm-season dd{margin:0}.bm-seasonform{display:grid;gap:10px;min-width:min(86vw,460px)}.bm-seasonform label{display:grid;gap:4px;font-size:13.5px}.bm-seasonform input{font:inherit;padding:8px 10px}#bm .bm-rcpick{margin-top:10px}#bm .bm-rcpick label{display:flex;gap:8px;align-items:center}
 #bm .bm-arow{display:flex;align-items:center;gap:10px;margin:0;flex-wrap:wrap}#bm .bm-arow button[disabled]{opacity:.5;cursor:default}#bm .bm-asaved{color:var(--olive);font-size:13.5px}
 #bm .bm-asteps,#bm .bm-arecipe{margin:0;padding:0;list-style:none;display:grid;gap:0}#bm .bm-asteps li{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}#bm .bm-asteps li:first-child{border-top:0}
 #bm .bm-asteps time{color:var(--muted);font-variant-numeric:tabular-nums}#bm .bm-asteps button{min-height:28px;padding:2px 10px;font-size:12.5px}
@@ -986,7 +987,29 @@ ${SMOKE_SHELL_CSS}
         ...f.pieces.map(p => [p.name, deg(p.pulled ? p.pulledTemp : p.peak), [p.pulled ? 'came off after ' + dur(p.time) : 'highest reading, ' + dur(p.time) + ' on',
           p.wrappedAt ? 'wrapped at ' + deg(p.wrappedTemp) : 'not wrapped', p.stall ? 'stalled at ' + deg(p.stall.temp) + (p.stall.duration ? ' for ' + dur(p.stall.duration) : '') : 'no stall'].join(' · '), PIECE_COLORS[p.index % PIECE_COLORS.length]])];
       return `<div class="bm-whnums">${cells.map(([k, v, x, col]) => `<div><span>${col ? `<i style="background:${col}"></i>` : ''}${esc(k)}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
-        ${overGraph()}<div class="bm-whcols">${reviewCard()}${aiCard()}</div>`;
+        ${overGraph()}${seasonCard()}<div class="bm-whcols">${reviewCard()}${aiCard()}</div>`;
+    }
+    // How each piece was seasoned. The owner can fill it in or fix it after the cook; a visitor only sees what was shared.
+    const SEASON = [['rub', 'Rub or seasoning', 'rub', 'Money rub, heavy on the fat side'], ['binder', 'Binder', 'binder', 'Yellow mustard'], ['brine', 'Brine or marinade', 'brine', 'Dry brine overnight'], ['injection', 'Injection', 'injection', 'Apple juice and butter'], ['spritz', 'Spritz or mop', 'spritz', 'Apple cider vinegar, every hour'], ['sauce', 'Sauce or glaze', 'sauce', 'Thin coat for the last 30 min'], ['seasoned_when', 'When it was seasoned', 'when', 'The night before']];
+    function seasonCard() {
+      const ps = RP.data.pieces, has = p => SEASON.some(x => p[x[0]]); if (!ps.length || (SH && !ps.some(has))) return '';
+      return `<section class="bm-acard bm-season" aria-label="Seasoning"><h3>Seasoning</h3><ul>${ps.filter(p => !SH || has(p)).map(p => `<li><b><i style="background:${PIECE_COLORS[ps.indexOf(p) % PIECE_COLORS.length]}"></i>${esc(p.name)}</b>
+        ${has(p) ? `<dl>${SEASON.filter(x => p[x[0]]).map(x => `<div><dt>${x[1]}</dt><dd>${esc(p[x[0]])}</dd></div>`).join('')}</dl>` : '<span class="bm-sub">Not written down yet.</span>'}
+        ${SH ? '' : `<button data-season="${p.id}">${has(p) ? 'Edit' : 'Add'}</button>`}</li>`).join('')}</ul></section>`;
+    }
+    function seasonDialog(id) {
+      const p = RP.data.pieces.find(x => String(x.id) === String(id)); if (!p || SH) return;
+      const dialog = Object.assign(document.createElement('dialog'), { className: 'bm-dlg' });
+      dialog.innerHTML = `<form method="dialog" class="bm-seasonform"><h2>Seasoning: ${esc(p.name)}</h2><p class="bm-sub">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>
+        ${SEASON.map(x => `<label>${x[1]}<input data-seasonin="${x[2]}" value="${esc(p[x[0]] || '')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')}
+        <p class="bm-arow"><button type="button" class="bm-primary" data-seasonsave>Save</button><button value="cancel">Cancel</button><span class="bm-asaved" role="status"></span></p></form>`;
+      dialog.querySelector('[data-seasonsave]').onclick = async () => {
+        const seasoning = Object.fromEntries([...dialog.querySelectorAll('[data-seasonin]')].map(i => [i.dataset.seasonin, i.value]));
+        const res = await R.post('/api/pieces/seasoning', { id: p.id, seasoning }), out = await res.json().catch(() => ({}));
+        if (res.status >= 400 || out.error) { dialog.querySelector('.bm-asaved').textContent = out.error || 'Could not save. Try again.'; return; }
+        RP.setPiece(p.id, Object.fromEntries(SEASON.map(x => [x[0], String(seasoning[x[2]] || '').replace(/\s+/g, ' ').trim() || null]))); dialog.close(); render();
+      };
+      document.body.append(dialog); dialog.showModal(); dialog.onclose = () => dialog.remove();
     }
     // My review: a card to fill in. Stars, how it ate, and one thing for next time.
     function reviewCard() {
@@ -1018,9 +1041,29 @@ ${SMOKE_SHELL_CSS}
     }
     function recipePage() {
       const steps = rpSteps(), t0 = RP.start;
-      return `<section class="bm-acard bm-recipe"><h3>${SH ? 'How this cook went' : 'Recipe from this cook'}</h3><p class="bm-sub">${SH ? 'The steps ' + esc(SH.name) + ' followed, in order.' : 'The steps this cook followed. Saving it as a recipe arrives with the cookbook.'}</p>
+      return `<section class="bm-acard bm-recipe"><h3>${SH ? 'How this cook went' : 'Recipe from this cook'}</h3><p class="bm-sub">${SH ? 'The steps ' + esc(SH.name) + ' followed, in order.' : 'The steps this cook followed. Build a recipe from them, or add this cook to a recipe you already have.'}</p>
         <ol class="bm-arecipe">${steps.map(([x, text]) => `<li><b>${esc(dur(x - t0))} in</b><span>${esc(text)}</span></li>`).join('') || '<li>No steps were logged.</li>'}</ol>
-        ${SH ? '' : '<p class="bm-arow"><button disabled>Build a recipe</button><button disabled>Update a recipe</button></p>'}</section>`;
+        ${SH ? '' : recipeActs()}</section>`;
+    }
+    // Build a recipe from this cook, or tie the cook to a recipe already in the cookbook. Both end on the cookbook page.
+    function recipeActs() {
+      const rc = st.rc || (st.rc = {});
+      return `<p class="bm-arow"><button class="bm-primary" data-rcbuild${rc.busy ? ' disabled' : ''}>Build a recipe</button><button data-rcupdate${rc.busy ? ' disabled' : ''}>Update a recipe</button><span class="bm-asaved" role="status">${esc(rc.msg || '')}</span></p>
+        ${rc.list ? (rc.list.length ? `<p class="bm-arow bm-rcpick"><label>Which recipe?<select data-rcpick>${rc.list.map(r => `<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select></label><button class="bm-primary" data-rclink>Add this cook and edit</button></p>`
+          : '<p class="bm-sub">Your cookbook has no recipes yet. Build one from this cook first.</p>') : ''}`;
+    }
+    function wireRecipe() {
+      const rc = st.rc || (st.rc = {}), fail = (out, res) => { rc.busy = false; rc.msg = (out && out.error) || (res && res.status >= 400 ? 'Could not save. Try again.' : ''); render(); return !!rc.msg; };
+      const b = root.querySelector('[data-rcbuild]'), u = root.querySelector('[data-rcupdate]'), l = root.querySelector('[data-rclink]');
+      if (b) b.addEventListener('click', async () => { rc.busy = true; rc.msg = 'Building the recipe…'; render();
+        const res = await R.post('/api/recipes/from-cook', { cook: RP.cook.id }), out = await res.json().catch(() => ({}));
+        if (fail(out, res) || !out.id) { if (!rc.msg) { rc.msg = 'Could not build the recipe. Try again.'; render(); } return; } location.href = '/cookbook#recipe-' + out.id; });
+      if (u) u.addEventListener('click', async () => { if (rc.list) { rc.list = null; return render(); }
+        try { rc.list = (await fetch('/api/recipes', { cache: 'no-store' }).then(r => r.json())).recipes || []; rc.msg = ''; } catch (e) { rc.msg = 'Could not read your cookbook. Try again.'; } render(); });
+      if (l) l.addEventListener('click', async () => { const id = Number(root.querySelector('[data-rcpick]').value); rc.busy = true; render();
+        const res = await R.post('/api/recipes/link', { id, cook: RP.cook.id }), out = await res.json().catch(() => ({}));
+        if (fail(out, res) || !out.ok) return; location.href = '/cookbook#edit-' + id; });
+      root.querySelectorAll('[data-season]').forEach(x => x.addEventListener('click', () => seasonDialog(x.dataset.season)));
     }
     // Read every line at the moment under the pointer. Edits the page in place, so nothing is redrawn while the pointer moves.
     function wireOver() {
@@ -1078,6 +1121,7 @@ ${SMOKE_SHELL_CSS}
       root.querySelectorAll('[data-simple]').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('sb_cookview', 'simple'); } catch (e) {} }));
       root.querySelectorAll('[data-after]').forEach(i => i.addEventListener('input', () => { st.after[i.dataset.after] = i.value; st.afterMsg = ''; }));
       root.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.rate; st.after.rating = st.after.rating === n ? 0 : n; st.afterMsg = ''; render(); }));
+      wireRecipe();
       const sv = root.querySelector('[data-aftersave]');
       if (sv) sv.addEventListener('click', async () => {
         const d = st.after, body = { id: RP.cook.id, rating: d.rating || null, outcome: d.outcome, next_time: d.next_time };
