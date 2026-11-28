@@ -109,9 +109,37 @@ window.SmokeReplay = (() => {
       setpoints, setpointStats: stats, questions: [], cutProfiles: F.cutProfiles, staleDevices: [], smoker: F.smoker,
       grill: null, phoneLayout: null, status: null, pushover: true, ntfyTopic: null, pinRequired: F.pinRequired };
   }
+  // The whole cook as lines for one graph: the pit, then each piece (its coolest probe, from on the smoker to pulled).
+  const thin = (pts, max) => { if (pts.length <= max) return pts; const step = pts.length / max; return Array.from({ length: max }, (_, i) => pts[Math.floor(i * step)]).concat([pts[pts.length - 1]]); };
+  function lines(max = 600) {
+    const out = [], pit = F.pit && S[key(F.pit.device_id, F.pit.channel)];
+    const pitPts = pit ? pit.t.map((t, i) => [t, pit.v[i]]) : pitRows.filter(r => r.c1 != null).map(r => [r.ts, r.c1]);
+    if (pitPts.length > 1) out.push({ kind: 'pit', name: 'Pit', pts: thin(pitPts, max) });
+    F.pieces.forEach((p, i) => { if (p._h.length > 1) out.push({ kind: 'piece', id: p.id, index: i, name: p.name, target: p.target, pts: thin(p._h.map(h => [h.ts, h.value]), max) }); });
+    if (!F.pieces.length) for (let c = 2; c <= 4; c++) { const x = S[key(F.primaryId, c)]; if (x && x.t.length > 1) out.push({ kind: 'probe', name: F.settings?.ch?.[c]?.name || 'Probe ' + c, index: c - 2, pts: thin(x.t.map((t, i) => [t, x.v[i]]), max) }); }
+    return out;
+  }
+  // The cook in numbers, for the "What happened" page. Only things the readings can back up.
+  function facts() {
+    // The pit numbers skip the warm-up (the first 45 minutes, or a quarter of a short cook), so "low" is not the cold start.
+    const warm = F.start + Math.min(45 * 60000, (F.end - F.start) / 4);
+    const pit = (lines(100000).find(l => l.kind === 'pit') || { pts: [] }).pts.filter(p => p[0] >= warm).map(p => p[1]);
+    const avg = pit.length ? pit.reduce((a, b) => a + b, 0) / pit.length : null;
+    const set = F.setpoints, alarms = F.events.filter(e => /^Alarm:/.test(e.text)).length;
+    return { start: F.start, end: F.end, duration: F.end - F.start, pitAvg: avg, pitLow: pit.length ? Math.min(...pit) : null, pitHigh: pit.length ? Math.max(...pit) : null,
+      settings: [...new Set(set.map(p => Math.round(p.temp)))], settingChanges: Math.max(0, set.length - 1), alarms, notes: F.notes.filter(n => n.source !== 'setpoint' && n.t >= F.start).length,
+      pieces: F.pieces.map((p, i) => {
+        const on = p.on_at || F.start, off = p.pulled_at || F.end, st = p._s.length ? p._s[p._s.length - 1] : {};
+        const at = t => { const k = idx(p._ht, t); return k < 0 ? null : p._h[k].value; };
+        return { id: p.id, index: i, name: p.name, cut: p.cut, weight_lb: p.weight_lb ?? null, target: p.target, on, off, time: off - on, pulled: !!p.pulled_at,
+          pulledTemp: p.pulled_temp ?? (p.pulled_at ? at(p.pulled_at) : null), peak: p._h.length ? Math.max(...p._h.map(h => h.value)) : null,
+          wrappedAt: p.wrapped_at || null, wrappedTemp: p.wrapped_at ? at(p.wrapped_at) : null, wrapMethod: p.wrap_method || null,
+          stall: st.start ? { start: st.start, temp: st.startTemp, end: st.end || null, duration: st.duration || (st.end ? st.end - st.start : null) } : null };
+      }) };
+  }
   // Step to the moment before or after the one showing.
   function jump(dir) { const m = marks().map(x => x.t), all = [F.start, ...m, F.end]; const next = dir > 0 ? all.find(x => x > at + 30000) : [...all].reverse().find(x => x < at - 30000); return next ?? at; }
-  const api = { load, state, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; },
+  const api = { load, state, lines, facts, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; },
     addNote(n) { F.notes.push(n); F.notes.sort((a, b) => a.t - b.t); }, setCook(c) { Object.assign(F.cook, c); } };
   return api;
 })();

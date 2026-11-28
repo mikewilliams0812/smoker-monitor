@@ -178,6 +178,7 @@ function mountSmokeShell(active){
       notes: R ? R.notes : (() => { try { return JSON.parse(localStorage.getItem(NOTES)) || []; } catch (e) { return []; } })(),
     };
     if (![1, 2, 3, 4].includes(st.sel)) st.sel = 1;
+    st.rpTab = 'overview'; st.logOpen = !RP; st.heatOpen = !RP; // a past cook opens on its Overview, with the dropdowns shut
     if (RP) st.range = 'all';
     if (S.flameout == null) S.flameout = true;
     try {
@@ -215,7 +216,7 @@ body:has(#bm[data-appearance=light]) #bmstart>div{color:#505440!important}
 dialog.bm-dlg{box-sizing:border-box;background:#23281C;color:#ECE6D6;border:1px solid #505943;border-radius:14px;padding:18px 20px;font:15px/1.45 'Avenir Next',Avenir,system-ui,sans-serif;max-width:min(94vw,720px)}dialog.bm-dlg::backdrop{background:rgba(0,0,0,.6)}dialog.bm-dlg h2{margin:0 0 6px}dialog.bm-dlg button,dialog.bm-dlg input,dialog.bm-dlg select{font:inherit;color:#ECE6D6;background:#2E3425;border:1px solid #505943;border-radius:8px;padding:6px 12px;min-height:36px}dialog.bm-dlg label{display:block;margin:6px 0}
 #bm .bm-finished{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;color:var(--muted);font-size:14px}#bm .bm-finished b{color:var(--text)}#bm .bm-finished button{padding:4px 10px;min-height:30px;font-size:13px;background:transparent}
 #bm .bm-pitlight{padding:14px 18px;border:1px solid #505943;border-radius:10px;font-size:20px}
-#bm [hidden]{display:none!important}#bm[data-view=simple] :is(.bm-cards,.bm-detail,.bm-log,details[data-d=alarms],.bm-notebar,.bm-actions){display:none}#bm[data-view=advanced] .bm-pieces{display:none}
+#bm [hidden]{display:none!important}#bm .bm-pieces{display:none}
 #bm[data-view=simple] .bm-wrap{max-width:760px}#bm .bm-lastalarm{margin:0;color:var(--muted)}
 #bm select,#bm input,#bm button{max-width:100%}#bmfilters{display:flex;flex-wrap:wrap;gap:5px}
 dialog:has(form fieldset){box-sizing:border-box;max-height:85vh;max-width:min(440px,94vw);overflow:auto;border-radius:14px;border:1px solid #5c634f;background:#272c20;color:#eee6d5;font:16px system-ui}
@@ -398,23 +399,48 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] .bm-set output{color:var(--olive);font-size:13px}
 #bm[data-shell] footer{display:none}
 #bm[data-shell] .bm-alarmsoff{border-width:1px;border-radius:16px}
-#bm .bm-replay{position:sticky;top:0;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 18px 10px;display:grid;gap:8px;box-shadow:0 10px 24px -18px #000}
-#bm .bm-rphead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#bm .bm-rphead>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-#bm .bm-rphead b{font:800 26px/1 "League Spartan",system-ui,sans-serif;letter-spacing:.01em;font-variant-numeric:tabular-nums}#bm .bm-rphead span{color:var(--muted);font-size:13.5px}
-#bm .bm-rpbtns{display:inline-flex;gap:6px}#bm .bm-rpbtns button{min-height:32px;padding:4px 12px}#bm .bm-rpbtns button[disabled]{opacity:.45;cursor:default}
-#bm .bm-rptrack{position:relative;height:58px;border-radius:12px;background:var(--panel2);cursor:grab;touch-action:none;user-select:none;outline-offset:3px}
+#bm .bm-rptabs{display:flex;gap:4px;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:-4px 0 0}
+#bm[data-shell] .bm-rptabs button{border:0;border-radius:0;background:transparent;box-shadow:none;padding:10px 16px 12px;min-height:0;font:700 13px/1 var(--head,"League Spartan",system-ui,sans-serif);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+#bm[data-shell] .bm-rptabs button:hover{color:var(--text);background:transparent;transform:none}#bm[data-shell] .bm-rptabs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--ember);background:transparent;box-shadow:none}
+#bm .bm-replay{position:sticky;top:0;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 12px 8px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;box-shadow:0 10px 24px -18px #000}
+#bm .bm-rpnow{display:grid;gap:2px;min-width:92px}#bm .bm-rpnow b{font:800 19px/1 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-rpnow span{color:var(--muted);font-size:12px}
+#bm .bm-rpbtns{display:inline-flex;gap:4px}#bm .bm-rpbtns button{min-height:30px;min-width:0;padding:3px 10px;font-size:13px}#bm .bm-rpbtns button[disabled]{opacity:.45;cursor:default}
+#bm .bm-rptrack{position:relative;height:34px;border-radius:9px;background:var(--panel2);cursor:grab;touch-action:none;user-select:none;outline-offset:3px}
 #bm .bm-rptrack svg{position:absolute;inset:2px 0;width:100%;height:calc(100% - 4px);display:block}
 #bm .bm-rpall{fill:none;stroke:var(--muted);stroke-opacity:.45;stroke-width:1.5;vector-effect:non-scaling-stroke}#bm .bm-rpdone{fill:none;stroke:var(--ember);stroke-width:2;vector-effect:non-scaling-stroke}
-#bm .bm-rphandle{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--text);pointer-events:none}
-#bm .bm-rphandle::after{content:"";position:absolute;left:50%;top:-5px;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:var(--text);box-shadow:0 0 0 3px var(--panel)}
-#bm[data-shell] .bm-rptrack button.bm-rppin{position:absolute;bottom:4px;width:13px;height:13px;min-width:0;min-height:0;margin:0 0 0 -6.5px;padding:0;border:2px solid var(--panel2);border-radius:50%;background:var(--brass);cursor:pointer;box-shadow:none}
-#bm[data-shell] .bm-rptrack button.bm-rppin:hover,#bm[data-shell] .bm-rptrack button.bm-rppin:focus-visible{transform:scale(1.4)}
-#bm[data-shell] .bm-rptrack button.bm-rppin.k-set,#bm .bm-rpkey .k-set{background:var(--ember)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-wrap,#bm .bm-rpkey .k-wrap{background:var(--olive)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-pull,#bm .bm-rpkey .k-pull{background:var(--text)}#bm .bm-rpkey .k-note{background:var(--brass)}
-#bm .bm-rpaxis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-#bm .bm-rpkey{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 0 auto;color:var(--muted);font-size:12.5px}#bm .bm-rpkey i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+#bm .bm-rphandle{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--text);pointer-events:none}
+#bm .bm-rphandle::after{content:"";position:absolute;left:50%;top:-4px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--text);box-shadow:0 0 0 3px var(--panel)}
+#bm[data-shell] .bm-rptrack button.bm-rppin{position:absolute;bottom:2px;width:10px;height:10px;min-width:0;min-height:0;margin:0 0 0 -5px;padding:0;border:2px solid var(--panel2);border-radius:50%;background:var(--brass);cursor:pointer;box-shadow:none}
+#bm[data-shell] .bm-rptrack button.bm-rppin:hover,#bm[data-shell] .bm-rptrack button.bm-rppin:focus-visible{transform:scale(1.5)}
+#bm[data-shell] .bm-rptrack button.bm-rppin.k-set,#bm i.k-set{background:var(--ember)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-wrap,#bm i.k-wrap{background:var(--olive)}#bm[data-shell] .bm-rptrack button.bm-rppin.k-pull,#bm i.k-pull{background:var(--text)}#bm i.k-note{background:var(--brass)}
+#bm .bm-ovfacts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0;color:var(--muted);font-size:14px}#bm .bm-ovfacts b{color:var(--text);font-weight:700;margin-left:4px}
+#bm .bm-over{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px 18px 10px;display:grid;gap:8px}
+#bm .bm-ovhead{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;min-height:44px}
+#bm .bm-ovwhen{display:grid;gap:3px;min-width:0}#bm .bm-ovwhen b{font:800 22px/1 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-ovwhen span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
+#bm .bm-ovkey{display:flex;flex-wrap:wrap;gap:6px}#bm[data-shell] .bm-ovkey button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 12px;border-radius:999px;background:var(--panel2);font-size:13.5px;font-weight:500}
+#bm .bm-ovkey i{width:10px;height:10px;border-radius:50%;display:inline-block}#bm .bm-ovkey b{font-variant-numeric:tabular-nums;font-weight:800;min-width:3.2ch;text-align:right}
+#bm .bm-ovsvg{width:100%;height:auto;display:block;touch-action:pan-y}#bm .bm-ovsvg [data-ovhit]{cursor:crosshair}#bm .bm-ovsvg [data-ovcur]{pointer-events:none}#bm .bm-ovpin{cursor:pointer;stroke:var(--panel);stroke-width:2}#bm .bm-ovpin:hover{r:7}
+#bm .bm-ovfoot{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;color:var(--muted);font-size:12.5px}#bm .bm-ovfoot i,#bm .bm-whlist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}#bm .bm-ovtip{margin-left:auto}
+#bm .bm-revhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#bm .bm-revgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+#bm .bm-whnums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+#bm .bm-whnums>div{background:var(--panel);padding:14px 18px;display:grid;gap:4px;align-content:start}#bm .bm-whnums span{font:700 11.5px/1.2 var(--head,"League Spartan",system-ui,sans-serif);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#bm .bm-whnums b{font:800 26px/1.05 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-whnums small{color:var(--muted);font-size:12.5px;min-height:1em}
+#bm .bm-whpieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+#bm .bm-whpiece{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--pc);border-radius:18px;padding:16px 18px;display:grid;gap:10px;align-content:start}
+#bm .bm-whpiece header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}#bm .bm-whpiece header b{font-size:17px}#bm .bm-whpiece header span{color:var(--muted);font-size:13px}
+#bm .bm-whbig{margin:0;font:800 40px/1 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:10px}#bm .bm-whbig small{font:400 13px/1.2 system-ui,sans-serif;color:var(--muted)}
+#bm .bm-whpiece dl{margin:0;display:grid}#bm .bm-whpiece dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}#bm .bm-whpiece dt{color:var(--muted)}#bm .bm-whpiece dd{margin:0;text-align:right;font-weight:600}#bm .bm-whpiece dd small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+#bm .bm-whcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start}
+#bm .bm-whlist{list-style:none;margin:0;padding:0}#bm .bm-whlist li{display:grid;grid-template-columns:70px 14px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}#bm .bm-whlist li:first-child{border-top:0}
+#bm .bm-whlist time{color:var(--muted);font-variant-numeric:tabular-nums}#bm[data-shell] .bm-whlist button{min-height:26px;padding:2px 10px;font-size:12.5px;background:transparent}
+#bm .bm-whtext p{margin:0 0 10px;line-height:1.55;max-width:68ch}#bm .bm-acard details summary{cursor:pointer;color:var(--muted);font-size:13.5px}
+#bm .bm-recipe{max-width:720px}#bm .bm-arecipe li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--line)}#bm .bm-arecipe{list-style:none;margin:0;padding:0}#bm .bm-arecipe b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+#bm details.bm-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}#bm details.bm-fold>summary::-webkit-details-marker{display:none}
+#bm details.bm-fold>summary h3,#bm details.bm-fold>summary h2{margin:0}#bm details.bm-fold>summary>b{font-variant-numeric:tabular-nums}#bm details.bm-fold[open]>summary{margin-bottom:10px}
+#bm details.bm-log>summary a{margin-left:auto}#bm[data-shell] .bm-stars button{min-width:0}#bm .bm-foldn{color:var(--muted);font-size:13px}
+#bm[data-shell] details.bm-log:not([open]) .bm-loghead{margin-bottom:0}#bm[data-replay] .bm-log ol{max-height:none;overflow:visible}
+@media (max-width:700px){#bm .bm-replay{grid-template-columns:1fr auto}#bm .bm-rptrack{grid-column:1/-1;order:3}#bm .bm-ovtip{display:none}#bm .bm-rptabs{overflow-x:auto}#bm .bm-rptabs button{padding:10px 11px 12px;white-space:nowrap}}
 #bm[data-replay] .bm-card>small,#bm[data-replay] [data-setpoint],#bm[data-replay] [data-spdel],#bm[data-replay] .bm-pact,#bm[data-replay] .bm-bell,#bm[data-replay] .bm-rename,#bm[data-replay] footer,#bm[data-replay] .bm-live{display:none}
-#bm .bm-afterh{font:800 20px/1.1 "League Spartan",system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 0}
-#bm .bm-after{display:grid;gap:12px}#bm .bm-aftergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;align-items:start}
 #bm .bm-acard{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;display:grid;gap:12px}#bm .bm-acard h3{font:700 17px/1.2 "League Spartan",system-ui,sans-serif;letter-spacing:.03em;text-transform:uppercase;margin:0}
 #bm .bm-acard label{display:grid;gap:5px;font-weight:600;font-size:13.5px}#bm .bm-acard label small{font-weight:400;color:var(--muted)}
 #bm .bm-acard textarea,#bm .bm-acard input{font:inherit;font-weight:400;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;resize:vertical}
@@ -884,54 +910,136 @@ ${SMOKE_SHELL_CSS}
       return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">${set ? 'Smoke Book' : c ? '<i class="bm-live"></i>Cooking now · started ' + esc(tstr(c.started_at)) : 'No cook running'}</span><h1>${set ? 'Settings' : esc(c ? c.title : 'Ready when you are')}</h1></div>
         <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
     }
-    const viewNav = () => `<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`;
     function shellTools() {
-      if (RP) return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note at ${esc(tstr(RP.at))}, like: opened the lid here" aria-label="Add a note at the moment showing"><button id="bmaddnote">Add note</button></div><span class="bm-right">${viewNav()}</span></section>`;
+      if (RP) return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note at ${esc(tstr(RP.at))}, like: opened the lid here" aria-label="Add a note at the moment showing"><button id="bmaddnote">Add note</button></div></section>`;
       return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
-        <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>`}${viewNav()}</span></section>`;
+        <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>`}</span></section>`;
     }
-    // ---------- past cook: the timeline bar and the after-cook cards ----------
-    // The bar is the whole cook in miniature: the pit line, a mark for each moment worth jumping to, and a handle.
+    // ---------- past cook: a menu bar, then one section at a time ----------
+    // Overview (one graph of everything, then the review card), Replay (the dashboard at any moment), What happened, Recipe.
+    const RPTABS = [['overview', 'Overview'], ['replay', 'Replay'], ['what', 'What happened'], ['recipe', 'Recipe']];
+    const rpTabs = () => `<div class="bm-rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k, l]) => `<button data-rptab="${k}" aria-pressed="${st.rpTab === k}">${l}</button>`).join('')}</div>`;
+    const rpColor = l => l.kind === 'pit' ? '#C9672F' : l.kind === 'piece' ? PIECE_COLORS[l.index % PIECE_COLORS.length] : ['#7FB3D5', '#E0B84F', '#B79BDB'][l.index % 3];
+    const deg = v => v == null ? '—' : Math.round(v) + '°';
+    // The timeline is a slim strip: the pit line, a dot for each moment worth jumping to, and a handle.
     function replayBar() {
       const a = RP.start, b = RP.end, t = RP.at, span = Math.max(1, b - a), pc = x => ((x - a) / span * 100).toFixed(2);
-      const line = RP.pitLine(), vs = line.map(p => p[1]), lo = Math.min(...vs, 0) , hi = Math.max(...vs, 1), W = 1000, H = 54;
-      const pts = line.map(p => ((p[0] - a) / span * W).toFixed(1) + ',' + (H - 4 - (p[1] - lo) / Math.max(1, hi - lo) * (H - 8)).toFixed(1)).join(' ');
-      const atEnd = t >= b - 30000, marks = RP.marks(), ticks = [0, .25, .5, .75, 1].map(f => a + span * f);
+      const line = RP.pitLine(), vs = line.map(p => p[1]), lo = Math.min(...vs, 0) , hi = Math.max(...vs, 1), W = 1000, H = 30;
+      const pts = line.map(p => ((p[0] - a) / span * W).toFixed(1) + ',' + (H - 3 - (p[1] - lo) / Math.max(1, hi - lo) * (H - 6)).toFixed(1)).join(' ');
+      const atEnd = t >= b - 30000, marks = RP.marks();
       const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' };
       return `<section class="bm-replay" aria-label="Cook timeline">
-        <div class="bm-rphead"><div><b>${esc(tstr(t))}</b><span>${atEnd ? 'End of the cook' : esc(dur(t - a)) + ' in'} · the cook ran ${esc(dur(b - a))}</span></div>
-          <span class="bm-rpkey"><span><i class="k-note"></i>Note</span><span><i class="k-set"></i>Setting</span><span><i class="k-wrap"></i>Wrapped</span><span><i class="k-pull"></i>Pulled</span></span><span class="bm-rpbtns"><button data-rpjump="-1" title="Previous moment" aria-label="Previous moment">‹</button><button data-rpjump="1" title="Next moment" aria-label="Next moment">›</button><button data-rpend${atEnd ? ' disabled' : ''}>End of cook</button></span></div>
+        <div class="bm-rpnow"><b>${esc(tstr(t))}</b><span>${atEnd ? 'end of the cook' : esc(dur(t - a)) + ' in'}</span></div>
         <div class="bm-rptrack" data-rptrack tabindex="0" role="slider" title="Drag to see any moment of the cook" aria-label="Time in the cook. Arrow keys move one minute." aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc(t))}" aria-valuetext="${esc(tstr(t))}">
           <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="bmrpclip"><rect x="0" y="0" width="${((t - a) / span * W).toFixed(1)}" height="${H}"/></clipPath></defs>
             <polyline class="bm-rpall" points="${pts}"/><polyline class="bm-rpdone" points="${pts}" clip-path="url(#bmrpclip)"/></svg>
           ${marks.map(m => `<button class="bm-rppin k-${m.kind}" style="left:${pc(m.t)}%" data-rpat="${m.t}" title="${esc(tstr(m.t))} · ${esc(m.text)}" aria-label="${esc(word[m.kind])} at ${esc(tstr(m.t))}: ${esc(m.text)}"></button>`).join('')}
           <i class="bm-rphandle" style="left:${pc(t)}%"></i></div>
-        <div class="bm-rpaxis">${ticks.map(x => `<span>${esc(tstr(x))}</span>`).join('')}</div>
+        <span class="bm-rpbtns"><button data-rpjump="-1" title="Previous moment" aria-label="Previous moment">‹</button><button data-rpjump="1" title="Next moment" aria-label="Next moment">›</button><button data-rpend${atEnd ? ' disabled' : ''}>End</button></span>
       </section>`;
     }
-    function afterCook() {
+    // Overview graph: the pit and every piece on one graph, for the whole cook. Pointing at it reads every line at that moment.
+    const OV = { W: 1000, H: 400, L: 8, R: 46, T: 12, B: 46 };
+    function overGraph() {
+      const ls = RP.lines().map(l => ({ ...l, color: rpColor(l) })), a = RP.start, b = Math.max(RP.end, a + 60e3);
+      st.ov = { ls, a, b };
+      if (!ls.length) return '<section class="bm-over"><p class="bm-sub">No readings were saved for this cook.</p></section>';
+      const { W, H, L, R: Rm, T, B } = OV, iw = W - L - Rm, ih = H - T - B, vs = ls.flatMap(l => l.pts.map(p => p[1]));
+      const lo = Math.floor(Math.min(...vs) / 50) * 50, hi = Math.max(lo + 50, Math.ceil(Math.max(...vs) / 50) * 50), step = hi - lo > 300 ? 100 : 50;
+      const x = t => L + (t - a) / (b - a) * iw, y = v => T + ih - (v - lo) / (hi - lo) * ih;
+      Object.assign(st.ov, { lo, hi });
+      let g = '';
+      for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${L + iw}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#A39E86" stroke-opacity=".16"/><text x="${L + iw + 8}" y="${(y(v) + 4).toFixed(1)}" fill="#A39E86" font-size="12">${v}°</text>`;
+      for (let i = 0; i <= 4; i++) { const t = a + (b - a) * i / 4; g += `<text x="${x(t).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}" fill="#A39E86" font-size="12">${esc(tstr(t))}</text>`; }
+      const targets = ls.filter(l => l.target).map(l => `<line x1="${L}" x2="${L + iw}" y1="${y(l.target).toFixed(1)}" y2="${y(l.target).toFixed(1)}" stroke="${l.color}" stroke-opacity=".5" stroke-dasharray="2 5"/>`).join('');
+      const paths = ls.map((l, i) => `<polyline data-ovline="${i}" fill="none" stroke="${l.color}" stroke-width="${l.kind === 'pit' ? 1.6 : 2.4}" stroke-linejoin="round"${l.kind === 'pit' ? ' stroke-opacity=".85"' : ''} points="${l.pts.map(p => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
+      const kc = { note: 'var(--brass)', set: 'var(--ember)', wrap: 'var(--olive)', pull: 'var(--text)' };
+      const pins = RP.marks().map(m => `<circle class="bm-ovpin" data-rpat="${m.t}" cx="${x(m.t).toFixed(1)}" cy="${T + ih + 13}" r="5" fill="${kc[m.kind]}"><title>${esc(tstr(m.t))} · ${esc(m.text)}</title></circle>`).join('');
+      const end = l => l.pts.at(-1)[1];
+      return `<section class="bm-over" aria-label="The whole cook on one graph">
+        <div class="bm-ovhead"><div class="bm-ovwhen"><b data-ovtime>Whole cook</b><span data-ovnote>Point at the graph to read every probe at that moment.</span></div>
+          <div class="bm-ovkey">${ls.map((l, i) => `<button data-ovopen="${i}" title="Open ${esc(l.name)} on its own in Replay"><i style="background:${l.color}"></i>${esc(l.name)} <b data-ovval="${i}">${deg(end(l))}</b></button>`).join('')}</div></div>
+        <svg class="bm-ovsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and meat temperatures across the whole cook">${g}${targets}${paths}
+          <g data-ovcur hidden><line data-ovx y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".55"/>${ls.map((l, i) => `<circle data-ovdot="${i}" r="5" fill="${l.color}" stroke="#1B1E16" stroke-width="2"/>`).join('')}</g>
+          <rect data-ovhit x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>${pins}</svg>
+        <p class="bm-ovfoot"><span><i class="k-note"></i>Note</span><span><i class="k-set"></i>Setting</span><span><i class="k-wrap"></i>Wrapped</span><span><i class="k-pull"></i>Pulled</span><span class="bm-ovtip">Click the graph to open that moment in Replay.</span></p>
+      </section>`;
+    }
+    function overviewPage() {
+      const f = RP.facts(), chips = [['Cook time', dur(f.duration)], ['Pit average', deg(f.pitAvg)],
+        ...f.pieces.map(p => [p.name, p.pulled ? `off at ${deg(p.pulledTemp)} after ${dur(p.time)}` : `reached ${deg(p.peak)}`])];
+      return `<p class="bm-ovfacts">${chips.map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</p>${overGraph()}${reviewCard()}`;
+    }
+    // My review: a card to fill in. Stars, how it ate, and one thing for next time.
+    function reviewCard() {
       const c = RP.cook, d = st.after || (st.after = { rating: c.rating || 0, outcome: c.outcome || '', next_time: c.next_time || '' });
-      const pieces = RP.data.pieces, t0 = RP.start, into = x => dur(x - t0) + ' in';
-      const steps = [...RP.data.setpoints.map(p => [p.t, `Set the smoker to ${Math.round(p.temp)}°`]),
-        ...pieces.flatMap(p => [[p.on_at || t0, `${p.name} goes on`], p.wrapped_at ? [p.wrapped_at, `Wrap ${p.name}`] : null, p.pulled_at ? [p.pulled_at, `Pull ${p.name}${p.pulled_temp != null ? ' at ' + Math.round(p.pulled_temp) + '°' : ''}`] : null]),
-        c.served_at ? [c.served_at, 'Serve'] : null].filter(Boolean).sort((x, y) => x[0] - y[0]);
+      return `<section class="bm-acard bm-review" aria-label="My review"><div class="bm-revhead"><h3>My review</h3>
+          <div class="bm-stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" aria-pressed="${d.rating >= n}" aria-label="${n} out of 5">●</button>`).join('')}<span>${d.rating ? d.rating + ' of 5' : 'Not rated yet'}</span></div></div>
+        <div class="bm-revgrid"><label>How it turned out<textarea data-after="outcome" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(d.outcome)}</textarea></label>
+          <label>Next time <small>One thing to change. It shows up when you cook this again.</small><textarea data-after="next_time" rows="3" maxlength="300" placeholder="Wrap an hour sooner">${esc(d.next_time)}</textarea></label></div>
+        <p class="bm-arow"><button class="bm-primary" data-aftersave>Save</button><span class="bm-asaved" role="status">${esc(st.afterMsg || '')}</span></p></section>`;
+    }
+    const rpSteps = () => { const c = RP.cook, t0 = RP.start; return [...RP.data.setpoints.map(p => [p.t, `Set the smoker to ${Math.round(p.temp)}°`]),
+      ...RP.data.pieces.flatMap(p => [[p.on_at || t0, `${p.name} goes on`], p.wrapped_at ? [p.wrapped_at, `Wrap ${p.name}`] : null, p.pulled_at ? [p.pulled_at, `Pull ${p.name}${p.pulled_temp != null ? ' at ' + Math.round(p.pulled_temp) + '°' : ''}`] : null]),
+      c.served_at ? [c.served_at, 'Serve'] : null].filter(Boolean).sort((x, y) => x[0] - y[0]); };
+    // What happened: the cook in numbers, each piece on a card, the moments that mattered, then the AI review.
+    function whatPage() {
+      const f = RP.facts(), c = RP.cook, n = (x, w) => x + ' ' + w + (x === 1 ? '' : 's');
+      const nums = [['Cook time', dur(f.duration), `${tstr(f.start)} to ${tstr(f.end)}`],
+        ['Pit average', deg(f.pitAvg), f.pitLow == null ? '' : `low ${deg(f.pitLow)} · high ${deg(f.pitHigh)} once warm`],
+        ['Smoker set to', f.settings.length ? f.settings.map(x => x + '°').join(', ') : 'Not logged', f.settings.length ? (f.settingChanges ? n(f.settingChanges, 'change') : 'never changed') : ''],
+        ['Logged', n(f.notes, 'note'), f.alarms ? n(f.alarms, 'alarm') : 'no alarms']];
+      const piece = p => { const rows = [['On the smoker', dur(p.time), `${tstr(p.on)} to ${tstr(p.off)}`],
+          ['Stall', p.stall ? `at ${deg(p.stall.temp)}` : 'None seen', p.stall ? (p.stall.duration ? 'lasted ' + dur(p.stall.duration) : 'still in it at the end') : ''],
+          ['Wrapped', p.wrappedAt ? `at ${deg(p.wrappedTemp)}` : 'No', p.wrappedAt ? tstr(p.wrappedAt) + (p.wrapMethod ? ' · ' + p.wrapMethod : '') : ''],
+          ['Target', deg(p.target), '']];
+        return `<article class="bm-whpiece" style="--pc:${PIECE_COLORS[p.index % PIECE_COLORS.length]}"><header><b>${esc(p.name)}</b><span>${esc([p.cut, p.weight_lb ? p.weight_lb + ' lb' : ''].filter(Boolean).join(' · '))}</span></header>
+          <p class="bm-whbig">${deg(p.pulled ? p.pulledTemp : p.peak)}<small>${p.pulled ? 'when it came off' : 'highest reading'}</small></p>
+          <dl>${rows.map(([k, v, x]) => `<div><dt>${k}</dt><dd>${esc(v)}${x ? `<small>${esc(x)}</small>` : ''}</dd></div>`).join('')}</dl></article>`; };
+      const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' }, marks = RP.marks();
+      const li = m => `<li><time>${esc(tstr(m.t))}</time><i class="k-${m.kind}" title="${word[m.kind]}"></i><span>${esc(m.text)}</span><button data-rpat="${m.t}">Show</button></li>`;
       const ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
-      return `<section class="bm-after" aria-label="After the cook"><h2 class="bm-afterh">After the cook</h2><div class="bm-aftergrid">
-        <article class="bm-acard"><h3>How it turned out</h3>
-          <div class="bm-stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" aria-pressed="${d.rating >= n}" aria-label="${n} out of 5">●</button>`).join('')}<span>${d.rating ? d.rating + ' of 5' : 'Not rated yet'}</span></div>
-          <label>How did it eat?<textarea data-after="outcome" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(d.outcome)}</textarea></label>
-          <label>Next time <small>one thing to change. It shows up when you cook this again.</small><input data-after="next_time" maxlength="300" value="${esc(d.next_time)}" placeholder="Wrap an hour sooner"></label>
-          <p class="bm-arow"><button class="bm-primary" data-aftersave>Save</button><span class="bm-asaved" role="status">${esc(st.afterMsg || '')}</span></p></article>
-        <article class="bm-acard"><h3>What happened</h3>${c.summary ? `<pre>${esc(c.summary)}</pre>` : `<ul class="bm-asteps">${steps.map(([x, text]) => `<li><time>${esc(tstr(x))}</time><span>${esc(text)}</span><button data-rpat="${x}">Show</button></li>`).join('') || '<li><span></span><span>Nothing was logged for this cook.</span></li>'}</ul>`}</article>
-        <article class="bm-acard"><h3>Claude’s review</h3>${c.review ? `<pre>${esc(c.review)}</pre><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Claude can read this whole cook and write up what went well, what went wrong and what to change. Paste this into Claude:</p>'}
-          <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p></article>
-        <article class="bm-acard"><h3>Recipe from this cook</h3><p class="bm-sub">The steps this cook actually followed. Saving it as a recipe arrives with the cookbook.</p>
-          <ol class="bm-arecipe">${steps.map(([x, text]) => `<li><b>${esc(into(x))}</b> ${esc(text)}</li>`).join('') || '<li>No steps were logged.</li>'}</ol>
-          <p class="bm-arow"><button disabled>Build a recipe</button><button disabled>Update a recipe</button></p></article>
-      </div></section>`;
+      const paras = t => String(t).split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('');
+      return `<div class="bm-whnums">${nums.map(([k, v, x]) => `<div><span>${k}</span><b>${esc(v)}</b><small>${esc(x)}</small></div>`).join('')}</div>
+        ${f.pieces.length ? `<div class="bm-whpieces">${f.pieces.map(piece).join('')}</div>` : ''}
+        <div class="bm-whcols"><section class="bm-acard"><h3>Key moments</h3>${marks.length ? `<ul class="bm-whlist">${marks.slice(0, 8).map(li).join('')}</ul>${marks.length > 8 ? `<details data-d="moments"><summary>All ${marks.length} moments</summary><ul class="bm-whlist">${marks.slice(8).map(li).join('')}</ul></details>` : ''}` : '<p class="bm-sub">Nothing was logged for this cook.</p>'}
+            ${c.summary ? `<details data-d="summary"><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>
+          <section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
+            <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p></section></div>`;
+    }
+    function recipePage() {
+      const steps = rpSteps(), t0 = RP.start;
+      return `<section class="bm-acard bm-recipe"><h3>Recipe from this cook</h3><p class="bm-sub">The steps this cook followed. Saving it as a recipe arrives with the cookbook.</p>
+        <ol class="bm-arecipe">${steps.map(([x, text]) => `<li><b>${esc(dur(x - t0))} in</b><span>${esc(text)}</span></li>`).join('') || '<li>No steps were logged.</li>'}</ol>
+        <p class="bm-arow"><button disabled>Build a recipe</button><button disabled>Update a recipe</button></p></section>`;
+    }
+    // Read every line at the moment under the pointer. Edits the page in place, so nothing is redrawn while the pointer moves.
+    function wireOver() {
+      const svg = root.querySelector('.bm-ovsvg'), o = st.ov; if (!svg || !o) return;
+      const { W, H, L, R: Rm, T, B } = OV, iw = W - L - Rm, ih = H - T - B, cur = svg.querySelector('[data-ovcur]');
+      const tAt = e => { const r = svg.getBoundingClientRect(); return o.a + Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width * W - L) / iw)) * (o.b - o.a); };
+      const near = (pts, t) => { let lo = 0, hi = pts.length - 1; if (t < pts[0][0] - 300000 || t > pts[hi][0] + 300000) return null; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m; else hi = m; } return Math.abs(pts[hi][0] - t) < Math.abs(pts[lo][0] - t) ? pts[hi] : pts[lo]; };
+      const marks = RP.marks(), word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' };
+      const show = e => { const t = tAt(e), x = L + (t - o.a) / (o.b - o.a) * iw; st.ovT = t; cur.hidden = false;
+        const ln = cur.querySelector('[data-ovx]'); ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
+        o.ls.forEach((l, i) => { const p = near(l.pts, t), dot = cur.querySelector(`[data-ovdot="${i}"]`), val = root.querySelector(`[data-ovval="${i}"]`);
+          dot.style.display = p ? '' : 'none'; if (p) { dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', (T + ih - (p[1] - o.lo) / (o.hi - o.lo) * ih).toFixed(1)); } val.textContent = p ? deg(p[1]) : '—'; });
+        const m = marks.filter(k => Math.abs(k.t - t) < (o.b - o.a) / 60).sort((p, q) => Math.abs(p.t - t) - Math.abs(q.t - t))[0];
+        root.querySelector('[data-ovtime]').textContent = tstr(t); root.querySelector('[data-ovnote]').textContent = dur(t - o.a) + ' in' + (m ? ' · ' + word[m.kind] + ': ' + m.text : ''); };
+      const hide = () => { cur.hidden = true; st.ovT = null; root.querySelector('[data-ovtime]').textContent = 'Whole cook'; root.querySelector('[data-ovnote]').textContent = 'Point at the graph to read every probe at that moment.';
+        o.ls.forEach((l, i) => { root.querySelector(`[data-ovval="${i}"]`).textContent = deg(l.pts.at(-1)[1]); }); };
+      const hit = svg.querySelector('[data-ovhit]');
+      hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+      hit.addEventListener('click', e => { if (e.detail === 0) return; const t = tAt(e); st.rpTab = 'replay'; st.range = 'all'; st.timeZoom = null; RP.seek(t); pollRemote(); });
+      root.querySelectorAll('[data-ovopen]').forEach(b => b.addEventListener('click', () => { const l = o.ls[+b.dataset.ovopen], pc = l.kind === 'piece' ? RP.data.pieces.find(p => p.id === l.id) : null;
+        const pr = l.kind === 'pit' ? R.pit : pc?.probes?.[0];
+        if (pr && pr.device_id === R.primaryId) { st.devTab = 'smoker'; st.sel = +pr.channel || 1; } else if (pr) st.devTab = pr.device_id;
+        st.unitAll = false; st.range = 'all'; st.timeZoom = null; st.rpTab = 'replay'; RP.seek(st.ovT ?? RP.end); pollRemote(); }));
     }
     function wireReplay() {
       const seek = t => { RP.seek(t); pollRemote(); };
+      root.querySelectorAll('[data-rptab]').forEach(b => b.addEventListener('click', () => { st.rpTab = b.dataset.rptab; render(); root.scrollTo?.({ top: 0 }); window.scrollTo?.({ top: 0 }); }));
+      wireOver();
       const track = root.querySelector('[data-rptrack]');
       if (track) {
         const tAt = x => { const r = root.querySelector('[data-rptrack]').getBoundingClientRect(); return RP.start + Math.max(0, Math.min(1, (x - r.left) / Math.max(1, r.width))) * (RP.end - RP.start); };
@@ -949,7 +1057,7 @@ ${SMOKE_SHELL_CSS}
         });
         if (st.rpFocus) { st.rpFocus = false; track.focus({ preventScroll: true }); }
       }
-      root.querySelectorAll('[data-rpat]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); seek(+b.dataset.rpat); if (b.closest('.bm-after')) root.scrollTo({ top: 0, behavior: 'smooth' }); }));
+      root.querySelectorAll('[data-rpat]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const jump = st.rpTab !== 'replay'; st.rpTab = 'replay'; seek(+b.dataset.rpat); if (jump) { root.scrollTo?.({ top: 0 }); window.scrollTo?.({ top: 0 }); } }));
       root.querySelectorAll('[data-rpjump]').forEach(b => b.addEventListener('click', () => seek(RP.jump(+b.dataset.rpjump))));
       const end = root.querySelector('[data-rpend]'); if (end) end.addEventListener('click', () => seek(RP.end));
       root.querySelectorAll('[data-after]').forEach(i => i.addEventListener('input', () => { st.after[i.dataset.after] = i.value; st.afterMsg = ''; }));
@@ -970,7 +1078,7 @@ ${SMOKE_SHELL_CSS}
         <section class="bm-set"><h2>Probe limits</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
         ${smokersSection()}
         <section class="bm-set"><h2>Meat</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
-        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div><div class="bm-row"><span class="bm-sub">Dashboard</span>${viewNav()}</div><p class="bm-sub">Simple shows each piece and the pit. Advanced adds every probe, the graphs and the cook log.</p></section>
+        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div></section>
         <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Past cooks</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a></div></section>
       </div>`;
     }
@@ -995,32 +1103,32 @@ ${SMOKE_SHELL_CSS}
           <details data-d="set${g.temp}"><summary>More</summary><small>Typical ${Math.round(s.typical)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% of the time · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></details></li>`; };
       const sm = R.smoker, exp = sp && sm?.profile?.find(p => p.temp === Math.round(sp.temp));
       const usual = exp ? `<p class="bm-sub" style="margin:4px 0 0">${esc(sm.name)} usually runs ${smokerHow(exp.offset)} at ${exp.temp}° <span>(${smokerSrc(exp)})</span></p>` : '';
-      return `<h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}</h3><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
+      return `<details class="bm-fold" data-d="heat" data-keep="heatOpen"${st.heatOpen ? ' open' : ''}><summary><h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}</h3><b>${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b></summary><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
         ${usual}
         ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
         ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;min-width:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
-        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. “Runs hot” or “runs cool” is measured from the pit probe on this cook. Nothing is typed in. Tell Claude when you change it, or use Change.</p>`;
+        <p class="bm-note">Stats leave out the first ${R.setpointStats?.settle_minutes ?? 20} minutes after each change, so the climb or drop doesn't count. “Runs hot” or “runs cool” is measured from the pit probe on this cook. Nothing is typed in. Tell Claude when you change it, or use Change.</p></details>`;
     }
     function detail(n) {
       const c = S.ch[n], now = clock();
       let side = '';
       if (c.role === 'pit' && VIEW) {
         const s = series(1, now - 3600e3).map(p => p.v);
-        side = `<h3>Last hour</h3><dl>
+        side = `${RP ? '' : `<h3>Last hour</h3><dl>
           <dt>Now</dt><dd>${f1(st.vals[1])}°</dd>
           <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
-          <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd></dl>
+          <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd></dl>`}
           <p class="bm-note">CH 1 is the air probe on this thermometer. Put it on a piece under Pieces to use it as a meat probe instead.</p>`;
       } else if (c.role === 'pit') {
         const s = series(1, now - 3600e3).map(p => p.v);
         const out = s.length ? s.filter(v => v < c.low || v > c.high).length / s.length : null;
-        side = `<h3>Last hour</h3><dl>
+        side = `${RP ? '' : `<h3>Last hour</h3><dl>
           <dt>Now</dt><dd>${f1(st.vals[1])}°</dd>
           <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
-          <dt>In range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>
+          <dt>In range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>`}
           ${smokerPanel()}
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
@@ -1047,19 +1155,9 @@ ${SMOKE_SHELL_CSS}
       </section>`;
     }
 
-    let view='advanced', VIEW=null, animNext=true; // animNext: the small entrance motion plays once, when the page first loads. Never on a click.
+    let VIEW=null, animNext=true; // animNext: the small entrance motion plays once, when the page first loads. Never on a click.
     try { st.unitAll = localStorage.getItem('unit_all') === '1'; } catch {} // VIEW: the other thermometer being drawn, while its tab is open
 
-    if(R){try{view=localStorage.getItem('cook_view')==='simple'?'simple':'advanced';}catch{view='advanced';}} // Advanced is the desktop default
-    function simpleStatus(){
-      const pit=R.devices?.find(d=>d.id===R.pit?.device_id), value=pit?.vals[R.pit?.channel];
-      const stale=!pit || clock()-(pit.times[R.pit.channel]||0)>=300000;
-      const alarm=R.alarms.ch1||R.alarms.fire, drifting=R.warn.ch1 || value<S.ch[1].low || value>S.ch[1].high;
-      const [color,word]=stale||value==null?['#a7a99f','Waiting for a reading']:alarm?['#ff9b84','Alarm']:drifting?['#eec464','Drifting']:['#abcb88','In range'];
-      const last=st.events.filter(e=>/^Alarm:/.test(e.text)).sort((a,b)=>b.t-a.t)[0];
-      return `<section class="bm-pitlight"><span style="color:${color}">●</span> ${VIEW?esc(VIEW.label):'Pit'} · ${word} ${value!=null?'· '+Math.round(value)+'°F':''}${smokerSetting()?' · set '+Math.round(smokerSetting().temp)+'°':''}</section>
-        ${last?`<p class="bm-lastalarm">Last alarm · ${esc(tstr(last.t))}<br>${esc(last.text.replace(/^Alarm: /,''))}</p>`:''}`;
-    }
     function alarmsAllOff() { const a = R?.alarmsOff; return !!a && (a.until == null || a.until > clock()); }
     function render() {
       const ae = document.activeElement;
@@ -1068,16 +1166,19 @@ ${SMOKE_SHELL_CSS}
       const age = Math.round((clock() - st.lastChange) / 1000);
       const ageTxt = age < 60 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
       const po = R ? R.pushover : (S.pushover && S.pushover.user && S.pushover.token);
-      root.dataset.view=view;
       if(R){root.dataset.shell='';smokeShellFold();}
       if(RP)root.dataset.replay='';
       if(animNext){root.dataset.anim='';animNext=false;}else delete root.dataset.anim;
       const alarmsOffBar = R && alarmsAllOff() ? `<section class="bm-alarmsoff" role="status"><b>All alarms are off</b><span>${R.alarmsOff.until ? 'until ' + esc(tstr(R.alarmsOff.until)) : 'until you turn them back on'}. No sound here and no phone alerts.</span><button id="bmalarmson">Turn alarms back on</button></section>` : '';
       if (R && page() === 'settings') {
         root.innerHTML = `<aside class="sb-side">${smokeShellNav('settings', sideFoot(ageTxt, age > 180, po))}</aside><div class="bm-wrap">${shellTop()}${alarmsOffBar}${settingsPage()}</div>`;
+      } else if (RP && st.rpTab !== 'replay') {
+        root.innerHTML = `<aside class="sb-side">${smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>')}</aside><div class="bm-wrap">${shellTop()}${rpTabs()}${st.rpTab === 'what' ? whatPage() : st.rpTab === 'recipe' ? recipePage() : overviewPage()}</div>`;
+        open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]:not([data-keep])`); if (x) x.open = true; });
+        wireReplay(); return;
       } else
-      root.innerHTML = `${R ? `<aside class="sb-side">${RP ? smokeShellNav('history', `<b>Past cook</b><span>Showing ${esc(tstr(RP.at))}</span><span>Nothing here changes a live cook</span>`) : smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
-        ${R ? `${shellTop()}${RP ? replayBar() : alarmsOffBar}
+      root.innerHTML = `${R ? `<aside class="sb-side">${RP ? smokeShellNav('history', '<b>Past cook</b><span>Nothing here changes a live cook</span>') : smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
+        ${R ? `${shellTop()}${RP ? rpTabs() + replayBar() : alarmsOffBar}
         ${R.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px 16px;border-radius:14px">No signal from ${esc(d.name)} since ${esc(tstr(d.since))}</aside>`).join('') || ''}
         ${shellTools()}` : `<header><h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
@@ -1088,12 +1189,11 @@ ${SMOKE_SHELL_CSS}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${spotChecks()}
         ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:''}
-        ${devTab()==='all'?allGraph(false):(()=>{const main=()=>`${R?devHead():''}${R && view==='simple' && !(VIEW && assignedPiece(1))?simpleStatus():''}
+        ${devTab()==='all'?allGraph(false):(()=>{const main=()=>`${R?devHead():''}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${R&&st.unitAll?allGraph(true):detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
         ${R ? '' : alarmsPanel()}
-        <section class="bm-log" aria-label="Cook log"><div class="bm-loghead"><h2>Cook log</h2>${R ? '<a href="/log">Open the full log</a>' : ''}</div><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></section>
-        ${RP ? afterCook() : ''}
+        <details class="bm-log bm-fold" data-d="log" data-keep="logOpen"${st.logOpen ? ' open' : ''} aria-label="Cook log"><summary class="bm-loghead"><h2>Cook log</h2><span class="bm-foldn">${cookLog().length || ''}</span>${R ? '<a href="/log">Open the full log</a>' : ''}</summary><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></details>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
           <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
@@ -1101,8 +1201,9 @@ ${SMOKE_SHELL_CSS}
         </footer>
         
       </div>`;
-      open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]`); if (x) x.open = true; }); const lo = root.querySelector('.bm-log ol'); if (lo) lo.scrollTop = logScroll;
+      open.forEach(d => { const x = root.querySelector(`details[data-d="${d}"]:not([data-keep])`); if (x) x.open = true; }); const lo = root.querySelector('.bm-log ol'); if (lo) lo.scrollTop = logScroll;
       if (RP) wireReplay();
+      root.querySelectorAll('details[data-keep]').forEach(d => d.addEventListener('toggle', () => { st[d.dataset.keep] = d.open; }));
       root.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('change', onEdit));
       root.querySelectorAll('[data-bell]').forEach(b => b.addEventListener('click', e => {
         e.stopPropagation(); const n = +b.dataset.bell, pid = b.dataset.bellpiece, on = b.getAttribute('aria-pressed') !== 'true';
@@ -1184,7 +1285,6 @@ ${SMOKE_SHELL_CSS}
         const name=prompt('Name for this thermometer (for example Smoker or Oven). Leave blank for the default.',cur);if(name===null)return;
         const res=await R.post('/api/device-label',{id,label:name});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-devtab]').forEach(b=>b.onclick=()=>{st.devTab=b.dataset.devtab;try{localStorage.setItem('device_tab',st.devTab)}catch{}render();});
-      root.querySelectorAll('[data-view-choice]').forEach(b=>b.onclick=()=>{view=b.dataset.viewChoice;try{localStorage.setItem('cook_view',view)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{
         const list=root.querySelector('.bm-log ol');if(!list)return;[...list.children].forEach((li,i)=>{li.hidden=entries[i]?!match(entries[i]):false;});

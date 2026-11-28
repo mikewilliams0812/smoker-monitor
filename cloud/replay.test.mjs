@@ -81,6 +81,12 @@ P.seek(data.start); assert.ok(P.jump(1)>data.start); P.seek(data.end); assert.ok
 P.seek(data.end+9e9); assert.equal(P.at,data.end,'never past the end'); P.seek(0); assert.equal(P.at,data.start,'never before the start');
 assert.ok(P.pitLine().length>50&&P.pitLine().length<=322);
 
+// The Overview graph and the "What happened" numbers come from the same loaded cook.
+const ln=P.lines(); assert.equal(ln[0].kind,'pit'); assert.ok(ln.some(l=>l.kind==='piece'&&l.pts.length>1),'one line per piece'); assert.ok(ln.every(l=>l.pts.length<=601));
+const fx=P.facts(); assert.equal(fx.duration,data.end-data.start); assert.ok(fx.pitAvg>150&&fx.pitLow<=fx.pitAvg&&fx.pitHigh>=fx.pitAvg);
+assert.ok(fx.settings.includes(225)&&fx.settings.includes(250)); assert.ok(fx.settingChanges>=1); assert.ok(fx.notes>=1);
+assert.ok(fx.pieces[0].pulled&&fx.pieces[0].wrappedAt&&fx.pieces[0].time>0&&fx.pieces[0].peak>100);
+
 // After the cook: rating, how it ate, and the one thing to change next time.
 res=await call('/api/cooks/after',{id:cook.id,rating:5,outcome:'Juicy',next_time:'Wrap sooner'}); assert.equal(res.status,200);
 let saved=(await (await call('/api/cooks')).json()).find(c=>c.id===cook.id);
@@ -94,7 +100,8 @@ saved=(await (await call('/api/replay/'+cook.id)).json()).cook; assert.match(sav
 
 // The pages carry the replay: the dashboard opens a past cook from /?cook=, the phone from its Past cooks list.
 assert.match(html,/SmokeReplay\.load\(cookId\)/);
-const phone=await (await call('/phone')).text(); assert.match(phone,/window\.SmokeReplay/); assert.match(phone,/data-replay=/);
+assert.match(html,/data-rptab/); assert.match(html,/AI review/); assert.doesNotMatch(html,/Claude’s review/); assert.doesNotMatch(html,/data-view-choice/);
+const phone=await (await call('/phone')).text(); assert.match(phone,/window\.SmokeReplay/); assert.match(phone,/data-replay=/); assert.match(phone,/data-rptab/); assert.match(phone,/AI review/); assert.doesNotMatch(phone,/Claude’s review/);
 assert.doesNotMatch(phone,/\/\* REPLAY \*\//);
 const cooks=await (await call('/cooks')).text(); assert.match(cooks,/'\/\?cook='\+c\.id/);
 console.log('replay tests passed');
