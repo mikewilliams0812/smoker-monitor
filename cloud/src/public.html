@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap">
+<style>
+/* COOKBOOK_CSS */
+/* The public page: what anyone sees. Public recipes only, read-only, with a lock in the top right for the owner. */
+main{margin:0 auto}
+.top img{height:52px;width:auto;display:block}
+.who{display:flex;gap:14px;align-items:center}
+.who .av{position:relative;width:76px;height:76px;border-radius:50%;overflow:hidden;border:1px solid var(--line);flex:none;background:var(--panel2)}.who .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pstats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pstats div{background:var(--panel);padding:12px 6px;text-align:center}
+.pstats b{display:block;font:800 clamp(22px,6vw,30px)/1.05 var(--head);font-variant-numeric:tabular-nums}
+.pstats small{font:700 11px/1.3 var(--head);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.iconbtn{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;flex:none;text-decoration:none}
+.sheet{position:fixed;inset:0;background:#000a;display:grid;place-items:end center;z-index:20}
+@media (min-width:701px){.sheet{place-items:center}.sheet .box{border-radius:22px!important}}
+.sheet .box{background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;width:min(100%,420px);padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:grid;gap:14px}
+</style></head><body><main id="app"></main><div id="sheet" hidden></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={back:svg('<path d="m15 18-6-6 6-6"/>'),lock:svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>'),open:svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 7.500-2"/>'),
+ flame:svg('<path d="M12 3c.5 2.500 2 4.500 4 6s3 3.500 3 5.500a7 7 0 1 1-14 0c0-1.200.4-2.300 1-3 .2 1.400 1.200 2.500 2.500 2.500A2.500 2.500 0 0 0 11 11.500C11 9 9 7.500 12 3Z"/>'),
+ probe:svg('<path d="M14 4v10.500a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>'),clock:svg('<circle cx="12" cy="12" r="9.500"/><path d="M12 6.500V12l3.500 2"/>'),
+ cam:svg('<path d="M14.500 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3"/>')};
+const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
+const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
+const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
+const get=async path=>{const r=await fetch(path);const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j};
+let BOOK=null,fM='All',fP='All',q='';
+const chips=r=>(r.methods||[]).map(m=>`<span class="chip m">${esc(m)}</span>`).join('')+(r.protein?`<span class="chip">${esc(r.protein)}</span>`:'')+(r.cookers||[]).map(c=>`<span class="chip o">${esc(c)}</span>`).join('');
+const photo=r=>r.photo?`style="background-image:url('/recipe-photo/${esc(r.uid)}?v=${r.photo}')"`:'';
+const head=back=>`<div class="top">${back?`<a class="pillbtn" href="#">${I.back}Cookbook</a>`:`<img src="/logo.svg" alt="Smoke Book" width="72" height="52">`}
+ ${BOOK.unlocked?`<a class="pillbtn" href="/">${I.open}My app</a>`:BOOK.lock?`<button class="iconbtn" id="lock" aria-label="Open my app with the PIN">${I.lock}</button>`:''}</div>`;
+function wire(){const l=$('#lock');if(l)l.onclick=pin}
+async function list(){
+ if(!BOOK)BOOK=await get('/api/public');const all=BOOK.recipes,ql=q.toLowerCase();
+ const rs=all.filter(r=>(fM==='All'||r.methods?.includes(fM))&&(fP==='All'||r.protein===fP)&&(!ql||[r.title,r.cut,r.by,r.length,...(r.tags||[]),...(r.methods||[])].join(' ').toLowerCase().includes(ql)));
+ const ms=['All',...new Set(all.flatMap(r=>r.methods||[]))],ps=['All',...new Set(all.map(r=>r.protein).filter(Boolean))];
+ document.title=(BOOK.name?BOOK.name+"'s cookbook":'Cookbook')+' · Smoke Book';
+ const P=BOOK.profile||{},st=P.stats,n=v=>Number(v||0).toLocaleString([], {maximumFractionDigits:1});
+ $('#app').innerHTML=head()+`<div class="who"><span class="av">${guySvg(P.avatar,BOOK.name)}${P.photo?`<img src="${esc(P.photo)}" alt="${esc(BOOK.name||'The cook')}" onerror="this.remove()">`:''}</span><div><h1>${BOOK.name?esc(BOOK.name)+"'s cookbook":'Cookbook'}</h1>${P.place||P.cooker?`<div class="muted">${esc([P.place,P.cooker].filter(Boolean).join(' · '))}</div>`:''}</div></div>
+ ${P.bio?`<div class="pre">${esc(P.bio)}</div>`:''}
+ ${st&&st.cooks?`<div class="pstats"><div><b>${n(st.cooks)}</b><small>Cooks</small></div><div><b>${n(st.hours)}</b><small>Hours cooked</small></div><div><b>${n(st.pounds)}</b><small>Pounds of meat</small></div></div>`:''}
+ ${all.length?`<input class="search" id="q" type="search" placeholder="Search recipes, cuts, tags" value="${esc(q)}" aria-label="Search recipes">
+ ${ms.length>2?`<div><h3 style="margin-bottom:8px">How it was cooked</h3><div class="scroll">${ms.map(m=>`<button class="pillbtn ${fM===m?'on':''}" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>`:''}
+ ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>`:''}
+ <div class="cards">${rs.map(r=>`<a class="card" href="#r-${esc(r.uid)}"><div class="ph" ${photo(r)}></div><div class="body"><div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>${r.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(r.seasoned)}</div>`:''}
+   <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:''}${r.cooks&&r.cook_min?' · ':''}${r.cook_min?dur(r.cook_min):''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
+ :(BOOK.cooks||[]).length?'':`<div class="sec"><h2>Nothing here yet</h2><div>No recipes have been made public.</div></div>`}
+ ${(BOOK.cooks||[]).length?`<div class="sec"><h2>Cooks</h2><div>${BOOK.cooks.map(c=>`<a class="cooklink" href="#c-${esc(c.uid)}"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):' · cooking now'}${(c.pieces||[]).length?' · '+esc(c.pieces.map(p=>p.name).join(', ')):''}</div>${c.outcome?`<div class="small">${esc(c.outcome)}</div>`:''}</div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></a>`).join('')}</div></div>`:''}`;
+ $$('[data-m]').forEach(b=>b.onclick=()=>{fM=b.dataset.m;list()});$$('[data-p]').forEach(b=>b.onclick=()=>{fP=b.dataset.p;list()});
+ const s=$('#q');if(s)s.oninput=e=>{q=e.target.value;const p=e.target.selectionStart;list().then(()=>{const n=$('#q');n.focus();n.setSelectionRange(p,p)})};
+ wire();
+}
+async function recipe(uid){
+ if(!BOOK)BOOK=await get('/api/public');
+ const d=await get('/api/public/recipes/'+encodeURIComponent(uid)),r=d.recipe,m=r.meta||{},temps=d.card.cook_temps||[];
+ const meta=[['Prep',dur(m.prep_min)],['Cook',dur(d.card.cook_min)],['Rest',dur(m.rest_min)],['Cooking temp',temps.length?temps.map(t=>Math.round(t)+'°').join(' then '):''],['Doneness',m.doneness],['Pellets',m.pellets],['Feeds',m.feeds]].filter(x=>x[1]);
+ document.title=d.title+' · Smoke Book';
+ $('#app').innerHTML=head(true)+`
+ <div class="hero">${d.photo?`<div class="ph" ${photo(d)}></div>`:''}<div class="in"><h1>${esc(d.title)}</h1>
+  <div class="small muted">${r.by?'By '+esc(r.by)+' · ':''}Version ${d.version}${d.cooks.length?` · From ${d.cooks.length} real cook${d.cooks.length>1?'s':''}`:''}</div>
+  ${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
+  <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div></div></div>
+ ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
+ ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
+ ${recipeFlow(r,s=>s.cooker==='Smoker'&&s.cook_temp!=null?`<div class="dial">That is the real temperature at the grate. Many smokers run hotter or cooler than the dial says.</div>`:'')}
+ ${d.graph?`<div class="sec"><h2>The cook behind it</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
+ ${d.cooks.length?`<div class="sec"><h2>Cooks behind this recipe</h2><div>${d.cooks.map(c=>`<div class="cooklink"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):''}</div></div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></div>`).join('')}</div></div>`:''}
+ ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
+ window.scrollTo(0,0);wire();if(d.graph)graph(d.graph);
+}
+async function cook(uid){
+ if(!BOOK)BOOK=await get('/api/public');
+ const d=await get('/api/public/cooks/'+encodeURIComponent(uid));
+ document.title=d.title+' · Smoke Book';
+ $('#app').innerHTML=head(true)+`
+ <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
+  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
+ ${d.rows.length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
+ ${d.pieces.length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
+ ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
+ window.scrollTo(0,0);wire();if(d.rows.length>2)graph(d);
+}
+function graph(gr){
+ const rows=gr.rows,cols=['#8E9A5A','#C9672F','#C9A13B','#ECE6D6'],keys=['c1','c2','c3','c4'].filter(k=>rows.some(r=>r[k]!=null));if(!keys.length)return;
+ let lo=Infinity,hi=-Infinity;for(const r of rows)for(const k of keys)if(r[k]!=null){lo=Math.min(lo,r[k]);hi=Math.max(hi,r[k])}
+ lo=Math.floor(lo/50)*50;hi=Math.ceil(hi/50)*50;const t0=rows[0].ts,t1=rows.at(-1).ts,W=700,H=210,L=40,R=8,T=10,B=24;
+ const X=t=>L+(W-L-R)*(t-t0)/Math.max(1,t1-t0),Y=v=>T+(H-T-B)*(1-(v-lo)/Math.max(1,hi-lo));
+ let g='';for(let v=lo;v<=hi;v+=(hi-lo)>300?100:50)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${v}°</text>`;
+ const tm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+ g+=`<text x="${L}" y="${H-6}" font-size="12" fill="var(--muted)">${tm(t0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="12" fill="var(--muted)">${tm(t1)}</text>`;
+ keys.forEach((k,i)=>{g+=`<polyline fill="none" stroke="${cols[i]}" stroke-width="${k==='c1'?1.6:2.4}" stroke-linejoin="round" points="${rows.filter(r=>r[k]!=null).map(r=>X(r.ts).toFixed(1)+','+Y(r[k]).toFixed(1)).join(' ')}"/>`});
+ $('#graph').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and probe temperatures through ${esc(gr.title)}">${g}</svg>`;
+ $('#legend').innerHTML=keys.map((k,i)=>`<span><i style="background:${cols[i]}"></i>${k==='c1'?'Pit':'Probe '+k[1]}</span>`).join('');
+}
+function pin(){
+ const s=$('#sheet');s.hidden=false;s.className='sheet';
+ s.innerHTML=`<form class="box" role="dialog" aria-label="Enter your PIN"><h2>Enter your PIN</h2><div class="muted small">This device is remembered after the first time.</div>
+  <input class="field" id="pinin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="PIN" style="font-size:22px;letter-spacing:.2em;text-align:center">
+  <div class="note" id="pinsay" hidden data-bad></div>
+  <div class="row"><button class="btn go" type="submit" style="flex:1">Open my app</button><button class="btn quiet" type="button" id="pinx">Cancel</button></div></form>`;
+ const close=()=>{s.hidden=true;s.className='';s.innerHTML=''};
+ $('#pinx').onclick=close;s.onclick=e=>{if(e.target===s)close()};$('#pinin').focus();
+ s.querySelector('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/unlock',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:$('#pinin').value})});
+  const j=await r.json().catch(()=>({}));if(r.ok){location.href='/';return}
+  const m=$('#pinsay');m.hidden=false;m.textContent=(j.error||'That did not work.')+(j.tries_left?' '+j.tries_left+' tr'+(j.tries_left>1?'ies':'y')+' left before a wait.':'');$('#pinin').value='';$('#pinin').focus()};
+}
+function fail(e){$('#app').innerHTML=`<div class="top"><a class="pillbtn" href="#">${I.back}Cookbook</a></div><div class="note" data-bad>${esc(e&&e.error||'Could not reach Smoke Book. Check the connection and try again.')}</div>`}
+function route(){const m=/^#(r|c)-([0-9a-f]+)$/.exec(location.hash);return (m?(m[1]==='r'?recipe:cook)(m[2]):list()).catch(fail)}
+window.addEventListener('hashchange',route);route();
+</script></body></html>

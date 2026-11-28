@@ -231,6 +231,49 @@ Cloudflare's free database allows 5 million rows read and 100,000 rows written a
 - The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
 - The phone view does not show this yet. When it does, it gets its own tile.
 
+## Cookbook
+
+`cloud/src/recipes.js` and the page `cloud/src/cookbook.html` (`/cookbook`, with `#recipe-ID`, `#recipe-ID-vN`, `#edit-ID`, `#new`).
+
+- **Cook, recipe, version.** A cook is what happened and is never changed by the cookbook. A recipe is how to do it again. A version is the recipe after a change, with a line on what changed.
+- **Tables.** `recipes` (one row each: title, who can see it, current version, a small `card` JSON the list shows, a random `uid`), `recipe_versions` (the full body per version), `recipe_tags` (kind + tag, rebuilt on every save), `recipe_cooks` (cook → recipe and version), `recipe_photos` (one shrunk photo as base64).
+- **The body** is one JSON object, `format: 1` (`cleanRecipe()` is the only way in). It is also what sharing between sites will send, so it never holds a device, a key or a dial setting. Step temperatures are real cooking temperatures.
+- **Dial hints** are worked out when a recipe is read (`dialFor()` on the smoker in use), never stored.
+- **Tags** come from the body (`recipeCard()`, `recipeTagRows()`): method, protein, cut, cooker, length, plus the cook's own.
+- **Drafting** (`draftFromCook()`) is plain math on the cook record. No AI calls.
+- **Routes.** `GET /api/recipes`, `GET /api/recipes/ID[?version=N]`, `GET /recipe-photo/UID`; `POST /api/recipes` (create or new version), `/api/recipes/from-cook`, `/link`, `/visibility`, `/photo`, `/cook`, `/delete`, `/profile`. Connector tools: `list_recipes`, `get_recipe`, `recipe_from_cook`, `save_recipe`, `cook_recipe`.
+- **Reads.** The list is one row per recipe plus one grouped count. Photos are read only when the picture is asked for, and are cached by the browser.
+- Tests: `node cloud/recipes.test.mjs`.
+
+### Seasoning
+A recipe body has `seasoning`: `{rub, binder, brine, injection, spritz, sauce, when, notes}`, all optional text. A piece carries the same things in its own columns (`rub`, `binder`, `brine`, `injection`, `spritz`, `sauce`, `seasoned_when`); `PIECE_SEASONING` in `recipes.js` maps between them. `POST /api/pieces/seasoning {id, seasoning}` writes them on any cook, running or finished. `draftFromCook` copies piece seasoning into the recipe and `cookRecipe` copies it back onto a new cook.
+
+## Public page and the device lock
+
+`cloud/src/access.js` and the page `cloud/src/public.html` (`/public`; it borrows the cookbook's styles at build time).
+
+- **Switch.** `kv` key `access` = `{public: bool}`. Off by default. `POST /api/access {public}` (PIN needed). It refuses to turn on without `ADMIN_PIN`.
+- **Gate.** `accessGate()` runs first on every request. With the switch on, a request with no remembered device and no `x-pin` header gets: the public page at `/`, a redirect to `/` for app pages (`ACCESS_PAGES`), and `401 {locked:true}` for everything else. Always open: `/public`, `/api/public*`, `/api/unlock`, `/api/lock`, `/recipe-photo/<uid>`, the icons and manifest, `/ingest/<token>`, `/mcp/<token>`.
+- **Remembered device.** `POST /api/unlock {pin}` sets cookie `sb_dev` = random id + HMAC-SHA-256 of it. The key is a random secret (`kv` `deviceSecret`) joined with the PIN, so a new PIN signs everyone out. `deviceOk()` also stands in for the PIN header on POSTs. `POST /api/lock` forgets this device.
+- **Wrong tries.** `kv` `unlockTries` = `{n, level, until}`. Five wrong in a row start a wait from `UNLOCK_WAITS`.
+- **What a visitor can read.** `GET /api/public` (public recipe cards, by `uid`, no ids) and `GET /api/public/recipes/<uid>` (the recipe body, cook titles and dates, and a thinned temperature graph). No dial settings, devices or notes.
+- **Reads.** The switch and secret are cached per database for a minute, so the gate adds no reads to most requests.
+- Tests: `node cloud/access.test.mjs`.
+
+## Friends and the bridge
+Separate Smoke Book sites share through `cloud/src/bridge.js`. There is no hub.
+- **Tables:** `friends` (pairing id, name, address, shared key, status, badge, plus the friend's photo id and profile as of the last Refresh), `feed_items` (friends' posts as of the last Refresh, each with its thread as last seen), `likes` and `comments` (smoke rings and comments on this site's own posts; `friend_id` 0 is the owner), `cook_shares` (which cooks are shared, and the small card graph `spark`), `ideas`, `profile_photo` (one row).
+- **Connecting:** `POST /api/friends/invite` makes a code: `sb1.` plus the site address, the owner's name, a pairing id and a fresh key. The other site's `POST /api/friends/accept` calls `/bridge/v1/accept` on the first site, signed with that key. Codes work once, for 7 days.
+- **Signed requests:** headers `x-sb-pair`, `x-sb-time`, `x-sb-sign` (HMAC-SHA-256 of method, path, time and body). More than 5 minutes old is refused.
+- **What a friend's site may ask** (`/bridge/v1/...`): `feed` (the profile and everything marked Friends or Public, each post with its thread as that friend sees it), `recipe/<uid>`, `cook/<uid>`, `like`, `comment`, `comment/delete`, `ping`. Nothing else, and never anything private.
+- **Where a thread lives:** on the site that owns the post, and nowhere else. A friend's smoke ring or comment is one signed call to that site, which answers with the whole thread. So two friends of the owner see each other's comments there without being connected: they get a name and a photo address, never the other site's address or key. Replies are one level deep (`commentParent`). The owner can delete any comment on their post; a friend only their own.
+- **When this site calls out:** Refresh (`/api/feed/refresh`, one call per friend), opening an item (`/api/feed/item`), a smoke ring (`/api/feed/like`), a comment, reply or delete (`/api/feed/comment`, `/api/feed/comment/delete`), saving a recipe (`/api/feed/save`), one `ping` per friend when something is first shared, and one `ping` to the other people in a thread when a comment lands on it (`pingThread`). A ping only lights a badge.
+- **Profile:** name, bio, place and cooker live in the `cookbook` setting (`saveProfile`, `myProfile`, `/api/profile`). The photo is cropped and shrunk in the browser, stored in `profile_photo`, and served at `/profile-photo/<uid>` to anyone with the address (that is how a friend's page shows it). The stats board (`profileStats`) is counted from `cooks`, `pieces` and `recipes`; nothing is typed in. Friends get it with Refresh. The public page shows it only while "Show my numbers on my public page" is on.
+- **The page:** `cloud/src/feed.html` at `/feed`, three tabs: Feed (posts from friends and your own, newest first), You (`#you`, profile, stats board, share a cook, ideas, your posts; `#edit` to change it) and People (`#people`, leaderboard, friends, invites; `#person-<id>` for one friend). It reads `/api/feed`, which only reads this site's own database. Taps are handled by one listener each for click, submit and change. `#post` is where a cook gets its Private / Friends / Public switch and ideas are written. Default faces are `guySvg` (three guys, `avatar` 1 to 3, sent with the profile and with every ring and comment). A cook that ends is shared with friends by `autoShareCook` unless the profile's `share_cooks` is `private`.
+- **The badge:** `friendsBadge` in `/api/state`, remembered in memory for five minutes.
+- **Format:** bodies are format 1 (the recipe body in `recipes.js`, the cook in `sharedCook`). Other people's copies may run older code, so add fields rather than change them, and bump the number for anything that breaks.
+- **Same Cloudflare account:** two Workers on one account cannot call each other over workers.dev. Each person's site is on their own account, so this only matters for testing.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:

@@ -23,7 +23,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...RECIPE_SCHEMA,...BRIDGE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -310,6 +310,9 @@ async function state(env, since) {
     cook, endPrompt: await kvGet(env,'endPrompt',false), setpoints: (await listSetpoints(env,Date.now()-4*864e5)).map(p=>({id:p.id,t:p.ts,temp:p.temp,source:p.source})), setpointStats: cook?await cookSetpointStats(env,cook):null, questions: await listQuestions(env,cook?.id,'open'), cutProfiles: await cutProfiles(env),
     staleDevices: await kvGet(env,'staleDevices',[]),
     smoker: smokerView(await smokerBook(env)),
+    friendsBadge: await friendBadge(env),
+    // The recipe this cook was started from, so the dashboard can offer the way back to it. One row, only while cooking.
+    cookRecipe: cook ? await env.DB.prepare('SELECT r.id,r.title FROM recipe_cooks rc JOIN recipes r ON r.id=rc.recipe_id WHERE rc.cook_id=?').bind(cook.id).first() : null,
     grill: await grillState(env), phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -350,7 +353,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [...EXTRA_TOOLS,
+const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -369,6 +372,7 @@ function parseTime(s) {
 async function callTool(env, name, a = {}) {
   await ensureSchema(env); const S = await getSettings(env);
   if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
+  if(RECIPE_TOOLS.some(t=>t.name===name)){try{return await recipeTool(env,name,a);}catch(e){return {error:e.message};}}
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
     const rate = (n, mins) => { const s = rows.filter(r => r['c' + n] != null && r.ts >= Date.now() - mins * 60e3); if (s.length < 2) return null; const x = s[0], y = s[s.length - 1]; return +((y['c' + n] - x['c' + n]) / ((y.ts - x.ts) / 3600e3)).toFixed(1); };
@@ -431,6 +435,15 @@ export default {
     if (env.TIMEZONE) TZ = env.TIMEZONE;
     const url = new URL(req.url); const p = url.pathname;
     try {
+      const blocked = await accessGate(req, env, p); if (blocked) return blocked;
+      if (p === '/public') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+      if (p === '/api/public') { await ensureSchema(env); return json(await publicBook(req, env)); }
+      if (p.startsWith('/api/public/recipes/')) { await ensureSchema(env); const r = await publicRecipe(env, p.slice(20)); return json(r || { error: 'That recipe is not public.' }, r ? 200 : 404); }
+      if (p.startsWith('/api/public/cooks/')) { await ensureSchema(env); const c = await sharedCook(env, p.slice(18), ['public'], false); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
+      if (p.startsWith('/bridge/')) return bridgeRoute(req, env, url, ctx);
+      if (p === '/api/unlock' && req.method === 'POST') { await ensureSchema(env); return unlockDevice(req, env, (await req.json().catch(() => ({}))).pin); }
+      if (p === '/api/lock' && req.method === 'POST') return lockDevice(req);
+      if (p === '/api/access' && req.method === 'GET') { await ensureSchema(env); return json({ public: !!(await accessState(env)).access.public, pin_set: !!env.ADMIN_PIN, unlocked: await deviceOk(req, env) }); }
       if (p === '/' || p === '/index.html') return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/log') return new Response(LOG_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#233321', theme_color: '#233321', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
@@ -446,6 +459,19 @@ export default {
         const r = await ingest(env, p.slice(8), await req.json().catch(() => null));
         const { status, ...rest } = r; return json(rest, status);
       }
+      if (p === '/cookbook') return new Response(COOKBOOK_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p.startsWith('/profile-photo/')) { await ensureSchema(env); return (await profilePhoto(env,p.slice(15))) || new Response('Not found',{status:404}); }
+      if (p.startsWith('/recipe-photo/')) { await ensureSchema(env); return (await recipePhoto(env,p.slice(14))) || new Response('Not found',{status:404}); }
+      if (req.method === 'GET' && (p === '/api/recipes' || /^\/api\/recipes\/\d+$/.test(p))) {
+        await ensureSchema(env);
+        if (p === '/api/recipes') return json({recipes:await listRecipes(env),profile:await cookbookProfile(env)});
+        const v=url.searchParams.get('version');
+        const data=await getRecipe(env,Number(p.split('/').pop()),v?Number(v):null); return json(data || {error:'That recipe was not found.'},data?200:404);
+      }
+      if (p === '/feed') return new Response(FEED_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p === '/api/feed' && req.method === 'GET') { await ensureSchema(env); return json(await feedView(env, url.origin)); }
+      if (p === '/api/profile' && req.method === 'GET') { await ensureSchema(env); return json(await myProfile(env, url.origin)); }
+      if (p === '/api/feed/badge' && req.method === 'GET') { await ensureSchema(env); return json({ badge: await friendBadge(env) }); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
         await ensureSchema(env);
@@ -455,10 +481,18 @@ export default {
         const data=await cookArchive(env,Number(p.split('/').pop()),minutes); return json(data || {},data?200:404);
       }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
-      if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env)) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
+      if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env) && !(await deviceOk(req, env))) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
       if (req.method === 'POST' && p.startsWith('/api/')) {
-        if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
+        if (!pinOk(req, env) && !(await deviceOk(req, env))) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
+        // One small "something new" note to each friend when something is first shared. It runs after the answer is sent.
+        const tell = text => { const job = announceShare(env, text).catch(() => null); if (ctx && ctx.waitUntil) ctx.waitUntil(job); };
+        if (p === '/api/access') { try {
+          const res = json(await setAccess(env, !!body.public));
+          // Whoever turns the public page on stays in: this device is remembered right away.
+          if (body.public && !(await deviceOk(req, env))) { const id = hex(crypto.getRandomValues(new Uint8Array(16))); res.headers.append('set-cookie', deviceCookie(req, id + '.' + await deviceSign(env, id), DEVICE_DAYS)); }
+          return res;
+        } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
         if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at,false,body.started_at ?? null));
         if(p==='/api/cook/edit'){
@@ -470,6 +504,7 @@ export default {
         if (p === '/api/questions/answer') { try { return json(await answerQuestion(env,body.id,body.answer)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/questions/dismiss') { try { return json(await dismissQuestion(env,body.id)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/pulled') { try { return json(await markPulled(env,await activeCook(env),body.id,body.time?parseTime(body.time):null)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/pieces/seasoning') { try { return json(await setPieceSeasoning(env,Number(body.id),body.seasoning)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/served') { try { return json(await markServed(env,await activeCook(env))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
@@ -479,7 +514,33 @@ export default {
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint/delete') { try { return json(await deleteSetpoint(env,body.id)); } catch(e) { return json({error:e.message},400); } }
-        if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
+        if (p.startsWith('/api/recipes')) { try {
+          if (p === '/api/recipes') { const saved=await saveRecipe(env,{id:body.id??null,recipe:body.recipe,changed:body.changed,visibility:body.visibility,cook_id:body.cook_id??null}); if(saved.visibility&&saved.visibility!=='private')tell('shared '+(body.id==null?'a recipe: ':'a new version of ')+saved.title); return json(saved); }
+          if (p === '/api/recipes/from-cook') return json(await recipeFromCook(env,Number(body.cook??url.searchParams.get('cook')),{fresh:!!body.fresh}));
+          if (p === '/api/recipes/link') return json(await linkRecipeCook(env,Number(body.id),Number(body.cook)));
+          if (p === '/api/recipes/visibility') { const was=(await env.DB.prepare('SELECT visibility FROM recipes WHERE id=?').bind(Number(body.id)).first())?.visibility; const out=await setRecipeVisibility(env,Number(body.id),body.visibility); if(was==='private'&&out.visibility!=='private')tell('shared a recipe: '+out.title); return json(out); }
+          if (p === '/api/recipes/delete') return json(await deleteRecipe(env,Number(body.id)));
+          if (p === '/api/recipes/cook') return json(await cookRecipe(env,Number(body.id),body.eat_at??null));
+          if (p === '/api/recipes/photo') return json(await saveRecipePhoto(env,Number(body.id),body.data));
+          if (p === '/api/recipes/profile') return json(await cookbookProfile(env,{name:body.name}));
+        } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
+        if (p.startsWith('/api/feed/') || p.startsWith('/api/friends/') || p.startsWith('/api/ideas') || p.startsWith('/api/profile') || p === '/api/cooks/share') { try {
+          if (p === '/api/feed/refresh') return json(await refreshFeed(env,url.origin));
+          if (p === '/api/feed/item') return json(await feedItem(env,Number(body.friend),body.kind,body.uid));
+          if (p === '/api/feed/save') return json(await saveFromFriend(env,Number(body.friend),body.uid));
+          if (p === '/api/feed/like') return json(await likeItem(env,url.origin,Number(body.friend),body.kind,body.uid,body.on));
+          if (p === '/api/feed/comment') return json(await commentItem(env,url.origin,ctx,Number(body.friend),body.kind,body.uid,body.text,body.parent));
+          if (p === '/api/feed/comment/delete') return json(await deleteComment(env,url.origin,Number(body.friend),body.kind,body.uid,body.comment));
+          if (p === '/api/profile') { await saveProfile(env,body); return json(await myProfile(env,url.origin)); }
+          if (p === '/api/profile/photo') { if (body.remove) await removeProfilePhoto(env); else await saveProfilePhoto(env,body.data); return json(await myProfile(env,url.origin)); }
+          if (p === '/api/friends/invite') return json(await inviteFriend(env,url.origin,body.name));
+          if (p === '/api/friends/accept') return json(await acceptInvite(env,url.origin,body.code));
+          if (p === '/api/friends/remove') return json(await removeFriend(env,Number(body.id)));
+          if (p === '/api/cooks/share') { const was=(await env.DB.prepare('SELECT visibility FROM cook_shares WHERE cook_id=?').bind(Number(body.id)).first())?.visibility||'private'; const out=await setCookShare(env,Number(body.id),body.visibility); if(was==='private'&&out.visibility!=='private')tell('shared a cook: '+out.title); return json(out); }
+          if (p === '/api/ideas') { const was=body.id==null?'private':(await env.DB.prepare('SELECT visibility FROM ideas WHERE id=?').bind(Number(body.id)).first())?.visibility; const out=await saveIdea(env,{id:body.id==null?null:Number(body.id),text:body.text,visibility:body.visibility}); if(was==='private'&&out.visibility==='friends')tell('shared an idea for Smoke Book'); return json(out); }
+          if (p === '/api/ideas/delete') { await env.DB.prepare('DELETE FROM ideas WHERE id=?').bind(Number(body.id)).run(); return json({ok:true}); }
+        } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
+        if (p === '/api/cook/end') { const was=(await env.DB.prepare('SELECT ended_at FROM cooks WHERE id=?').bind(Number(body.id)).first()); const out=await endCook(env,body.id,body.rating,body.outcome); if (was && was.ended_at==null) { const t=await autoShareCook(env,Number(body.id)).catch(()=>null); if (t) tell('finished a cook: '+t); } return json(out); }
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
           let n = 0;

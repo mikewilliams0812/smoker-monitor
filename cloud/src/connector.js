@@ -56,7 +56,7 @@ async function phaseTool(env,name,a){
       await env.DB.prepare('UPDATE cooks SET title=?,eat_at=?,notes=? WHERE id=?').bind(title,eat,notes,cook.id).run();
       return activeCook(env);
     }
-    case 'end_cook':return cook?endCook(env,cook.id,a.rating,a.outcome):{error:'No cook is active.'};
+    case 'end_cook':{if(!cook)return {error:'No cook is active.'};const out=await endCook(env,cook.id,a.rating,a.outcome);await autoShareCook(env,cook.id).catch(()=>null);return out}
     case 'set_pieces':return savePieces(env,cook,a.pieces,a.pit);
     case 'get_settings':{
       const settings=await getSettings(env);
