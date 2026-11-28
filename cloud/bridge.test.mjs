@@ -1,4 +1,4 @@
-// Bridge tests: two separate Smoke Book sites, each with its own database, talking to each other.
+// Bridge tests: three separate Smoke Book sites, each with its own database, talking to each other.
 // Run on its own: node cloud/bridge.test.mjs
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -9,7 +9,7 @@ const wrap=dd=>({prepare(sql){
   return make();
 },async batch(list){dd.exec('BEGIN');try{for(const q of list)await q.run();dd.exec('COMMIT');}catch(e){dd.exec('ROLLBACK');throw e;}}});
 const site=(host,pin)=>{const db=new DatabaseSync(':memory:');return {host,db,pin,env:{DB:wrap(db),TW_API_KEY:crypto.randomUUID(),ADMIN_PIN:pin},jobs:[]}};
-const MIKE=site('mike.example.com','111222'),DAD=site('dad.example.com','333444'),SITES={[MIKE.host]:MIKE,[DAD.host]:DAD};
+const MIKE=site('mike.example.com','111222'),DAD=site('dad.example.com','333444'),BRO=site('bro.example.com','555666'),SITES={[MIKE.host]:MIKE,[DAD.host]:DAD,[BRO.host]:BRO};
 // Every request one site makes to another goes through here, so the test can count them.
 let calls=[];
 globalThis.fetch=async(input,init={})=>{
@@ -25,7 +25,7 @@ const recipeBody=title=>({title,cut:'brisket',summary:'Low and slow.',steps:[{ti
 // Nothing is shared and nobody is called before anyone connects.
 assert.deepEqual((await j(MIKE,'/api/feed')).friends,[]);
 assert.equal((await j(MIKE,'/api/friends/invite',{body:{name:'Dad'}})).error,'Add your name first, so your friend knows who is inviting them.');
-await j(MIKE,'/api/recipes/profile',{body:{name:'Mike'}});await j(DAD,'/api/recipes/profile',{body:{name:'Dad'}});
+await j(MIKE,'/api/recipes/profile',{body:{name:'Mike'}});await j(DAD,'/api/profile',{body:{name:'Dad'}});
 assert.equal((await call(MIKE,'/api/friends/invite',{body:{name:'Dad'},pin:false})).status,401,'inviting needs the PIN');
 
 // Connect: Mike makes a code, Dad pastes it. One request, and both sides are connected.
@@ -83,22 +83,6 @@ assert.equal((await j(DAD,'/api/recipes')).recipes.length,1);
 const take=await j(DAD,'/api/recipes',{body:{id:kept.id,recipe:{...kept.recipe,next_time:'Wrap earlier.'},changed:'Wrap earlier'}});assert.equal(take.version,2);assert.equal(take.origin.name,'Mike');
 assert.equal((await j(MIKE,'/api/recipes/'+shared.id)).version,1);
 
-// Stamps and comments: one request each, and they show up on Mike's side.
-calls=[];
-const fid=df.friends[0].id;
-let re=await j(DAD,'/api/feed/react',{body:{friend:fid,kind:'recipe',uid:shared.uid,stamp:'Save me a plate',comment:'  Bringing   rolls. '}});
-assert.deepEqual(calls,['POST mike.example.com/bridge/v1/react']);assert.equal(re.stamp,'Save me a plate');assert.equal(re.comment,'Bringing rolls.');
-assert.match((await j(DAD,'/api/feed/react',{body:{friend:fid,kind:'recipe',uid:shared.uid,stamp:'Like'}})).error,/Choose one of the stamps/);
-assert.equal((await j(MIKE,'/api/state')).friendsBadge>=1,true);
-mf=await j(MIKE,'/api/feed');assert.equal(mf.new_reactions,1);
-assert.deepEqual(mf.mine.find(m=>m.uid===shared.uid).reactions.map(({name,stamp,comment})=>({name,stamp,comment})),[{name:'Dad',stamp:'Save me a plate',comment:'Bringing rolls.'}]);
-assert.equal((await j(MIKE,'/api/feed')).new_reactions,0,'seen once it has been shown');
-// A stamp on something that is not shared is refused by Mike's site itself.
-{const t=Date.now(),body={kind:'recipe',uid:secret.uid,stamp:'Smoke ring'};assert.equal((await raw('/bridge/v1/react',{method:'POST',time:t,body})).status,404);}
-// Taking it back.
-await j(DAD,'/api/feed/react',{body:{friend:fid,kind:'recipe',uid:shared.uid,stamp:null,comment:''}});
-assert.equal((await j(MIKE,'/api/feed')).mine.find(m=>m.uid===shared.uid).reactions.length,0);
-
 // A cook: friends get the graph, the pieces and the notes. The public page gets no notes. A private cook is not there at all.
 const t0=Date.now()-6*3600e3;
 MIKE.db.prepare('INSERT INTO cooks(id,title,started_at,ended_at,rating,outcome) VALUES(1,?,?,?,5,?)').run('Sunday ribs',t0,t0+5*3600e3,'Best yet');
@@ -110,8 +94,10 @@ calls=[];
 const cs=await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'friends'}});assert.equal(cs.visibility,'friends');assert.deepEqual(calls,['POST dad.example.com/bridge/v1/ping']);
 assert.match((await j(MIKE,'/api/cooks/share',{body:{id:99,visibility:'friends'}})).error,/not found/);
 const ref2=await j(DAD,'/api/feed/refresh',{body:{}});const ck=ref2.feed.items.find(i=>i.kind==='cook');
-assert.equal(ck.title,'Sunday ribs');assert.equal(ck.data.pieces[0].name,'Rack 1');assert.ok(!JSON.stringify(ref2).includes('Private test cook'));
-const fullCook=await j(DAD,'/api/feed/item',{body:{friend:fid,kind:'cook',uid:ck.uid}});
+assert.equal(ck.title,'Sunday ribs');assert.ok(ck.data.spark.pit.length>=20&&ck.data.spark.pit.length<=60&&ck.data.spark.meat.length===ck.data.spark.pit.length,'the card carries a small graph');assert.equal(ck.data.pounds,3);
+assert.equal((await j(MIKE,'/api/feed/item',{body:{friend:0,kind:'cook',uid:ck.uid}})).title,'Sunday ribs','your own shared cook opens from your own feed');assert.equal(ck.data.pieces[0].name,'Rack 1');assert.ok(!JSON.stringify(ref2).includes('Private test cook'));
+const fid0=df.friends[0].id;
+const fullCook=await j(DAD,'/api/feed/item',{body:{friend:fid0,kind:'cook',uid:ck.uid}});
 assert.equal(fullCook.notes[0].text,'Spritzed, lid open 1 min');assert.ok(fullCook.rows.length>20&&fullCook.rows.length<=31);assert.equal(fullCook.pieces[0].target,203);assert.equal(fullCook.id,undefined);
 assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404,'a Friends cook is not public');
 await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'public'}});
@@ -119,16 +105,111 @@ const pubCook=await j(MIKE,'/api/public/cooks/'+ck.uid,{pin:false});assert.equal
 assert.deepEqual((await j(MIKE,'/api/public',{pin:false})).cooks.map(c=>c.title),['Sunday ribs']);
 await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'private'}});
 assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404);
-assert.match((await j(DAD,'/api/feed/item',{body:{friend:fid,kind:'cook',uid:ck.uid}})).error,/not shared any more/);
+assert.match((await j(DAD,'/api/feed/item',{body:{friend:fid0,kind:'cook',uid:ck.uid}})).error,/not shared any more/);
 assert.ok(!(await j(DAD,'/api/feed/refresh',{body:{}})).feed.items.some(i=>i.kind==='cook'),'unshared things leave the feed on the next Refresh');
 
 // Ideas for Smoke Book: shared as words only. Nothing is applied anywhere.
 await j(DAD,'/api/ideas',{body:{text:'Show the pellet level on the phone'}});
-assert.ok(!(await j(MIKE,'/api/feed/refresh',{body:{}})).feed.items.length,'a private idea stays home');
+assert.ok(!(await j(MIKE,'/api/feed/refresh',{body:{}})).feed.items.some(i=>i.friend_id),'a private idea stays home');
 const idea=(await j(DAD,'/api/feed')).ideas[0];
 await j(DAD,'/api/ideas',{body:{id:idea.id,text:idea.text,visibility:'friends'}});
-mf=(await j(MIKE,'/api/feed/refresh',{body:{}})).feed;assert.deepEqual(mf.items.map(i=>[i.kind,i.friend,i.data.text]),[['idea','Dad','Show the pellet level on the phone']]);
+mf=(await j(MIKE,'/api/feed/refresh',{body:{}})).feed;assert.deepEqual(mf.items.filter(i=>i.friend_id).map(i=>[i.kind,i.friend,i.data.text]),[['idea','Dad','Show the pellet level on the phone']]);
 assert.match((await j(DAD,'/api/ideas',{body:{text:'x',visibility:'public'}})).error,/only you, or for friends/);
+
+// ---------- profiles, smoke rings, comments and replies ----------
+const settle=async()=>{for(const s of Object.values(SITES)){while(s.jobs.length)await s.jobs.pop();}};
+// A third site: Sam is Mike's friend, but not Dad's.
+const inv3=await j(MIKE,'/api/friends/invite',{body:{name:'Brother'}});
+assert.equal((await j(BRO,'/api/profile',{body:{name:'Sam'}})).name,'Sam');
+await j(BRO,'/api/friends/accept',{body:{code:inv3.code}});
+// Mike fills in his profile and adds a photo. The photo is a small picture anyone with its address can load; nothing else is.
+const prof=await j(MIKE,'/api/profile',{body:{name:'Mike',bio:'  Low  and slow. ',place:'Kansas City',cooker:'Traeger Tailgater'}});
+assert.equal(prof.bio,'Low and slow.');assert.equal(prof.stats.cooks,2);assert.equal(prof.stats.pounds,3);assert.equal(prof.stats.hours,6);assert.equal(prof.stats.longest_hours,5);assert.equal(prof.stats.top_cut,'ribs');assert.equal(prof.stats.recipes,2);
+assert.match((await j(MIKE,'/api/profile',{body:{name:' '}})).error,/Type your name/);
+assert.equal((await call(MIKE,'/api/profile',{body:{bio:'x'},pin:false})).status,401);
+const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+assert.match((await j(MIKE,'/api/profile/photo',{body:{data:'data:text/html;base64,PGI+'}})).error,/JPEG, PNG or WebP/);
+const withPhoto=await j(MIKE,'/api/profile/photo',{body:{data:PNG}});assert.match(withPhoto.photo,/^https:\/\/mike\.example\.com\/profile-photo\/[0-9a-f]{24}\?v=\d+$/);
+{const r=await call(MIKE,new URL(withPhoto.photo).pathname,{pin:false});assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');assert.equal((await r.arrayBuffer()).byteLength,70);}
+assert.equal((await call(MIKE,'/profile-photo/'+'a'.repeat(24),{pin:false})).status,404);
+// Refresh brings the profile along: name, words, photo address and the numbers. Still one request.
+calls=[];
+let dfeed=(await j(DAD,'/api/feed/refresh',{body:{}})).feed;assert.deepEqual(calls,['GET mike.example.com/bridge/v1/feed']);
+const mikeAtDad=dfeed.friends[0];assert.equal(mikeAtDad.photo,withPhoto.photo);assert.equal(mikeAtDad.bio,'Low and slow.');assert.equal(mikeAtDad.place,'Kansas City');assert.equal(mikeAtDad.stats.cooks,2);assert.equal(mikeAtDad.stats.pounds,3);
+assert.equal(dfeed.items.find(i=>i.uid===shared.uid).photo,withPhoto.photo,'posts carry the face');
+assert.equal(dfeed.me.name,'Dad');assert.equal(dfeed.me.stats.cooks,0);assert.equal(dfeed.like,'smoke ring');
+// Dad's own shared idea sits in his own feed as his post.
+assert.deepEqual(dfeed.items.filter(i=>!i.friend_id).map(i=>i.kind),['idea']);
+
+// A smoke ring: one request, and it lives on Mike's site.
+const fid=dfeed.friends[0].id,post={friend:fid,kind:'recipe',uid:shared.uid};
+calls=[];
+let th=await j(DAD,'/api/feed/like',{body:{...post,on:true}});
+assert.deepEqual(calls,['POST mike.example.com/bridge/v1/like']);assert.equal(th.liked,true);assert.deepEqual(th.likes.map(l=>[l.name,l.mine]),[['Dad',true]]);
+await j(DAD,'/api/feed/like',{body:{...post,on:true}});
+assert.equal((await j(DAD,'/api/feed')).items.find(i=>i.uid===shared.uid).liked,true,'remembered without asking again');
+assert.equal((await j(MIKE,'/api/state')).friendsBadge>=1,true);
+mf=await j(MIKE,'/api/feed');assert.equal(mf.new_activity,1);
+let own=mf.items.find(i=>i.uid===shared.uid);assert.equal(own.friend_id,0);assert.equal(own.own_recipe_id,shared.id);assert.deepEqual(own.likes.map(l=>[l.name,l.mine]),[['Dad',false]]);
+assert.equal((await j(MIKE,'/api/feed')).new_activity,0,'seen once it has been shown');
+assert.match((await j(MIKE,'/api/feed/like',{body:{friend:0,kind:'recipe',uid:shared.uid,on:true}})).error,/That one is yours/);
+assert.equal((await call(DAD,'/api/feed/like',{body:{...post,on:true},pin:false})).status,401);
+
+// Comments. Dad writes one; Sam writes one. Sam and Dad are not connected, but both see the whole thread on Mike's post.
+calls=[];
+th=await j(DAD,'/api/feed/comment',{body:{...post,text:'  Bringing   rolls. '}});await settle();
+assert.deepEqual(calls,['POST mike.example.com/bridge/v1/comment'],'nobody else is in the thread yet, so nobody is pinged');
+assert.deepEqual(th.comments.map(c=>[c.name,c.text,c.mine,c.owner,c.parent]),[['Dad','Bringing rolls.',true,false,null]]);
+const dadC=th.comments[0].uid;
+assert.match((await j(DAD,'/api/feed/comment',{body:{...post,text:'   '}})).error,/Type a comment/);
+const sfeed=(await j(BRO,'/api/feed/refresh',{body:{}})).feed,sfid=sfeed.friends[0].id,spost={friend:sfid,kind:'recipe',uid:shared.uid};
+assert.deepEqual(sfeed.items.find(i=>i.uid===shared.uid).comments.map(c=>[c.name,c.mine]),[['Dad',false]]);
+calls=[];
+th=await j(BRO,'/api/feed/comment',{body:{...spost,text:'Save me a plate'}});await settle();
+assert.deepEqual(calls,['POST mike.example.com/bridge/v1/comment','POST dad.example.com/bridge/v1/ping'],'Dad is in the thread, so he gets one small ping from Mike\'s site');
+assert.deepEqual(th.comments.map(c=>c.name),['Dad','Sam']);
+assert.match((await j(DAD,'/api/feed')).friends[0].badge_text,/Mike has a new comment on "Thanksgiving brisket"/);
+// Mike answers Dad on his own post. Dad and Sam are both in the thread, so each gets one ping.
+calls=[];
+th=await j(MIKE,'/api/feed/comment',{body:{friend:0,kind:'recipe',uid:shared.uid,text:'Bring two bags',parent:dadC}});await settle();
+assert.deepEqual(calls.sort(),['POST bro.example.com/bridge/v1/ping','POST dad.example.com/bridge/v1/ping']);
+const mikeC=th.comments.find(c=>c.text==='Bring two bags');assert.equal(mikeC.parent,dadC);assert.equal(mikeC.owner,true);assert.equal(mikeC.mine,true);assert.match(mikeC.photo,/profile-photo/);
+// A reply to a reply joins the same top comment: threads stay one level deep.
+th=await j(DAD,'/api/feed/comment',{body:{...post,text:'Done',parent:mikeC.uid}});await settle();
+assert.equal(th.comments.find(c=>c.text==='Done').parent,dadC);
+assert.match((await j(DAD,'/api/feed/comment',{body:{...post,text:'x',parent:'f'.repeat(24)}})).error,/That comment is gone/);
+// Refresh brings the whole thread, with who said what and whose face.
+dfeed=(await j(DAD,'/api/feed/refresh',{body:{}})).feed;
+const seen=dfeed.items.find(i=>i.uid===shared.uid);
+assert.deepEqual(seen.comments.map(c=>[c.name,c.text,c.mine,c.owner]),[['Dad','Bringing rolls.',true,false],['Sam','Save me a plate',false,false],['Mike','Bring two bags',false,true],['Dad','Done',true,false]]);
+assert.equal(seen.comments[2].photo,withPhoto.photo);assert.equal(seen.data.comments,undefined,'the thread is not doubled inside the post');
+assert.ok(!JSON.stringify(dfeed).includes('bro.example.com'),'a friend of a friend is a name, never an address');
+// Deleting: only your own on a friend's post; the owner can remove any. Replies go with their comment.
+assert.match((await j(BRO,'/api/feed/comment/delete',{body:{...spost,comment:dadC}})).error,/not yours to remove/);
+th=await j(MIKE,'/api/feed/comment/delete',{body:{friend:0,kind:'recipe',uid:shared.uid,comment:th.comments.find(c=>c.name==='Sam').uid}});
+assert.deepEqual(th.comments.map(c=>c.text),['Bringing rolls.','Bring two bags','Done']);
+th=await j(DAD,'/api/feed/comment/delete',{body:{...post,comment:dadC}});assert.deepEqual(th.comments,[]);
+// Taking the smoke ring back.
+th=await j(DAD,'/api/feed/like',{body:{...post,on:false}});assert.equal(th.liked,false);assert.deepEqual(th.likes,[]);
+// Nothing can be said on a thing that is not shared, and a made-up kind is refused.
+assert.equal((await raw('/bridge/v1/like',{method:'POST',body:{kind:'recipe',uid:secret.uid,on:true}})).status,404);
+assert.equal((await raw('/bridge/v1/comment',{method:'POST',body:{kind:'settings',uid:shared.uid,text:'x'}})).status,404);
+// Ideas are posts too: Mike can talk on Dad's idea.
+const ideaPost=(await j(MIKE,'/api/feed/refresh',{body:{}})).feed.items.find(i=>i.kind==='idea');
+th=await j(MIKE,'/api/feed/comment',{body:{friend:ideaPost.friend_id,kind:'idea',uid:ideaPost.uid,text:'Yes please'}});assert.deepEqual(th.comments.map(c=>[c.name,c.mine]),[['Mike',true]]);
+assert.deepEqual((await j(DAD,'/api/feed')).items.find(i=>i.kind==='idea').comments.map(c=>c.text),['Yes please']);
+// A photo address from another site is only kept when it is a plain profile photo address.
+{const row=DAD.db.prepare('SELECT data FROM feed_items WHERE kind=?').get('recipe');assert.ok(row);
+ const real=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({format:1,name:'Mike',profile:{name:'Mike',photo:{uid:'javascript:alert(1)',v:1}},items:[{kind:'recipe',uid:shared.uid,title:'T',at:1,data:{},likes:[{name:'X',photo:'https://evil.example.com/x.png'}],comments:[{uid:'c'.repeat(24),name:'Y',photo:'javascript:alert(1)',text:'hi',at:1},{uid:'nope',text:'dropped'}]}]}),{status:200});
+ const bad=(await j(DAD,'/api/feed/refresh',{body:{}})).feed;globalThis.fetch=real;
+ assert.equal(bad.friends[0].photo,null);const it=bad.items.find(i=>i.uid===shared.uid);assert.equal(it.likes[0].photo,null);assert.equal(it.comments.length,1);assert.equal(it.comments[0].photo,null);
+ await j(DAD,'/api/feed/refresh',{body:{}});}
+// The public page shows the profile, with the numbers only while Mike allows it. It never names friends.
+let pub=await j(MIKE,'/api/public',{pin:false});assert.equal(pub.profile.bio,'Low and slow.');assert.equal(pub.profile.stats.cooks,2);assert.equal(pub.profile.photo,withPhoto.photo);assert.ok(!JSON.stringify(pub).includes('Dad'));
+await j(MIKE,'/api/profile',{body:{public_stats:false}});pub=await j(MIKE,'/api/public',{pin:false});assert.equal(pub.profile.stats,null);assert.equal(pub.name,'Mike');
+// Removing the photo.
+assert.equal((await j(MIKE,'/api/profile/photo',{body:{remove:true}})).photo,null);assert.equal((await call(MIKE,new URL(withPhoto.photo).pathname,{pin:false})).status,404);
+await j(MIKE,'/api/feed/comment',{body:{friend:0,kind:'recipe',uid:shared.uid,text:'Thursday at 3'}});await j(DAD,'/api/feed/comment',{body:{...post,text:'See you then'}});await settle();
 
 // With Mike's public page on and the lock up, the bridge still works for friends and stays shut for everyone else.
 await j(MIKE,'/api/access',{body:{public:true}});
@@ -138,12 +219,13 @@ assert.equal((await j(DAD,'/api/feed/refresh',{body:{}})).friends[0].ok,true);
 
 // A friend's site that is down: Refresh says so plainly and keeps what it had.
 const realFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('down')};
-const down=await j(DAD,'/api/feed/refresh',{body:{}});assert.equal(down.friends[0].ok,false);assert.match(down.friends[0].error,/Could not reach Mike/);assert.equal(down.feed.items.length,1);
+const down=await j(DAD,'/api/feed/refresh',{body:{}});assert.equal(down.friends[0].ok,false);assert.match(down.friends[0].error,/Could not reach Mike/);assert.equal(down.feed.items.filter(i=>i.friend_id).length,1);
 globalThis.fetch=realFetch;
 
 // Remove a friend: their site can no longer read anything, and is told so in plain words.
 const dadRow=(await j(MIKE,'/api/feed')).friends[0];
 await j(MIKE,'/api/friends/remove',{body:{id:dadRow.id}});
+assert.deepEqual((await j(MIKE,'/api/feed')).items.find(i=>i.uid===shared.uid).comments.map(c=>c.text),['Thursday at 3'],'what a removed friend said goes with them');
 const gone=await j(DAD,'/api/feed/refresh',{body:{}});assert.equal(gone.friends[0].ok,false);assert.match(gone.friends[0].error,/no longer has you as a friend/);
 assert.equal((await raw('/bridge/v1/feed')).status,403);
 

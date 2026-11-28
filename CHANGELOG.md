@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.13 — Friends: a real feed, profiles and a stats board
+- **Feed cards.** Each shared cook, recipe or idea is a post: face, name and time on top, the title, a row of numbers (time, pounds, pulled at, rating), a small graph of the cook, then smoke rings and comments. Why: the first Friends page was a list; the owner asked for the layout people know from Strava and Untappd.
+- **Smoke ring, comments and replies.** One like, called a smoke ring, replaces the five stamps. Comments have replies (one level), and can be deleted (your own anywhere, anyone's on your own post). Why: "a like (or our version) and comment section for each thing, replies and everything."
+- **How it connects.** A post's thread lives on the site that owns the post. A friend's ring or comment is one signed request to that site, which answers with the whole thread, so friends of the owner see each other's comments without being connected to each other. People already in a thread get one small ping when a new comment lands. Still nothing in the background: new activity from others shows on Refresh.
+- **Your own posts are in your feed**, so you can read and answer what friends said. Ideas are posts too.
+- **Profiles.** Name, where you cook, what you cook on, a short bio and a photo (cropped square and shrunk in the browser). Edit it under Friends, You, Edit profile.
+- **Stats board and leaderboard.** Cooks, hours cooked, pounds of meat, longest cook, recipes and average rating, counted from the cook log, with your rank among friends. The People tab ranks everyone by any of them. Why: the owner asked for leaderboard style stats.
+- **Public page** shows the photo, bio and (unless switched off) cooks, hours and pounds.
+- The stamps table (`reactions`) from 9.11 is no longer used. 9.11 was never deployed, so there is nothing to move.
+- Tests: `cloud/bridge.test.mjs` now runs three sites (a friend of a friend) and covers rings, comments, replies, deletes, pings, profiles, photos and stats.
+
 ## 9.12 — How it was seasoned
 - **A seasoning section on every recipe.** Rub or seasoning, binder, brine or marinade, injection, spritz or mop, sauce or glaze, when it went on, and a notes box. Fill in what was used and leave the rest empty. The recipe card says "Seasoned with ...". Why: the owner asked for a place to say how the meat was seasoned, on recipe cards and in general.
 - **One flow, in cooking order.** Seasoning is not a block of its own on the page. What it is made of sits in "What you need" under Seasoning, putting it on is step 1 (with when it went on), and spritz and sauce show on the step where they happen. A recipe drafted from a cook no longer repeats the rub in three places. Why: the owner said the seasoning, the list and the steps read as the same thing three times. The three pages that show a recipe now share one piece of code (`cloud/src/recipe-view.js`).
