@@ -61,7 +61,12 @@ window.SmokeReplay = (() => {
     // Three places a cook can come from: this site's own log, a friend's site (f<friend>-<uid>) or this site's public copy (p-<uid>).
     const fr = /^f(\d+)-([0-9a-f]{24})$/.exec(String(id)), pu = /^p-([0-9a-f]{24})$/.exec(String(id));
     const from = fr ? '/api/feed/replay?friend=' + fr[1] + '&uid=' + fr[2] : pu ? '/api/public/replay/' + pu[1] : '/api/replay/' + encodeURIComponent(id);
-    const d = await fetch(from, { cache: 'no-store' }).then(r => r.json());
+    // A private link (s-<token>): the PIN was typed on the public page and is remembered on this device.
+    const sl = /^s-([0-9a-f]{24})$/.exec(String(id));
+    let pin = ''; if (sl) try { pin = localStorage.getItem('sb_share_' + sl[1]) || ''; } catch (e) {}
+    const d = sl ? await fetch('/api/public/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: sl[1], pin, view: 'replay' }) }).then(r => r.json())
+      : await fetch(from, { cache: 'no-store' }).then(r => r.json());
+    if (sl && d && d.pin) { location.replace('/public#s-' + sl[1]); await new Promise(() => {}); }
     if (!d || d.error || !d.cook) throw d || {};
     F = d; rowT = d.rows.map(r => Date.parse(r[0])); S = {};
     const put = (dev, ch, t, v) => { const s = S[key(dev, ch)] ??= { t: [], v: [] }; s.t.push(t); s.v.push(v); };

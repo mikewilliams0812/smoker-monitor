@@ -180,6 +180,7 @@ function postHtml(i){
    ${own?`<span class="act" aria-label="${n} ${esc(ring)}${n===1?'':'s'}">${I.ring}${n} ${esc(ring)}${n===1?'':'s'}</span>`:`<button class="act ${i.liked?'on':''}" type="button" data-like aria-pressed="${!!i.liked}">${I.ring}Smoke ring${n?' · '+n:''}</button>`}
    <button class="act" type="button" data-focus>${I.talk}Comment${nc?' · '+nc:''}</button>
    ${i.kind==='recipe'&&!own?(i.saved_recipe_id?`<a class="act" href="/cookbook#recipe-${i.saved_recipe_id}">${I.save}Saved</a>`:`<a class="act" href="${open}">${I.save}Save</a>`):open?`<a class="act" href="${open}">${I.open}Open</a>`:''}
+   ${own&&(i.own_cook_id||i.own_recipe_id)?`<a class="act" href="#share-${i.kind}-${i.own_cook_id||i.own_recipe_id}">Share</a>`:''}
   </div>
   ${threadHtml(i)}</article>`;
 }
@@ -231,13 +232,55 @@ async function postPage(){
  if(!F)F=await get('/api/feed');
  $('#app').innerHTML=topBar(true)+`<h1>Post</h1><div class="note" id="say" hidden></div>
  <div class="sec"><h2>Share a cook</h2>
-  <div class="picklist">${F.cooks.length?F.cooks.map(c=>`<div class="line"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?'':' · cooking now'}</div></div>${segHtml(c)}</div>`).join(''):'<div class="muted" style="padding:12px">No cooks yet.</div>'}</div>
+  <div class="picklist">${F.cooks.length?F.cooks.map(c=>`<div class="line"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?'':' · cooking now'} · <a href="#share-cook-${c.id}" aria-label="Share ${esc(c.title)}">Share</a></div></div>${segHtml(c)}</div>`).join(''):'<div class="muted" style="padding:12px">No cooks yet.</div>'}</div>
   <label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" id="autoshare" ${F.me.share_cooks!=='private'?'checked':''} style="width:22px;height:22px;flex:none"><span class="small">Post new cooks to friends when they end</span></label>
-  <div class="small muted">Friends see the graph, the pieces and your notes. Public also puts the graph on your public page, without the notes. Recipes are shared from the <a href="/cookbook">Cookbook</a>.</div></div>
+  <div class="small muted">Friends see the graph, the pieces and your notes. Public also puts the graph on your public page, without the notes. Share gives you a link to send, or a private link with a PIN. Recipes are shared from the <a href="/cookbook">Cookbook</a>.</div></div>
  <div class="sec"><h2>Idea for Smoke Book</h2>
   <form class="form" id="ideaform"><textarea class="field" id="idea" rows="2" maxlength="1000" placeholder="What should the app do next?" aria-label="New idea"></textarea><div class="row"><button class="btn" type="submit">${I.plus}Add idea</button></div></form>
   ${F.ideas.length?`<div class="picklist">${F.ideas.map(i=>`<div class="line"><div class="small" style="flex:1;overflow-wrap:anywhere">${esc(i.text)}</div><span class="seg" role="group" aria-label="Who can see this idea" data-ideaseg="${i.id}"><button type="button" data-v="private" aria-pressed="${i.visibility==='private'}">Private</button><button type="button" data-v="friends" aria-pressed="${i.visibility==='friends'}">Friends</button></span><button class="linkbtn" data-idea-del="${i.id}" aria-label="Delete this idea">Delete</button></div>`).join('')}</div>`:''}
   <div class="small muted">Ideas marked Friends become posts the others can talk about. Nothing changes anyone's app on its own.</div></div>`;
+}
+// Share one cook or one recipe: with friends, with anyone (a public link), or with one person (a private link and a PIN).
+let SH=null;
+const shareUrl=p=>location.origin+p;
+async function sendOut(title,text,url,btn){
+ try{if(navigator.share){await navigator.share({title,text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ const all=text?text+'\n'+url:url,was=btn.textContent;
+ try{await navigator.clipboard.writeText(all);btn.textContent='Copied'}catch{prompt('Copy this',all)}
+ setTimeout(()=>{if(btn.isConnected)btn.textContent=was},2500);
+}
+async function sharePage(kind,id,msg){
+ const d=SH=await get('/api/share?kind='+kind+'&id='+id);if(d.error)throw d;
+ const v=d.visibility,word=kind==='cook'?'cook':'recipe',pub=v==='public',fr=v!=='private';
+ const plink=pub?shareUrl('/public#'+(kind==='cook'?'c-':'r-')+d.uid):'',slink=d.link?shareUrl('/public#s-'+d.link.token):'';
+ $('#app').innerHTML=topBar(kind==='cook'?'#post':true)+`<h1>Share</h1><div class="muted">${esc(d.title)}</div><div class="note" id="say" hidden></div>
+ <div class="sec"><h2>Friends</h2><div class="small muted">Posts it to your friends' feeds. They see everything: the graph, your notes and the reviews.</div>
+  <label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" data-share="friends" ${fr?'checked':''} ${pub?'disabled':''} style="width:22px;height:22px;flex:none"><span>${pub?'On (public things are always shared with friends)':'Share with friends'}</span></label></div>
+ <div class="sec"><h2>Public link</h2><div class="small muted">Anyone with the link can see this ${word}. It also shows on your public page.${kind==='cook'?' Notes and the AI review stay off unless you switch them on.':''}</div>
+  ${pub?`<div class="code" style="overflow-wrap:anywhere">${esc(plink)}</div>
+   <div class="row"><button class="btn go" type="button" data-send="public">Share link</button><button class="btn" type="button" data-copy="${esc(plink)}">Copy link</button></div>
+   ${kind==='cook'?`<label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" data-share="detail" ${d.detail?'checked':''} style="width:22px;height:22px;flex:none"><span>Include my notes and the AI review</span></label>`:''}
+   <div class="row"><button class="btn quiet" type="button" data-share="unpublic">Stop sharing publicly</button></div>`
+  :`<div class="row"><button class="btn" type="button" data-share="public">Make it public and get a link</button></div>`}</div>
+ <div class="sec"><h2>Private link with a PIN</h2><div class="small muted">For one person or a few, with no Smoke Book of their own. They open the link and type the PIN. They see what a friend sees, for this ${word} only.</div>
+  ${d.link?`<div class="code" style="overflow-wrap:anywhere">${esc(slink)}</div><div>PIN <b style="font-size:22px;letter-spacing:.15em">${esc(d.link.pin)}</b></div>
+   <div class="small muted">${d.link.opens?'Opened '+d.link.opens+' time'+(d.link.opens>1?'s':'')+', last '+ago(d.link.opened_at)+'.':'Not opened yet.'}</div>
+   <div class="row"><button class="btn go" type="button" data-send="pin">Share link and PIN</button><button class="btn" type="button" data-copy="${esc(slink+'\nPIN: '+d.link.pin)}">Copy both</button></div>
+   <div class="row"><button class="btn quiet" type="button" data-share="unlink">Turn this link off</button></div>`
+  :`<div class="row"><button class="btn" type="button" data-share="link">Make a private link</button></div>`}</div>`;
+ if(msg)say(msg);window.scrollTo(0,0);
+}
+async function shareAct(b){
+ const d=SH,act=b.dataset.share,vis=async v=>d.kind==='cook'?post('/api/cooks/share',{id:d.id,visibility:v}):post('/api/recipes/visibility',{id:d.id,visibility:v});
+ let o,msg='';
+ if(act==='friends'){o=await vis(b.checked?'friends':'private');msg=b.checked?'Posted for friends. They see it the next time they press Refresh.':'Only you can see it now.'}
+ else if(act==='public'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to make it public';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='Make it public and get a link'}},4000);return}o=await vis('public');msg='Public. The link is ready to send.'}
+ else if(act==='unpublic'){o=await vis('friends');msg='Not public any more. Friends still see it.'}
+ else if(act==='detail'){o=await post('/api/cooks/share',{id:d.id,visibility:'public',detail:b.checked});msg=b.checked?'Your notes and the AI review now show on the public copy.':'Notes and the AI review are hidden from the public copy.'}
+ else if(act==='link'){o=await post('/api/share/link',{kind:d.kind,id:d.id});msg='Link made. Send the link and the PIN.'}
+ else if(act==='unlink'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to turn it off';return}o=await post('/api/share/link/remove',{kind:d.kind,id:d.id});msg='That link no longer works.'}
+ if(o&&o.error){say(o.error,1);if(b.type==='checkbox')b.checked=!b.checked;return}
+ F=null;return sharePage(d.kind,d.id,msg);
 }
 async function editPage(){
  if(!F)F=await get('/api/feed');
@@ -303,6 +346,9 @@ document.addEventListener('click',async e=>{
  if(i&&b.hasAttribute('data-unreply')){REPLY.delete(keyOf(i));return redraw(keyOf(i))}
  if(i&&b.dataset.delc){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';return}return act(i,await post('/api/feed/comment/delete',{...ref,comment:b.dataset.delc}))}
  if(b.dataset.board){BOARD=b.dataset.board;return peoplePage()}
+ if(b.dataset.share&&b.tagName==='BUTTON')return shareAct(b);
+ if(b.dataset.copy){const was=b.textContent;try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied'}catch{prompt('Copy this',b.dataset.copy)}setTimeout(()=>{if(b.isConnected)b.textContent=was},2500);return}
+ if(b.dataset.send&&SH){const d=SH,who=d.by||'A friend',w=d.kind==='cook'?'cook':'recipe';return b.dataset.send==='pin'?sendOut(d.title,who+' shared a '+w+' with you on Smoke Book: '+d.title+'. PIN: '+d.link.pin,shareUrl('/public#s-'+d.link.token),b):sendOut(d.title,'',shareUrl('/public#'+(d.kind==='cook'?'c-':'r-')+d.uid),b)}
  if(b.dataset.guy){const o=await post('/api/profile',{avatar:+b.dataset.guy});return o.error?say(o.error,1):again()}
  const seg=b.closest('[data-seg]');
  if(seg&&b.dataset.v){const v=b.dataset.v;if(b.getAttribute('aria-pressed')==='true')return;
@@ -328,6 +374,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('change',async e=>{
  const s=e.target;
+ if(s.dataset.share)return shareAct(s);
  if(s.id==='autoshare'){const o=await post('/api/profile',{share_cooks:s.checked?'friends':'private'});if(o.error)return say(o.error,1);F.me.share_cooks=o.share_cooks;return say(s.checked?'New cooks will post to friends when they end.':'New cooks stay private until you share them.')}
  if(s.id==='photofile'&&s.files[0]){say('Saving your photo…');try{const o=await post('/api/profile/photo',{data:await squarePhoto(s.files[0])});if(o.error)return say(o.error,1);again('Photo saved. Friends see it the next time they press Refresh.')}catch{say('That photo could not be read. Try another one.',1)}}
 });
@@ -387,7 +434,8 @@ function graph(gr){
 }
 function fail(e){$('#app').innerHTML=topBar(true)+`<div class="note" data-bad>${esc(e&&e.error||'Could not reach Smoke Book. Check the connection and try again.')}</div>`}
 function route(){
- const h=location.hash,m=/^#(recipe|cook)-(\d+)-([0-9a-f]{24})$/.exec(h),p=/^#person-(\d+)$/.exec(h);
+ const h=location.hash,m=/^#(recipe|cook)-(\d+)-([0-9a-f]{24})$/.exec(h),p=/^#person-(\d+)$/.exec(h),sh=/^#share-(cook|recipe)-(\d+)$/.exec(h);
+ if(sh)return sharePage(sh[1],+sh[2]).catch(fail);
  return (m?(m[1]==='recipe'?recipe:cook)(+m[2],m[3]):p?personPage(+p[1]):h==='#you'?youPage():h==='#edit'?editPage():h==='#post'?postPage():h==='#people'?peoplePage():feedPage()).catch(fail);
 }
 window.addEventListener('hashchange',route);route();

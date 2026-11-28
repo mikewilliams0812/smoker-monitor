@@ -441,8 +441,9 @@ export default {
       if (p === '/public') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/api/public') { await ensureSchema(env); return json(await publicBook(req, env)); }
       if (p.startsWith('/api/public/recipes/')) { await ensureSchema(env); const r = await publicRecipe(env, p.slice(20)); return json(r || { error: 'That recipe is not public.' }, r ? 200 : 404); }
+      if (p === '/api/public/share' && req.method === 'POST') { await ensureSchema(env); const b = await req.json().catch(() => ({})); const o = await openShareLink(env, String(b.token || ''), b.pin, b.view); return json(o.body, o.status); }
       if (p.startsWith('/api/public/replay/')) { await ensureSchema(env); const c = await publicReplay(env, p.slice(19)); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
-      if (p.startsWith('/api/public/cooks/')) { await ensureSchema(env); const c = await sharedCook(env, p.slice(18), ['public'], false); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
+      if (p.startsWith('/api/public/cooks/')) { await ensureSchema(env); const c = await sharedCook(env, p.slice(18), ['public'], 'detail'); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
       if (p.startsWith('/bridge/')) return bridgeRoute(req, env, url, ctx);
       if (p === '/api/unlock' && req.method === 'POST') { await ensureSchema(env); return unlockDevice(req, env, (await req.json().catch(() => ({}))).pin); }
       if (p === '/api/lock' && req.method === 'POST') return lockDevice(req);
@@ -475,6 +476,7 @@ export default {
       if (p === '/api/feed' && req.method === 'GET') { await ensureSchema(env); return json(await feedView(env, url.origin)); }
       if (p === '/api/profile' && req.method === 'GET') { await ensureSchema(env); return json(await myProfile(env, url.origin)); }
       if (p === '/api/feed/replay' && req.method === 'GET') { await ensureSchema(env); try { return json(await feedReplay(env, Number(url.searchParams.get('friend')), url.searchParams.get('uid'))); } catch (e) { if (dbLimit(e)) throw e; return json({ error: e.message }, 400); } }
+      if (p === '/api/share' && req.method === 'GET') { await ensureSchema(env); try { return json(await shareState(env, url.searchParams.get('kind'), Number(url.searchParams.get('id')))); } catch (e) { if (dbLimit(e)) throw e; return json({ error: e.message }, 400); } }
       if (p === '/api/feed/badge' && req.method === 'GET') { await ensureSchema(env); return json({ badge: await friendBadge(env) }); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
@@ -530,7 +532,9 @@ export default {
           if (p === '/api/recipes/photo') return json(await saveRecipePhoto(env,Number(body.id),body.data));
           if (p === '/api/recipes/profile') return json(await cookbookProfile(env,{name:body.name}));
         } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
-        if (p.startsWith('/api/feed/') || p.startsWith('/api/friends/') || p.startsWith('/api/ideas') || p.startsWith('/api/profile') || p === '/api/cooks/share') { try {
+        if (p.startsWith('/api/feed/') || p.startsWith('/api/friends/') || p.startsWith('/api/ideas') || p.startsWith('/api/profile') || p === '/api/cooks/share' || p.startsWith('/api/share/')) { try {
+          if (p === '/api/share/link') return json(await createShareLink(env,body.kind,Number(body.id)));
+          if (p === '/api/share/link/remove') return json(await removeShareLink(env,body.kind,Number(body.id)));
           if (p === '/api/feed/refresh') return json(await refreshFeed(env,url.origin));
           if (p === '/api/feed/item') return json(await feedItem(env,Number(body.friend),body.kind,body.uid));
           if (p === '/api/feed/save') return json(await saveFromFriend(env,Number(body.friend),body.uid));
@@ -542,7 +546,7 @@ export default {
           if (p === '/api/friends/invite') return json(await inviteFriend(env,url.origin,body.name));
           if (p === '/api/friends/accept') return json(await acceptInvite(env,url.origin,body.code));
           if (p === '/api/friends/remove') return json(await removeFriend(env,Number(body.id)));
-          if (p === '/api/cooks/share') { const was=(await env.DB.prepare('SELECT visibility FROM cook_shares WHERE cook_id=?').bind(Number(body.id)).first())?.visibility||'private'; const out=await setCookShare(env,Number(body.id),body.visibility); if(was==='private'&&out.visibility!=='private')tell('shared a cook: '+out.title); return json(out); }
+          if (p === '/api/cooks/share') { const was=(await env.DB.prepare('SELECT visibility FROM cook_shares WHERE cook_id=?').bind(Number(body.id)).first())?.visibility||'private'; const out=await setCookShare(env,Number(body.id),body.visibility,body.detail); if(was==='private'&&out.visibility!=='private')tell('shared a cook: '+out.title); return json(out); }
           if (p === '/api/ideas') { const was=body.id==null?'private':(await env.DB.prepare('SELECT visibility FROM ideas WHERE id=?').bind(Number(body.id)).first())?.visibility; const out=await saveIdea(env,{id:body.id==null?null:Number(body.id),text:body.text,visibility:body.visibility}); if(was==='private'&&out.visibility==='friends')tell('shared an idea for Smoke Book'); return json(out); }
           if (p === '/api/ideas/delete') { await env.DB.prepare('DELETE FROM ideas WHERE id=?').bind(Number(body.id)).run(); return json({ok:true}); }
         } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }

@@ -56,36 +56,64 @@ async function list(){
  const s=$('#q');if(s)s.oninput=e=>{q=e.target.value;const p=e.target.selectionStart;list().then(()=>{const n=$('#q');n.focus();n.setSelectionRange(p,p)})};
  wire();
 }
-async function recipe(uid){
+// Share: the phone's own share sheet when it has one, otherwise the link is copied.
+async function shareIt(title,btn){
+ const url=location.href;
+ try{if(navigator.share){await navigator.share({title,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(url);btn.textContent='Link copied'}catch{prompt('Copy this link',url)}
+ setTimeout(()=>{if(btn.isConnected)btn.textContent='Share'},2500);
+}
+const shareBtn=on=>on?`<div class="row"><button class="btn" type="button" id="share">Share</button></div>`:'';
+async function recipe(uid,got){
  if(!BOOK)BOOK=await get('/api/public');
- const d=await get('/api/public/recipes/'+encodeURIComponent(uid)),r=d.recipe,m=r.meta||{},temps=d.card.cook_temps||[];
+ const d=got||await get('/api/public/recipes/'+encodeURIComponent(uid)),r=d.recipe,m=r.meta||{},temps=d.card.cook_temps||[];
  const meta=[['Prep',dur(m.prep_min)],['Cook',dur(d.card.cook_min)],['Rest',dur(m.rest_min)],['Cooking temp',temps.length?temps.map(t=>Math.round(t)+'°').join(' then '):''],['Doneness',m.doneness],['Pellets',m.pellets],['Feeds',m.feeds]].filter(x=>x[1]);
  document.title=d.title+' · Smoke Book';
  $('#app').innerHTML=head(true)+`
  <div class="hero">${d.photo?`<div class="ph" ${photo(d)}></div>`:''}<div class="in"><h1>${esc(d.title)}</h1>
   <div class="small muted">${r.by?'By '+esc(r.by)+' · ':''}Version ${d.version}${d.cooks.length?` · From ${d.cooks.length} real cook${d.cooks.length>1?'s':''}`:''}</div>
   ${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
-  <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div></div></div>
+  <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>${shareBtn(!got)}</div></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
  ${recipeFlow(r,s=>s.cooker==='Smoker'&&s.cook_temp!=null?`<div class="dial">That is the real temperature at the grate. Many smokers run hotter or cooler than the dial says.</div>`:'')}
  ${d.graph?`<div class="sec"><h2>The cook behind it</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
  ${d.cooks.length?`<div class="sec"><h2>Cooks behind this recipe</h2><div>${d.cooks.map(c=>`<div class="cooklink"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):''}</div></div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></div>`).join('')}</div></div>`:''}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
- window.scrollTo(0,0);wire();if(d.graph)graph(d.graph);
+ window.scrollTo(0,0);wire();if(d.graph)graph(d.graph);const sb=$('#share');if(sb)sb.onclick=()=>shareIt(d.title,sb);
 }
-async function cook(uid){
+// token is set when the cook came through a private link: the full view then opens through that link too.
+async function cook(uid,got,token){
  if(!BOOK)BOOK=await get('/api/public');
- const d=await get('/api/public/cooks/'+encodeURIComponent(uid));
+ const d=got||await get('/api/public/cooks/'+encodeURIComponent(uid));
  document.title=d.title+' · Smoke Book';
  $('#app').innerHTML=head(true)+`
  <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
   ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}
-  ${d.ended_at?`<div class="row"><a class="btn go" href="${(()=>{let ph=false;try{ph=matchMedia('(max-width:700px)').matches}catch{}return (ph?'/phone':'/')+'?cook=p-'+esc(uid)})()}">See the full cook</a></div><div class="small muted">Scrub through the whole cook, reading by reading.</div>`:''}</div></div>
+  ${d.ended_at?`<div class="row"><a class="btn go" href="${(()=>{let ph=false;try{ph=matchMedia('(max-width:700px)').matches}catch{}return (ph?'/phone':'/')+'?cook='+(token?'s-'+esc(token):'p-'+esc(uid))})()}">See the full cook</a>${got?'':'<button class="btn" type="button" id="share">Share</button>'}</div><div class="small muted">Scrub through the whole cook, reading by reading.</div>`:''}</div></div>
  ${d.rows.length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
  ${d.pieces.length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
+ ${(d.notes||[]).length?`<div class="sec"><h2>Notes along the way</h2><div>${d.notes.map(n=>`<div class="cooklink" style="justify-content:flex-start;align-items:baseline;gap:10px"><span class="small muted" style="white-space:nowrap">${new Date(n.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span><span>${esc(n.text)}</span></div>`).join('')}</div></div>`:''}
  ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
- window.scrollTo(0,0);wire();if(d.rows.length>2)graph(d);
+ window.scrollTo(0,0);wire();if(d.rows.length>2)graph(d);const sb=$('#share');if(sb)sb.onclick=()=>shareIt(d.title,sb);
+}
+// A private link: #s-<token>. Ask for the PIN that came with it once; this device remembers it.
+async function shared(token,msg){
+ const key='sb_share_'+token;let pin='';try{pin=localStorage.getItem(key)||''}catch{}
+ if(pin){
+  const r=await fetch('/api/public/share',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,pin})}),d=await r.json().catch(()=>({}));
+  if(r.ok)return d.kind==='recipe'?recipe(null,d):cook(null,d,token);
+  try{localStorage.removeItem(key)}catch{}
+  if(!d.pin)throw d;
+  msg=d.error+(d.tries_left?' '+d.tries_left+' tr'+(d.tries_left>1?'ies':'y')+' left before a wait.':'');
+ }
+ document.title='Shared with you · Smoke Book';
+ $('#app').innerHTML=`<div class="hero"><form class="in" id="sharepin"><h1>Shared with you</h1><div class="muted">Enter the PIN that came with this link.</div>
+  <input class="field" id="spin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="PIN" style="font-size:22px;letter-spacing:.2em;text-align:center;max-width:220px">
+  <div class="note" id="spsay" ${msg?'':'hidden'} data-bad>${esc(msg||'')}</div>
+  <div class="row"><button class="btn go" type="submit">Open</button></div></form></div>`;
+ $('#spin').focus();
+ $('#sharepin').onsubmit=e=>{e.preventDefault();const v=$('#spin').value.trim();if(!v)return;try{localStorage.setItem(key,v)}catch{}shared(token).catch(fail)};
 }
 function graph(gr){
  const rows=gr.rows,cols=['#8E9A5A','#C9672F','#C9A13B','#ECE6D6'],keys=['c1','c2','c3','c4'].filter(k=>rows.some(r=>r[k]!=null));if(!keys.length)return;
@@ -112,6 +140,6 @@ function pin(){
   const m=$('#pinsay');m.hidden=false;m.textContent=(j.error||'That did not work.')+(j.tries_left?' '+j.tries_left+' tr'+(j.tries_left>1?'ies':'y')+' left before a wait.':'');$('#pinin').value='';$('#pinin').focus()};
 }
 function fail(e){$('#app').innerHTML=`<div class="top"><a class="pillbtn" href="#">${I.back}Cookbook</a></div><div class="note" data-bad>${esc(e&&e.error||'Could not reach Smoke Book. Check the connection and try again.')}</div>`}
-function route(){const m=/^#(r|c)-([0-9a-f]+)$/.exec(location.hash);return (m?(m[1]==='r'?recipe:cook)(m[2]):list()).catch(fail)}
+function route(){const m=/^#(r|c|s)-([0-9a-f]+)$/.exec(location.hash);return (m?(m[1]==='r'?recipe:m[1]==='s'?shared:cook)(m[2]):list()).catch(fail)}
 window.addEventListener('hashchange',route);route();
 </script></body></html>

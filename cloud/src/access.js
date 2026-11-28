@@ -72,7 +72,7 @@ async function accessGate(req, env, p) {
   if (!(await accessState(env)).access.public) return null;
   if (sameText(req.headers.get('x-pin') ?? '', env.ADMIN_PIN) || await deviceOk(req, env)) return null;
   // A public cook opened in the full Past Cook view: the page itself is let through. It can read only /api/public/replay.
-  if ((p === '/' || p === '/phone') && /[?&]cook=p-[0-9a-f]{24}(&|$)/.test(new URL(req.url).search)) return null;
+  if ((p === '/' || p === '/phone') && /[?&]cook=[ps]-[0-9a-f]{24}(&|$)/.test(new URL(req.url).search)) return null;
   if (p === '/') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
   if (ACCESS_PAGES.has(p)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
   return json({ error: 'This Smoke Book is locked. Open it and enter the PIN.', locked: true }, 401);
@@ -87,8 +87,11 @@ async function publicBook(req, env) {
 }
 async function publicRecipe(env, uid) {
   const row = await env.DB.prepare("SELECT id FROM recipes WHERE uid=? AND visibility='public'").bind(String(uid)).first();
-  if (!row) return null;
-  const r = await getRecipe(env, row.id);
+  return row ? recipePublicBody(env, row.id) : null;
+}
+// A recipe as a visitor sees it: the page of the book, with no database ids and no dial settings.
+async function recipePublicBody(env, id) {
+  const r = await getRecipe(env, id);
   if (!r) return null;
   // The graph of the newest cook behind it, thinned to one point every 10 minutes: temperatures only.
   let graph = null;

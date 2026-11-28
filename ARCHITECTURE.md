@@ -259,6 +259,9 @@ A finished cook is shown by the same code that shows a live one. Nothing has a s
 ### Somebody else's cook in the same view
 The replay engine can load a cook from three places (`SmokeReplay.load`): this site's log (`/api/replay/12`), a friend's site (`f<friend>-<uid>`, through `/api/feed/replay`, which makes one signed call to `/bridge/v1/replay/<uid>` on the owner's site) and this site's public copy (`p-<uid>`, `/api/public/replay/<uid>`). The last two come back with a `shared` object (`{kind, name, back, home}`), and the dashboard and phone read it as `SH`: no note bar, no saves, the owner's review shown read only, and for `kind: 'public'` no app menu. `sharedReplay` in `cloud/src/bridge.js` builds the body (format 2): ids renumbered, device ids replaced, settings cut down; the public copy also drops notes, the log and the AI review. `cleanReplay` rebuilds whatever another site sent before a page draws it. The Friends page opens full by default and remembers "Simple view" per device (`sb_cookview`); the public page opens the short summary first.
 
+### Sharing one cook or recipe
+The Share page lives in `cloud/src/feed.html` (`sharePage`, `#share-cook-<id>` / `#share-recipe-<id>`), fed by `GET /api/share` (`shareState` in `cloud/src/bridge.js`). Three ways out: Friends (the existing visibility), a public link (`/public#c-<uid>` or `#r-<uid>`; for cooks `cook_shares.detail` switches notes and the AI review on for the public copy) and a private link with a PIN (`share_links`: `createShareLink`, `removeShareLink`, `openShareLink`). A visitor's page reads a private link only through `POST /api/public/share` with the token and PIN; `view: 'replay'` returns the whole cook for the Past Cook view (`s-<token>` in `SmokeReplay.load`). The gate lets `/?cook=s-<token>` through the same way as `p-<uid>`.
+
 ## Cookbook
 
 `cloud/src/recipes.js` and the page `cloud/src/cookbook.html` (`/cookbook`, with `#recipe-ID`, `#recipe-ID-vN`, `#edit-ID`, `#new`).
