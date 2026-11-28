@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.7 — The Connect box (MEATER and FireBoard accounts)
+- **Sign in on the Thermometers page.** MEATER (cloud) and FireBoard now have a small form: a name, the account email and password, Connect. The probes show under Connected within a minute and work like any other thermometer. Why: the owner asked how he would add a MEATER himself, and wanted keys entered in the app and stored safely, without a trip to Cloudflare or Claude.
+- **What is kept.** The password is used once and thrown away. Only the sign-in token is stored, encrypted with a new `VAULT_KEY` secret, and it is never sent to a browser, the log or Claude. Setting `VAULT_KEY` is a one-time step in Cloudflare; until then the page shows the steps. Why: the repo is public and the database is not a safe place for a readable token.
+- **Polite to the brands.** One read a minute, and a five minute rest after any failure. A probe that has gone quiet is left out, so it shows Idle, never an old number as new.
+- **Accounts** is its own card under Connected, with Remove. Removing deletes the token.
+- Both are **Ready, not Tested**: built from each brand's published guide, with nobody's real MEATER or FireBoard behind it yet.
+- `ingest` was split so an account and an address share one path (`ingestBody`).
+- New test: `node cloud/connect.test.mjs`.
+
 ## 9.6 — Green Mountain Grills (guide only)
 - `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
 - **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0), through a full fire. Grill temp, food probe and set temp matched the Green Mountain app to the degree; start-up, running, cool-down and off all read correctly; the low-pellet warning showed once with an empty hopper.
