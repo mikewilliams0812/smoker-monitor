@@ -51,6 +51,7 @@ ol time{color:var(--muted);font-variant-numeric:tabular-nums}
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
 mountSmokeShell('history');
+document.querySelector('h1').insertAdjacentHTML('beforeend',smokeInfo('pastCooks'));
 const $=s=>document.querySelector(s);
 const day=t=>new Date(t).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'});
 const tm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
