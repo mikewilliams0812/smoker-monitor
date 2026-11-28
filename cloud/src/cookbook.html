@@ -127,9 +127,21 @@ async function list(){
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:'Not cooked yet'}${r.cook_min?' · '+dur(r.cook_min):''}</div>
    ${fromLine(r.origin)}<div class="small muted">${VIS[r.visibility]||''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
  :`<div class="sec"><h2>No recipes yet</h2><div>A recipe is how to do a cook again. Open a finished cook in <a href="/cooks">Past cooks</a> and build one from it, or start a blank one here.</div></div>`}
+ <div class="sec" id="pubsec" hidden></div>
  <div class="note" id="say" hidden></div>`;
+ publicBox();
  $$('[data-m]').forEach(b=>b.onclick=()=>{fM=b.dataset.m;list()});$$('[data-p]').forEach(b=>b.onclick=()=>{fP=b.dataset.p;list()});
  const s=$('#q');if(s)s.oninput=e=>{q=e.target.value;const p=e.target.selectionStart;list().then(()=>{const n=$('#q');n.focus();n.setSelectionRange(p,p)})};
+}
+
+// The public page: what anyone sees at this address. Off until it is turned on here, and it needs a PIN set in Cloudflare.
+async function publicBox(){
+ let a;try{a=await get('/api/access')}catch{return}
+ const box=$('#pubsec');if(!box)return;const n=ALL.filter(r=>r.visibility==='public').length;box.hidden=false;
+ box.innerHTML=`<h2>Your public page</h2><div>${a.public?'On. Anyone who opens this address sees your public recipes and nothing else. The lock on that page asks for your PIN and then remembers the device.':'Off. Everyone who opens this address sees the whole app, the way it has always been.'}</div>
+  <div class="small muted">${n} recipe${n===1?' is':'s are'} marked Public.${a.pin_set?'':' A PIN has to be set in Cloudflare (ADMIN_PIN) before this can be turned on.'}</div>
+  <div class="row"><a class="btn" href="/public">See the public view</a><button class="btn ${a.public?'':'go'}" id="pubon" ${a.pin_set||a.public?'':'disabled'}>${a.public?'Turn the public page off':'Turn the public page on'}</button></div>`;
+ $('#pubon').onclick=async()=>{const o=await post('/api/access',{public:!a.public});if(o.error)return say(o.error,1);publicBox();say(o.public?'The public page is on. Have your PIN ready: other devices will ask for it once.':'The public page is off.')};
 }
 
 async function recipe(id,version){

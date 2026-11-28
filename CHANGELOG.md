@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.10 — Public page, with a lock
+- **A public page.** `/public` shows the recipes marked Public and nothing else: no cooks list, no live temperatures, no settings. Each recipe shows its steps, what you need, and the graph of the cook behind it (temperatures only). Why: the owner wants the site's address to show his public recipes to anyone.
+- **It can be the front page.** The cookbook has a "Your public page" box with one switch. Off (the default) changes nothing. On: a visitor who opens the address sees the public page, every app page sends them there, and the data routes answer "locked". It can only be turned on when a PIN is set in Cloudflare (`ADMIN_PIN`).
+- **The lock.** The lock in the top right of the public page asks for the PIN once, then that device goes straight into the app every time (a signed, HTTP-only cookie, kept about 13 months). A remembered device is not asked for the PIN again when it saves things. Changing the PIN signs every device out.
+- **Wrong tries.** Five wrong PINs in a row start a wait: 5 minutes, then 30, then 6 hours each time after. Devices already in are not affected. It is written to the cook log. A longer PIN is safer than four digits.
+- **Back to the public view.** "Public view" sits at the bottom left of the desktop menu, as a phone tile, and in the cookbook.
+- **Not locked, on purpose:** thermometer senders (`/ingest/<token>`) and the Claude connector (`/mcp/<token>`) have their own tokens. Recipe photos are reachable by a long random address.
+- New test: `node cloud/access.test.mjs`.
+
 ## 9.9 — Cookbook
 - **A cookbook of your own cooks.** New page `/cookbook` (menu line "Cookbook" on the desktop, a Cookbook tile on the phone). A recipe is how to do a cook again: a numbers row, what you need, and numbered steps with badges for the cooker, the real cooking temperature, the meat temperature that triggers the step, and the time. Why: the owner wants his own step-by-step methods written down from real cooks, to repeat them and later to share them.
 - **Built from a cook.** `POST /api/recipes/from-cook` drafts a recipe from a saved cook with plain math: the pieces, the setting changes with what the pit really ran at, the wrap and pull marks, and the notes as "From the cook" tips. No AI call. Claude can then improve it through the connector (`recipe_from_cook`, `save_recipe`).

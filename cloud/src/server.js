@@ -419,6 +419,13 @@ export default {
     if (env.TIMEZONE) TZ = env.TIMEZONE;
     const url = new URL(req.url); const p = url.pathname;
     try {
+      const blocked = await accessGate(req, env, p); if (blocked) return blocked;
+      if (p === '/public') return new Response(PUBLIC_HTML, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+      if (p === '/api/public') { await ensureSchema(env); return json(await publicBook(req, env)); }
+      if (p.startsWith('/api/public/recipes/')) { await ensureSchema(env); const r = await publicRecipe(env, p.slice(20)); return json(r || { error: 'That recipe is not public.' }, r ? 200 : 404); }
+      if (p === '/api/unlock' && req.method === 'POST') { await ensureSchema(env); return unlockDevice(req, env, (await req.json().catch(() => ({}))).pin); }
+      if (p === '/api/lock' && req.method === 'POST') return lockDevice(req);
+      if (p === '/api/access' && req.method === 'GET') { await ensureSchema(env); return json({ public: !!(await accessState(env)).access.public, pin_set: !!env.ADMIN_PIN, unlocked: await deviceOk(req, env) }); }
       if (p === '/' || p === '/index.html') return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/log') return new Response(LOG_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
       if (p === '/manifest.webmanifest') return new Response(JSON.stringify({ name: 'Smoke Book', short_name: 'Smoke Book', start_url: '/', display: 'standalone', background_color: '#233321', theme_color: '#233321', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] }), { headers: { 'content-type': 'application/manifest+json' } });
@@ -451,10 +458,16 @@ export default {
         const data=await cookArchive(env,Number(p.split('/').pop()),minutes); return json(data || {},data?200:404);
       }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
-      if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env)) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
+      if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env) && !(await deviceOk(req, env))) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
       if (req.method === 'POST' && p.startsWith('/api/')) {
-        if (!pinOk(req, env)) return json({ error: 'pin' }, 401);
+        if (!pinOk(req, env) && !(await deviceOk(req, env))) return json({ error: 'pin' }, 401);
         await ensureSchema(env); const body = await req.json().catch(() => ({}));
+        if (p === '/api/access') { try {
+          const res = json(await setAccess(env, !!body.public));
+          // Whoever turns the public page on stays in: this device is remembered right away.
+          if (body.public && !(await deviceOk(req, env))) { const id = hex(crypto.getRandomValues(new Uint8Array(16))); res.headers.append('set-cookie', deviceCookie(req, id + '.' + await deviceSign(env, id), DEVICE_DAYS)); }
+          return res;
+        } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces') return json(await savePieces(env,await activeCook(env),body.pieces,body.pit));
         if (p === '/api/cook/start') return json(await startCook(env,body.title,body.eat_at,false,body.started_at ?? null));
         if(p==='/api/cook/edit'){
