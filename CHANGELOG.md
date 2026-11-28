@@ -1,6 +1,6 @@
 # Changelog
 
-## 9.6 — Past cook replay
+## 9.8 — Past cook replay
 - **A past cook opens on the dashboard itself.** `/?cook=12` on the desktop and `/phone?cook=12` (or a tap in Past cooks) on the phone draw the saved cook with the same cards, graphs, tiles and notes as a live cook. Why: the owner wanted a past cook to "look exactly how it looked on the day I cooked it", in the same app, not a separate report page.
 - **A timeline at the top.** Drag it, tap a marker (note, setting change, wrapped, pulled), use the arrow keys or the ‹ › buttons, and every card, graph and done-time guess shows what it showed at that moment. It opens at the end of the cook with the whole cook on the graph. Why: asked for, to scrub the cook and see notes and events on the graphs.
 - **No database reads while scrubbing.** The cook is fetched once (`/api/replay/:id`, thinned to 4,000 readings) and a small engine in the browser (`cloud/src/replay.js`) rebuilds the dashboard state for any time. The server's own estimate, plan-back and setpoint math is pasted into the engine at build time, so there is one copy of the math. Why: the 5 million row reads a day limit, and a guess that differs between live and replay would be confusing.
@@ -8,6 +8,13 @@
 - **After the cook.** Under the replay: stars, "how it turned out" and "next time" (new `next_time` column), the saved summary, Claude's review (new `review`, `review_at` columns, written with the new `save_cook_review` connector tool, so there is no API bill), and the steps the cook really followed. The recipe buttons are placeholders until the cookbook is built.
 - Past cooks on the desktop now links straight to the replay.
 - New test: `node cloud/replay.test.mjs`.
+
+## 9.6 — Green Mountain Grills (guide only)
+- `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
+- **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0), through a full fire. Grill temp, food probe and set temp matched the Green Mountain app to the degree; start-up, running, cool-down and off all read correctly; the low-pellet warning showed once with an empty hopper.
+- What the tests changed in the script: it checks each answer and asks again (weak Wi-Fi dropped about 1 in 9 and cut some short); it no longer relies on a network-wide search (the grill ignored it); the mode now says Starting up, Running or Cooling down, and adds LOW PELLETS.
+- `SETUP-GUIDE-FOR-AI.md` has matching steps. Why: a second household has this grill.
+- No change to the site or `worker.js`. The address already takes grill temp, probe, set temp and mode.
 
 ## 9.5 — Says so when the database is at its daily limit
 - When Cloudflare's free database has used up the day's reads, every page used to say "Could not reach Smoke Book. Check the connection and reload." Now the server answers with a plain line and the time it resets (midnight UTC, shown in local time), and the dashboard, phone view, past cooks, cook log and thermometers pages show it. The dashboard keeps the logo and menu and tries again each minute. Claude gets the same plain line from the connector. Why: the owner saw a blank "could not reach" page and could not tell it from a broken deploy.
