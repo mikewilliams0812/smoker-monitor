@@ -59,16 +59,17 @@ function smokeDownText(r){
   return ['Could not reach Smoke Book','Check the connection. This page tries again on its own.'];
 }
 // The left menu every desktop page shares (dashboard, cook log, history, thermometers, settings).
-const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',eye:'<path d="M2.5 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="2.800"/>',friends:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.300 3-5 6-5s5.400 1.700 6 5"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.800c2 .6 3.200 2.200 3.600 4.700"/>',book:'<path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/><path d="M9 8.5h5.5"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
   fold:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
   bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l1.5 2h-13"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>'};
 const smokeIcon=(k,cls)=>'<svg class="sb-ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+SMOKE_ICONS[k]+'</svg>';
 function smokeShellNav(active,foot){
   // The live cook log sits on the dashboard, so it has no menu line of its own.
-  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
+  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['book','/cookbook','Cookbook'],['friends','/feed','Friends'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
   return '<a class="sb-brand" href="/"><img src="/logo.svg" alt="Smoke Book" width="112" height="81"></a><nav class="sb-nav" aria-label="Main menu">'
-    +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'" title="'+label+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span></a>').join('')
+    +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'" title="'+label+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span>'+(k==='friends'&&typeof window!=='undefined'&&window.__sbFriends?'<i class="sb-new" aria-label="Something new from friends"></i>':'')+'</a>').join('')
     +'</nav><div class="sb-foot">'+(foot||'')+'</div><a class="sb-link sb-quiet" href="/phone" title="Phone view">'+smokeIcon('phone')+'<span>Phone view</span></a>'
+    +'<a class="sb-link" href="/public" title="Public view: what anyone sees">'+smokeIcon('eye')+'<span>Public view</span></a>'
     +'<button type="button" class="sb-link sb-fold" data-sb-fold title="Collapse or open the menu" aria-label="Collapse or open the menu">'+smokeIcon('fold')+'<span>Collapse menu</span></button>';
 }
 // The menu folds down to a narrow strip of icons (the default on a tablet). The choice is remembered.
@@ -85,6 +86,7 @@ const SMOKE_SHELL_CSS=`
 .sb-brand{display:flex;justify-content:center;padding:8px 0 20px}.sb-brand img{height:108px;width:auto;display:block;transition:transform .25s ease}.sb-brand:hover img{transform:rotate(-3deg) scale(1.03)}
 .sb-nav{display:grid;gap:2px;border:0!important;padding:0!important}
 .sb-link{position:relative;display:flex;align-items:center;gap:11px;min-height:42px;padding:9px 12px;border-radius:10px;color:var(--muted,#A39E86);font:600 14px/1.1 "Barlow",system-ui,sans-serif;letter-spacing:.01em;text-decoration:none;transition:background .15s,color .15s}
+.sb-new{width:8px;height:8px;border-radius:50%;background:var(--ember,#C9672F);margin-left:auto;flex:none}
 .sb-link:hover{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6)}.sb-link:hover .sb-ic{transform:translateX(2px)}
 .sb-link[aria-current=page]{background:var(--panel2,#2B3123);color:var(--text,#ECE6D6)}
 .sb-link[aria-current=page]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--ember,#C9672F)}
@@ -851,7 +853,7 @@ ${SMOKE_SHELL_CSS}
     function shellTop() {
       const c = R.cook, q = R.questions?.length, set = page() === 'settings';
       return `<header class="bm-bar"><div class="bm-title"><span class="bm-eyebrow">${set ? 'Smoke Book' : c ? '<i class="bm-live"></i>Cooking now · started ' + esc(tstr(c.started_at)) : 'No cook running'}</span><h1>${set ? 'Settings' : esc(c ? c.title : 'Ready when you are')}</h1></div>
-        <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
+        <div class="bm-baract">${set ? '<a class="bm-btn" href="#">Back to the dashboard</a>' : `${R.endPrompt ? '<span class="bm-hint">Looks like the cook is over.</span>' : ''}${c ? `${q ? `<button id="bmquestions" class="bm-attn">Questions (${q})</button>` : ''}${R.cookRecipe ? `<a class="bm-btn" href="/cookbook#recipe-${R.cookRecipe.id}">Recipe</a>` : ''}<button id="bmpieces">Pieces</button><button id="cook-edit">Edit cook</button>` : ''}<button id="cook-action" class="${c ? '' : 'bm-primary'}">${c ? 'End cook' : 'Start cook'}</button>`}</div></header>`;
     }
     const viewNav = () => `<nav aria-label="Dashboard view">${['simple','advanced'].map(v=>`<button data-view-choice="${v}" aria-pressed="${view===v}">${v==='simple'?'Simple':'Advanced'}</button>`).join('')}</nav>`;
     function shellTools() {

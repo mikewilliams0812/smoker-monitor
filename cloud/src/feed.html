@@ -1,0 +1,389 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Friends · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@600;700;800&display=swap">
+<style>
+/* COOKBOOK_CSS */
+/* Friends: a feed of posts (cooks, recipes, ideas) from you and your friends, your profile, and the people you cook with.
+   Opening this page calls nobody. Refresh asks each friend's Smoke Book once. A smoke ring, a comment or a reply is one request.
+   Address: /feed (the feed), #you (your profile), #edit (edit it), #post (share a cook, add an idea), #people (leaderboard, friends, invites), #person-3 (a friend),
+   #recipe-3-<uid> and #cook-3-<uid> for one shared thing from friend 3 (0 is you). */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.tabs a{text-align:center;padding:12px 6px;min-height:46px;text-decoration:none;font:700 14px/1.5 var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-left:1px solid var(--line)}
+.tabs a:first-child{border-left:0}.tabs a.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 -3px 0 var(--ember)}
+.av{--s:44px;position:relative;width:var(--s);height:var(--s);border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:inline-grid;place-items:center;overflow:hidden;flex:none;font:800 calc(var(--s)*.42)/1 var(--head);color:var(--brass);text-decoration:none}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.post{border:1px solid var(--line);border-radius:20px;background:var(--panel);overflow:hidden}
+.post .hd{display:flex;gap:11px;align-items:center;padding:14px 14px 0}
+.post .hd .nm{font-weight:600;text-decoration:none;display:block;line-height:1.2}.post .hd .sub{font-size:13px;color:var(--muted)}
+.post .bd{padding:10px 14px 12px;display:grid;gap:10px}
+.post .t{font:800 21px/1.12 var(--head);text-transform:uppercase;letter-spacing:.02em;text-decoration:none;display:block}
+.nums{display:flex;gap:22px;flex-wrap:wrap}
+.nums div{min-width:0}.nums small{display:block;font-size:12.5px;color:var(--muted)}.nums b{font:700 20px/1.2 var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}
+.media{display:block;background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.media.photo{height:clamp(170px,44vw,300px);background:var(--panel2) center/cover no-repeat}
+.media svg{display:block;width:100%;height:auto}
+.gave{display:flex;align-items:center;gap:8px;padding:10px 14px 0;font-size:13.5px;color:var(--muted)}
+.gave .stack{display:flex}.gave .stack .av{--s:24px;margin-left:-7px;border-color:var(--panel)}.gave .stack .av:first-child{margin-left:0}
+.acts{display:flex;border-top:1px solid var(--line);margin-top:10px}
+.act{flex:1;background:none;border:0;border-left:1px solid var(--line);min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:13.5px;color:var(--muted);text-decoration:none;padding:0 4px;white-space:nowrap}
+.act svg.i{width:18px;height:18px}
+.act:first-child{border-left:0}.act.on{color:var(--ember)}.act.on svg{fill:rgba(201,103,47,.25)}.act[disabled]{cursor:default}
+.thread{border-top:1px solid var(--line);padding:12px 14px 14px;display:grid;gap:12px}
+.cm{display:grid;grid-template-columns:32px minmax(0,1fr);gap:9px}.cm .av{--s:32px}
+.cm.re{margin-left:41px}.cm.re .av{--s:26px}.cm.re{grid-template-columns:26px minmax(0,1fr)}
+.cm .bub{background:var(--panel2);border-radius:4px 14px 14px 14px;padding:8px 11px;font-size:14.5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.cm .bub b{font-weight:600;display:block;font-size:13.5px;white-space:normal}.cm .bub i{font-style:normal;color:var(--brass);font-size:12px;font-weight:600;margin-left:6px}
+.cm .ft{display:flex;gap:14px;font-size:12.5px;color:var(--muted);padding:3px 4px 0;align-items:center}
+.cm .ft button{background:none;border:0;padding:6px 0;color:var(--muted);font-weight:600;font-size:12.5px}
+.linkbtn{background:none;border:0;padding:4px 0;color:var(--muted);font-weight:600;font-size:13.5px;text-align:left}
+.say{display:grid;gap:6px}.say .in{display:flex;gap:8px;align-items:center}.say .field{border-radius:999px;background:var(--bg)}.say .av{--s:32px}
+.say .to{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;margin-left:41px}
+.pro{display:grid;gap:14px;justify-items:center;text-align:center;padding:22px 16px 18px}
+.pro .av{--s:104px;border-width:2px}.pro h1{font-size:clamp(24px,5vw,30px)}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.board div{background:var(--panel);padding:14px 6px;text-align:center;min-width:0}
+.board b{display:block;font:800 clamp(24px,7vw,34px)/1.05 var(--head);font-variant-numeric:tabular-nums;color:var(--text)}
+.board small{display:block;font:700 11px/1.3 var(--head);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.board em{display:block;font-style:normal;font-size:12px;color:var(--brass);font-weight:600;min-height:17px}
+.rank{display:grid;grid-template-columns:26px 40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);text-decoration:none}
+.rank:first-child{border-top:0}.rank .av{--s:40px}.rank .n{font:800 18px var(--head);color:var(--muted);text-align:center}.rank.first .n{color:var(--brass)}
+.rank .v{font:700 19px var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank>span{display:block;min-width:0}.rank .bar{display:block;height:5px;border-radius:3px;background:var(--panel2);margin-top:5px;overflow:hidden}.rank .bar i{display:block;height:100%;background:var(--ember);border-radius:3px}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--bg);flex:none}
+.seg button{background:none;border:0;padding:0 8px;min-height:36px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--text)}.seg button[data-v=friends][aria-pressed=true]{background:var(--olive);color:#1B1E16}.seg button[data-v=public][aria-pressed=true]{background:var(--brass);color:#1B1E16}
+.picklist{max-height:292px;overflow-y:auto;border:1px solid var(--line);border-radius:14px;background:var(--bg);overscroll-behavior:contain}
+.picklist .line{padding:8px 10px 8px 12px}.picklist b{font-weight:600;font-size:15px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.picklist .line>div{min-width:0}
+.guys{display:flex;gap:12px;justify-content:center}.guys button{background:none;border:0;padding:4px;border-radius:50%}.guys .av{--s:64px}.guys button[aria-pressed=true] .av{outline:3px solid var(--ember);outline-offset:2px}
+.new{border-color:var(--ember)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ember);margin-right:8px}
+.code{font:500 13px/1.4 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;user-select:all}
+.line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.line:first-child{border-top:0}
+.field{width:100%}
+.btn{white-space:nowrap}
+label.f{display:grid;gap:5px;font-size:13.5px;color:var(--muted);font-weight:500}label.f .field{color:var(--text);font-weight:400;font-size:16px}
+</style></head><body><main id="app"></main>
+<script>
+/* APPEARANCE */
+smokerAppearance(document.documentElement,true);
+mountSmokeShell('friends');
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={back:svg('<path d="m15 18-6-6 6-6"/>'),flame:svg('<path d="M12 3c.5 2.500 2 4.500 4 6s3 3.500 3 5.500a7 7 0 1 1-14 0c0-1.200.4-2.300 1-3 .2 1.400 1.200 2.500 2.500 2.500A2.500 2.500 0 0 0 11 11.500C11 9 9 7.500 12 3Z"/>'),
+ probe:svg('<path d="M14 4v10.500a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>'),clock:svg('<circle cx="12" cy="12" r="9.500"/><path d="M12 6.500V12l3.500 2"/>'),
+ turn:svg('<path d="M20 11a8 8 0 0 0-14.500-4.500L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.500 4.500L20 16"/><path d="M20 20v-4h-4"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),save:svg('<path d="M6 3.500h12v17l-6-4-6 4z"/>'),
+ ring:svg('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4" fill="none"/>'),talk:svg('<path d="M4.500 5.500h15v10.500h-8l-4.500 3.500v-3.500h-2.500z"/>'),pen:svg('<path d="M4 20h4l10.500-10.500-4-4L4 16z"/><path d="m13 7 4 4"/>'),open:svg('<path d="M9 6l6 6-6 6"/>')};
+const VIS={private:'Only you',friends:'Friends',public:'Public'};
+const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
+const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
+const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const ago=t=>{const s=(Date.now()-t)/1000;return s<90?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':s<7*86400?Math.round(s/86400)+' d ago':day(t)};
+const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
+const num=v=>v==null?'0':Number(v).toLocaleString([], {maximumFractionDigits:1});
+const store={get:(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+async function get(path){const r=await fetch(path,{cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j}
+async function post(path,body){
+ const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
+ let pin=store.get('sm_pin','')||store.get('sm_pin_p','');let res=await send(pin);
+ if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};store.set('sm_pin',pin);res=await send(pin);if(res.status===401){store.set('sm_pin','');return {error:'That PIN did not work.'}}}
+ return res.json().catch(()=>({error:'Something went wrong. Try again.'}));
+}
+let F=null,CODE=null,BOARD='cooks';
+const OPEN=new Set(),REPLY=new Map();
+const say=(t,bad)=>{const e=$('#say');if(!e)return;e.hidden=!t;e.textContent=t||'';bad?e.setAttribute('data-bad',''):e.removeAttribute('data-bad');if(t)e.scrollIntoView({block:'nearest',behavior:'smooth'})};
+const topBar=back=>`<div class="top">${back?`<a class="pillbtn" href="${back===true?'#':back}">${I.back}Friends</a>`:`<a class="home" href="/phone">${I.back}Smoke Book</a>`}<span></span></div>`;
+const tabs=on=>`<nav class="tabs" aria-label="Friends">${[['','Feed'],['you','You'],['people','People']].map(([h,t])=>`<a href="#${h}" class="${on===h?'on':''}" ${on===h?'aria-current="page"':''}>${t}</a>`).join('')}</nav>`;
+const chips=r=>(r.methods||[]).map(m=>`<span class="chip m">${esc(m)}</span>`).join('')+(r.protein?`<span class="chip">${esc(r.protein)}</span>`:'')+(r.cookers||[]).map(c=>`<span class="chip o">${esc(c)}</span>`).join('');
+// A face: the photo when there is one, with the person's little guy under it (and when the photo cannot load).
+const face=(p,href)=>`<${href?'a href="'+href+'"':'span'} class="av" aria-hidden="true">${guySvg(p.avatar,p.name)}${p.photo?`<img src="${esc(p.photo)}" alt="" loading="lazy" onerror="this.remove()">`:''}</${href?'a':'span'}>`;
+const me=()=>({name:F.me.name||'You',photo:F.me.photo,avatar:F.me.avatar});
+const keyOf=i=>i.friend_id+'|'+i.kind+'|'+i.uid;
+const findPost=k=>F.items.find(i=>keyOf(i)===k);
+const personLink=id=>id?'#person-'+id:'#you';
+
+// The small graph on a cook card: the pit as a thin line, the meat as the filled one.
+function sparkSvg(s,title){
+ if(!s||!Array.isArray(s.pit)||s.pit.length<3)return '';
+ const all=[...s.pit,...(s.meat||[])].filter(v=>v!=null);if(!all.length)return '';
+ const lo=Math.min(...all),hi=Math.max(...all),W=700,H=190,P=14,n=s.pit.length;
+ const X=i=>P+(W-2*P)*i/(n-1),Y=v=>P+(H-2*P-12)*(1-(v-lo)/Math.max(1,hi-lo));
+ const pts=a=>a.map((v,i)=>v==null?null:X(i).toFixed(1)+','+Y(v).toFixed(1)).filter(Boolean);
+ const meat=pts(s.meat||[]),pit=pts(s.pit),first=(s.meat||[]).findIndex(v=>v!=null),last=(s.meat||[]).length-1-[...(s.meat||[])].reverse().findIndex(v=>v!=null);
+ const tm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+ const top=Math.max(...(s.meat||[]).filter(v=>v!=null),-Infinity);
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and meat temperatures through ${esc(title)}">
+  ${meat.length>1?`<polygon fill="rgba(201,103,47,.16)" points="${X(first).toFixed(1)},${H-P-12} ${meat.join(' ')} ${X(last).toFixed(1)},${H-P-12}"/><polyline fill="none" stroke="#C9672F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${meat.join(' ')}"/>`:''}
+  <polyline fill="none" stroke="#8E9A5A" stroke-width="1.8" stroke-linejoin="round" points="${pit.join(' ')}"/>
+  <text x="${P}" y="${H-6}" font-size="13" fill="#A39E86">${tm(s.t0)}</text><text x="${W-P}" y="${H-6}" text-anchor="end" font-size="13" fill="#A39E86">${tm(s.t1)}</text>
+  <text x="${W/2}" y="${H-6}" text-anchor="middle" font-size="13" fill="#A39E86">pit ${Math.round(s.pit.filter(v=>v!=null).reduce((a,b)=>a+b,0)/Math.max(1,s.pit.filter(v=>v!=null).length))}° avg${isFinite(top)?' · meat to '+top+'°':''}</text></svg>`;
+}
+function numsHtml(i){
+ const d=i.data||{},out=[];
+ if(i.kind==='cook'){
+  out.push(['Time',d.ended_at?dur((d.ended_at-d.started_at)/60000):'Cooking now']);
+  if(d.pounds)out.push(['Meat',num(d.pounds)+' lb']);
+  const pulled=Math.max(...(d.pieces||[]).map(p=>p.pulled_temp||0),0);if(pulled)out.push(['Pulled at',Math.round(pulled)+'°']);
+  if(d.rating)out.push(['Rating',stars(d.rating)]);
+ }else if(i.kind==='recipe'){
+  if(d.cook_min)out.push(['Cook',dur(d.cook_min)]);
+  if((d.cook_temps||[]).length)out.push(['Temp',d.cook_temps.map(t=>Math.round(t)+'°').join(' / ')]);
+  if(d.steps)out.push(['Steps',d.steps]);
+  if(d.version>1)out.push(['Version',d.version]);
+ }
+ return out.length?`<div class="nums">${out.map(x=>`<div><small>${x[0]}</small><b>${typeof x[1]==='string'&&x[1].startsWith('<')?x[1]:esc(x[1])}</b></div>`).join('')}</div>`:'';
+}
+function gaveHtml(i){
+ const l=i.likes||[];if(!l.length)return '';
+ const names=l.map(x=>x.mine?'You':x.name),ring=F.like||'smoke ring';
+ const txt=names.length===1?names[0]:names.length===2?names.join(' and '):names.slice(0,2).join(', ')+' and '+(names.length-2)+(names.length-2>1?' others':' other');
+ return `<div class="gave"><span class="stack">${l.slice(0,4).map(x=>face(x.mine?me():x)).join('')}</span><span>${esc(txt)} gave this a ${esc(ring)}</span></div>`;
+}
+function commentHtml(i,c,re){
+ const own=!i.friend_id,who=c.mine?{...me(),name:c.name||me().name}:c;
+ return `<div class="cm ${re?'re':''}">${face(who)}<div><div class="bub"><b>${esc(c.mine?'You':c.name)}${c.owner&&!c.mine?'<i>posted this</i>':''}</b>${esc(c.text)}</div>
+  <div class="ft"><span>${ago(c.at)}</span><button type="button" data-reply="${c.uid}" data-name="${esc(c.mine?'yourself':c.name)}">Reply</button>${c.mine||own?`<button type="button" data-delc="${c.uid}">Delete</button>`:''}</div></div></div>`;
+}
+function threadHtml(i){
+ const k=keyOf(i),all=i.comments||[],tops=all.filter(c=>!c.parent||!all.some(x=>x.uid===c.parent)),open=OPEN.has(k)||tops.length<=2,show=open?tops:tops.slice(-2),to=REPLY.get(k);
+ return `<div class="thread">
+  ${!open?`<button class="linkbtn" type="button" data-more>View all ${all.length} comments</button>`:''}
+  ${show.map(c=>commentHtml(i,c)+all.filter(x=>x.parent===c.uid).map(x=>commentHtml(i,x,true)).join('')).join('')}
+  <form class="say" data-comment>${to?`<div class="to">Replying to ${esc(to.name)} <button class="linkbtn" type="button" data-unreply>Cancel</button></div>`:''}
+   <div class="in">${face(me())}<input class="field" maxlength="500" placeholder="${to?'Write a reply':'Add a comment'}" aria-label="${to?'Reply to '+esc(to.name):'Comment on '+esc(i.title)}" autocomplete="off"><button class="btn" type="submit">Post</button></div></form></div>`;
+}
+function postHtml(i){
+ const d=i.data||{},own=!i.friend_id,k=keyOf(i),n=(i.likes||[]).length,nc=(i.comments||[]).length,ring=F.like||'smoke ring';
+ const open=i.kind==='idea'?'':i.kind==='recipe'&&own?(i.own_recipe_id?'/cookbook#recipe-'+i.own_recipe_id:''):`#${i.kind}-${i.friend_id}-${i.uid}`;
+ const verb=i.kind==='recipe'?'Recipe':i.kind==='cook'?(d.ended_at?'Cook':'Cooking now'):'Idea for Smoke Book';
+ const f=F.friends.find(x=>x.id===i.friend_id),place=own?F.me.place:f?.place;
+ const media=i.kind==='cook'?sparkSvg(d.spark,i.title):'';
+ return `<article class="post" data-post="${k}">
+  <div class="hd">${face(own?me():{name:i.friend,photo:i.photo,avatar:i.avatar},personLink(i.friend_id))}<div><a class="nm" href="${personLink(i.friend_id)}">${esc(own?(F.me.name||'You'):i.friend)}</a><div class="sub">${esc(verb)} · ${ago(i.at)}${place?' · '+esc(place):''}</div></div></div>
+  <div class="bd">
+   ${i.kind==='idea'?`<div class="pre">${esc(d.text||i.title)}</div>`:open?`<a class="t" href="${open}">${esc(i.title)}</a>`:`<div class="t">${esc(i.title)}</div>`}
+   ${i.kind==='cook'&&(d.pieces||[]).length?`<div class="small muted">${esc(d.pieces.map(p=>p.name+(p.weight_lb?' ('+p.weight_lb+' lb)':'')).join(', '))}</div>`:''}
+   ${i.kind==='recipe'&&d.summary?`<div class="small muted">${esc(d.summary)}</div>`:''}
+   ${i.kind==='cook'&&d.outcome?`<div class="small">${esc(d.outcome)}</div>`:''}
+   ${numsHtml(i)}
+   ${i.kind==='recipe'?`<div class="row">${chips(d)}${d.length?`<span class="chip">${esc(d.length)}</span>`:''}</div>${d.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(d.seasoned)}</div>`:''}`:''}
+  </div>
+  ${i.kind==='recipe'&&d.photo&&i.site?`<a class="media photo" ${open?`href="${open}"`:''} style="background-image:url('${esc(i.site)}/recipe-photo/${esc(i.uid)}?v=${Number(d.photo)||0}')" aria-label="${esc(i.title)}"></a>`:''}
+  ${media?`<a class="media" ${open?`href="${open}"`:''}>${media}</a>`:''}
+  ${gaveHtml(i)}
+  <div class="acts">
+   ${own?`<span class="act" aria-label="${n} ${esc(ring)}${n===1?'':'s'}">${I.ring}${n} ${esc(ring)}${n===1?'':'s'}</span>`:`<button class="act ${i.liked?'on':''}" type="button" data-like aria-pressed="${!!i.liked}">${I.ring}Smoke ring${n?' · '+n:''}</button>`}
+   <button class="act" type="button" data-focus>${I.talk}Comment${nc?' · '+nc:''}</button>
+   ${i.kind==='recipe'&&!own?(i.saved_recipe_id?`<a class="act" href="/cookbook#recipe-${i.saved_recipe_id}">${I.save}Saved</a>`:`<a class="act" href="${open}">${I.save}Save</a>`):open?`<a class="act" href="${open}">${I.open}Open</a>`:''}
+  </div>
+  ${threadHtml(i)}</article>`;
+}
+const redraw=k=>{const i=findPost(k),el=$$('[data-post]').find(e=>e.dataset.post===k);if(i&&el)el.outerHTML=postHtml(i)};
+
+// ---------- the stats board ----------
+const METRICS=[['cooks','Cooks',''],['hours','Hours cooked',''],['pounds','Pounds of meat',''],['longest_hours','Longest cook',' h'],['recipes','Recipes',''],['avg_rating','Average rating','★']];
+const everyone=()=>[{id:0,name:F.me.name||'You',photo:F.me.photo,avatar:F.me.avatar,stats:F.me.stats||{},you:true},...F.friends.filter(f=>f.status==='connected'&&f.stats)];
+const place=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
+function boardHtml(p){
+ const st=p.stats||{},all=everyone();
+ return `<div class="board">${METRICS.map(([k,label,unit])=>{const v=Number(st[k])||0,rank=all.length>1&&v?1+all.filter(x=>(Number(x.stats?.[k])||0)>v).length:0;
+  return `<div><b>${num(v)}${unit==='★'&&v?'<span style="font-size:.55em;color:var(--brass)"> ★</span>':esc(unit)}</b><small>${label}</small><em>${rank?place(rank)+' of '+all.length:''}</em></div>`}).join('')}</div>`;
+}
+function profileHtml(p,isMe){
+ return `<div class="hero"><div class="pro">${face(p)}<div><h1>${esc(p.name||'Add your name')}</h1>${p.place?`<div class="muted">${esc(p.place)}</div>`:''}</div>
+  ${p.bio?`<div class="pre" style="max-width:46ch">${esc(p.bio)}</div>`:''}
+  ${p.cooker?`<div class="row" style="justify-content:center"><span class="chip o">${I.flame}${esc(p.cooker)}</span></div>`:''}
+  ${p.stats?.top_cut?`<div class="small muted">Cooks ${esc(p.stats.top_cut)} more than anything else</div>`:''}
+  ${isMe?`<div class="row" style="justify-content:center"><a class="btn" href="#edit">${I.pen}Edit profile</a><a class="btn" href="#post">${I.plus}Post</a></div>`:''}</div>
+  ${p.stats?boardHtml(p):`<div class="small muted" style="padding:0 16px 16px;text-align:center">Press Refresh on the feed to load their numbers.</div>`}</div>`;
+}
+const feedNotes=()=>{const live=F.friends.filter(f=>f.status==='connected');
+ return live.filter(f=>f.badge).map(f=>`<div class="note new"><span class="dot"></span>${esc(f.badge_text||f.name+' shared something new.')} Press Refresh to see it.</div>`).join('')+live.filter(f=>f.error).map(f=>`<div class="note" data-bad>${esc(f.error)}</div>`).join('')};
+const nameForm=()=>!F.me.name?`<form class="sec form" id="nameform"><h2>First, your name</h2><div class="muted small">Friends see this name on what you share and say.</div><div class="row" style="flex-wrap:nowrap"><input class="field" id="myname" maxlength="60" placeholder="Your first name" aria-label="Your name"><button class="btn go" type="submit">Save</button></div></form>`:'';
+
+// ---------- the three tabs ----------
+async function feedPage(){
+ if(!F)F=await get('/api/feed');
+ const live=F.friends.filter(f=>f.status==='connected'),last=Math.max(0,...live.map(f=>f.refreshed_at||0));
+ $('#app').innerHTML=topBar()+`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Friends</h1><span class="row" style="flex-wrap:nowrap"><a class="btn" href="#post">${I.plus}Post</a>${live.length?`<button class="btn go" id="refresh">${I.turn}Refresh</button>`:''}</span></div>`+tabs('')+`
+ ${live.length?`<div class="small muted">${last?'Last refreshed '+when(last)+'.':'Not refreshed yet.'} New posts, smoke rings and comments from friends come in when you press Refresh.</div>`:''}
+ ${feedNotes()}
+ ${F.new_activity?`<div class="note new"><span class="dot"></span>${F.new_activity} new on your posts since you last looked.</div>`:''}
+ <div class="note" id="say" hidden></div>${nameForm()}
+ ${F.items.length?F.items.map(postHtml).join(''):live.length?`<div class="sec"><h2>Nothing here yet</h2><div>Press Refresh to see what your friends have shared. To post yourself, mark a cook or a recipe "Friends" on the You tab.</div></div>`:`<div class="sec"><h2>No friends connected yet</h2><div>Each person runs their own Smoke Book. Connect two of them with an invite code on the <a href="#people">People</a> tab. After that, what you each mark "Friends" shows up here.</div></div>`}`;
+}
+async function youPage(){
+ if(!F)F=await get('/api/feed');
+ const mine=F.items.filter(i=>!i.friend_id);
+ $('#app').innerHTML=topBar()+`<h1>Friends</h1>`+tabs('you')+`<div class="note" id="say" hidden></div>${nameForm()}
+ ${profileHtml(F.me,true)}
+ <h2>Your posts</h2>
+ ${mine.length?mine.map(postHtml).join(''):`<div class="sec"><div class="muted">Nothing posted yet. Tap Post to share a cook.</div></div>`}`;
+}
+// Post: choose who sees each cook, and write an idea. A cook that ends posts to friends on its own unless that is switched off.
+const segHtml=c=>{const v=c.visibility||'private';return `<span class="seg" role="group" aria-label="Who can see ${esc(c.title)}" data-seg="${c.id}">${[['private','Private'],['friends','Friends'],['public','Public']].map(([k,t])=>`<button type="button" data-v="${k}" aria-pressed="${v===k}">${t}</button>`).join('')}</span>`};
+async function postPage(){
+ if(!F)F=await get('/api/feed');
+ $('#app').innerHTML=topBar(true)+`<h1>Post</h1><div class="note" id="say" hidden></div>
+ <div class="sec"><h2>Share a cook</h2>
+  <div class="picklist">${F.cooks.length?F.cooks.map(c=>`<div class="line"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?'':' · cooking now'}</div></div>${segHtml(c)}</div>`).join(''):'<div class="muted" style="padding:12px">No cooks yet.</div>'}</div>
+  <label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" id="autoshare" ${F.me.share_cooks!=='private'?'checked':''} style="width:22px;height:22px;flex:none"><span class="small">Post new cooks to friends when they end</span></label>
+  <div class="small muted">Friends see the graph, the pieces and your notes. Public also puts the graph on your public page, without the notes. Recipes are shared from the <a href="/cookbook">Cookbook</a>.</div></div>
+ <div class="sec"><h2>Idea for Smoke Book</h2>
+  <form class="form" id="ideaform"><textarea class="field" id="idea" rows="2" maxlength="1000" placeholder="What should the app do next?" aria-label="New idea"></textarea><div class="row"><button class="btn" type="submit">${I.plus}Add idea</button></div></form>
+  ${F.ideas.length?`<div class="picklist">${F.ideas.map(i=>`<div class="line"><div class="small" style="flex:1;overflow-wrap:anywhere">${esc(i.text)}</div><span class="seg" role="group" aria-label="Who can see this idea" data-ideaseg="${i.id}"><button type="button" data-v="private" aria-pressed="${i.visibility==='private'}">Private</button><button type="button" data-v="friends" aria-pressed="${i.visibility==='friends'}">Friends</button></span><button class="linkbtn" data-idea-del="${i.id}" aria-label="Delete this idea">Delete</button></div>`).join('')}</div>`:''}
+  <div class="small muted">Ideas marked Friends become posts the others can talk about. Nothing changes anyone's app on its own.</div></div>`;
+}
+async function editPage(){
+ if(!F)F=await get('/api/feed');
+ const p=F.me;
+ $('#app').innerHTML=topBar('#you')+`<h1>Edit profile</h1><div class="note" id="say" hidden></div>
+ <div class="sec" style="justify-items:center;text-align:center"><span style="--s:120px" class="av" id="bigface">${guySvg(p.avatar,p.name)}${p.photo?`<img src="${esc(p.photo)}" alt="Your photo">`:''}</span>
+  <div class="guys" role="group" aria-label="Pick your guy">${[1,2,3].map(n=>`<button type="button" data-guy="${n}" aria-pressed="${p.avatar===n}" aria-label="Guy ${n}"><span class="av">${guySvg(n)}</span></button>`).join('')}</div>
+  <div class="row" style="justify-content:center"><label class="btn go" for="photofile" tabindex="0">${p.photo?'Change photo':'Add a photo'}</label>${p.photo?`<button class="btn quiet" type="button" id="photodel">Remove</button>`:''}</div>
+  <input type="file" id="photofile" accept="image/*" hidden><div class="small muted">Pick a guy, or add a photo of you. A photo goes on top of the guy. It is cropped to a square and shrunk before it is saved.</div></div>
+ <form class="sec form" id="profileform">
+  <label class="f">Name<input class="field" name="name" maxlength="60" required value="${esc(p.name)}"></label>
+  <label class="f">Where you cook<input class="field" name="place" maxlength="60" placeholder="Town, state" value="${esc(p.place)}"></label>
+  <label class="f">What you cook on<input class="field" name="cooker" maxlength="60" placeholder="Traeger Tailgater" value="${esc(p.cooker)}"></label>
+  <label class="f">About you<textarea class="field" name="bio" maxlength="200" rows="3" placeholder="A line or two. What you like to cook.">${esc(p.bio)}</textarea></label>
+  <label class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><input type="checkbox" name="public_stats" ${p.public_stats?'checked':''} style="width:22px;height:22px;margin-top:2px;flex:none"><span>Show my numbers on my public page<div class="small muted">Friends always see them. This is only about visitors who are not friends.</div></span></label>
+  <div class="row"><button class="btn go" type="submit">Save</button><a class="btn quiet" href="#you">Cancel</a></div>
+  <div class="small muted">Friends see changes the next time they press Refresh. Your numbers are counted from your cook log, so there is nothing to type for them.</div></form>`;
+ window.scrollTo(0,0);
+}
+async function peoplePage(){
+ if(!F)F=await get('/api/feed');
+ const live=F.friends.filter(f=>f.status==='connected'),waiting=F.friends.filter(f=>f.status==='pending');
+ const m=METRICS.find(x=>x[0]===BOARD)||METRICS[0],all=everyone().map(p=>({...p,v:Number(p.stats?.[m[0]])||0})).sort((a,b)=>b.v-a.v),max=Math.max(1,...all.map(p=>p.v));
+ $('#app').innerHTML=topBar()+`<h1>Friends</h1>`+tabs('people')+`<div class="note" id="say" hidden></div>${nameForm()}
+ <div class="sec"><h2>Leaderboard</h2>
+  <div class="scroll" role="group" aria-label="Rank by">${METRICS.map(x=>`<button class="pillbtn ${x[0]===m[0]?'on':''}" type="button" data-board="${x[0]}" aria-pressed="${x[0]===m[0]}">${x[1]}</button>`).join('')}</div>
+  <div>${all.map((p,n)=>`<a class="rank ${n===0&&p.v?'first':''}" href="${personLink(p.id)}"><span class="n">${n+1}</span>${face(p)}<span><b>${esc(p.you?(p.name+' (you)'):p.name)}</b><span class="bar"><i style="width:${Math.round(100*p.v/max)}%"></i></span></span><span class="v">${num(p.v)}${m[2]==='★'?' ★':esc(m[2])}</span></a>`).join('')}</div>
+  <div class="small muted">${live.length?'Your numbers are live. A friend\'s numbers are from the last time you pressed Refresh.':'Connect a friend below and they show up here.'}</div></div>
+ <div class="sec"><h2>Your friends</h2>
+  <div>${live.map(f=>`<div class="line"><a class="row" href="#person-${f.id}" style="text-decoration:none;flex-wrap:nowrap;min-width:0">${face(f)}<span style="min-width:0"><b>${esc(f.name)}</b><div class="small muted" style="overflow:hidden;text-overflow:ellipsis">${esc(f.place||(f.url||'').replace('https://',''))}</div></span></a><button class="btn quiet" data-remove="${f.id}">Remove</button></div>`).join('')}
+  ${waiting.map(f=>`<div class="line"><div><b>${esc(f.name)}</b><div class="small muted">Invited ${day(f.created_at)}. Waiting for them to paste the code.</div></div><button class="btn quiet" data-remove="${f.id}">Cancel invite</button></div>`).join('')}
+  ${!live.length&&!waiting.length?'<div class="muted">Nobody yet.</div>':''}</div>
+  <form class="form" id="invite"><h3>Invite someone</h3><div class="row" style="flex-wrap:nowrap"><input class="field" id="invname" maxlength="60" placeholder="Who is it for? (Dad)" aria-label="Who the invite is for"><button class="btn" type="submit">Make a code</button></div>
+   ${CODE?`<div class="code" id="code">${esc(CODE)}</div><div class="row"><button class="btn go" type="button" id="copy">Copy the code</button></div><div class="muted small">Text this code to them. They paste it on the People tab of their own Smoke Book. It works once, for 7 days. Treat it like a key: send it only to that person.</div>`:''}</form>
+  <form class="form" id="accept"><h3>Have a code?</h3><div class="row" style="flex-wrap:nowrap"><input class="field" id="codein" placeholder="Paste the invite code" aria-label="Invite code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" type="submit">Connect</button></div></form></div>`;
+}
+async function personPage(id){
+ if(!F)F=await get('/api/feed');
+ const f=F.friends.find(x=>x.id===id&&x.status==='connected');if(!f)throw {error:'That friend is not connected.'};
+ const posts=F.items.filter(i=>i.friend_id===id);
+ $('#app').innerHTML=topBar('#people')+`<div class="note" id="say" hidden></div>${profileHtml(f,false)}
+ <div class="small muted">${f.refreshed_at?'As of your last Refresh, '+when(f.refreshed_at)+'.':'Not refreshed yet.'} ${esc((f.url||'').replace('https://',''))}</div>
+ <h2>${esc(f.name)}'s posts</h2>
+ ${posts.length?posts.map(postHtml).join(''):`<div class="sec"><div class="muted">Nothing shared yet, or you have not pressed Refresh since they did.</div></div>`}`;
+ window.scrollTo(0,0);
+}
+
+// ---------- taps ----------
+// One listener each for taps, forms and pickers. The page is redrawn often, so nothing is wired to single buttons.
+const again=async msg=>{F=await get('/api/feed');await route();if(msg)say(msg)};
+const postOf=el=>{const p=el.closest('[data-post]');return p?findPost(p.dataset.post):null};
+// A switch was moved: show it where it is (the list keeps its place), and quietly reload the feed behind it.
+const picked=(seg,v,row,msg)=>{if(row)row.visibility=v;seg.querySelectorAll('button').forEach(x=>{x.setAttribute('aria-pressed',x.dataset.v===v);if(x.dataset.v==='public'){x.dataset.sure='';x.textContent='Public'}});say(msg);get('/api/feed').then(f=>{F=f}).catch(()=>{})};
+const act=(i,o)=>{if(o.error){say(o.error,1);return false}i.likes=o.likes;i.liked=o.liked;i.comments=o.comments;redraw(keyOf(i));return true};
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button,label');if(!b)return;const i=postOf(b),ref={friend:i?.friend_id,kind:i?.kind,uid:i?.uid};
+ if(b.id==='refresh'){b.disabled=true;b.innerHTML=I.turn+'Asking your friends…';const o=await post('/api/feed/refresh');if(o.error){b.disabled=false;b.innerHTML=I.turn+'Refresh';return say(o.error,1)}
+  F=o.feed;await feedPage();const bad=o.friends.filter(x=>!x.ok);return say(bad.length?bad.map(x=>x.error).join(' '):'Up to date.',bad.length)}
+ if(i&&b.hasAttribute('data-like')){b.disabled=true;return act(i,await post('/api/feed/like',{...ref,on:!i.liked}))}
+ if(i&&b.hasAttribute('data-focus')){const k=keyOf(i);return $$('[data-post]').find(x=>x.dataset.post===k)?.querySelector('[data-comment] input')?.focus()}
+ if(i&&b.hasAttribute('data-more')){OPEN.add(keyOf(i));return redraw(keyOf(i))}
+ if(i&&b.dataset.reply){const k=keyOf(i);OPEN.add(k);REPLY.set(k,{uid:b.dataset.reply,name:b.dataset.name});redraw(k);return $$('[data-post]').find(x=>x.dataset.post===k)?.querySelector('[data-comment] input')?.focus()}
+ if(i&&b.hasAttribute('data-unreply')){REPLY.delete(keyOf(i));return redraw(keyOf(i))}
+ if(i&&b.dataset.delc){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';return}return act(i,await post('/api/feed/comment/delete',{...ref,comment:b.dataset.delc}))}
+ if(b.dataset.board){BOARD=b.dataset.board;return peoplePage()}
+ if(b.dataset.guy){const o=await post('/api/profile',{avatar:+b.dataset.guy});return o.error?say(o.error,1):again()}
+ const seg=b.closest('[data-seg]');
+ if(seg&&b.dataset.v){const v=b.dataset.v;if(b.getAttribute('aria-pressed')==='true')return;
+  // Public is the one that leaves the circle of friends, so it takes a second tap.
+  if(v==='public'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='Public'}},4000);return}
+  const o=await post('/api/cooks/share',{id:+seg.dataset.seg,visibility:v});if(o.error)return say(o.error,1);return picked(seg,v,F.cooks.find(c=>c.id==seg.dataset.seg),v==='private'?'Only you can see that cook now.':v==='friends'?'Posted for friends. They see it the next time they press Refresh.':'Public. It is on your public page, and friends see it too.')}
+ const iseg=b.closest('[data-ideaseg]');
+ if(iseg&&b.dataset.v){const i=F.ideas.find(x=>x.id==iseg.dataset.ideaseg);const o=await post('/api/ideas',{id:i.id,text:i.text,visibility:b.dataset.v});if(o.error)return say(o.error,1);return picked(iseg,b.dataset.v,i,b.dataset.v==='friends'?'Posted for friends. They see it the next time they press Refresh.':'Only you can see that idea now.')}
+ if(b.dataset.ideaDel){const o=await post('/api/ideas/delete',{id:+b.dataset.ideaDel});return o.error?say(o.error,1):again()}
+ if(b.dataset.remove){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to remove';return}const o=await post('/api/friends/remove',{id:+b.dataset.remove});return o.error?say(o.error,1):again('Removed. Their Smoke Book can no longer read what you share.')}
+ if(b.id==='copy'){try{await navigator.clipboard.writeText(CODE);b.textContent='Copied'}catch{const s=getSelection(),g=document.createRange();g.selectNodeContents($('#code'));s.removeAllRanges();s.addRange(g);b.textContent='Selected. Copy it now'}return}
+ if(b.id==='photodel'){const o=await post('/api/profile/photo',{remove:true});return o.error?say(o.error,1):again('Photo removed.')}
+});
+document.addEventListener('submit',async e=>{
+ const f=e.target;e.preventDefault();
+ if(f.hasAttribute('data-comment')){const i=postOf(f),k=keyOf(i),text=f.querySelector('input').value.trim();if(!text)return;const btn=f.querySelector('button[type=submit]');btn.disabled=true;
+  const o=await post('/api/feed/comment',{friend:i.friend_id,kind:i.kind,uid:i.uid,text,parent:REPLY.get(k)?.uid||null});if(o.error){btn.disabled=false;return say(o.error,1)}REPLY.delete(k);OPEN.add(k);return act(i,o)}
+ if(f.id==='nameform'){const o=await post('/api/profile',{name:$('#myname').value});return o.error?say(o.error,1):again()}
+ if(f.id==='profileform'){const d=new FormData(f);const o=await post('/api/profile',{name:d.get('name'),place:d.get('place'),cooker:d.get('cooker'),bio:d.get('bio'),public_stats:!!d.get('public_stats')});if(o.error)return say(o.error,1);F=null;location.hash='#you';return}
+ if(f.id==='ideaform'){const o=await post('/api/ideas',{text:$('#idea').value});return o.error?say(o.error,1):again()}
+ if(f.id==='invite'){const o=await post('/api/friends/invite',{name:$('#invname').value});if(o.error)return say(o.error,1);CODE=o.code;F=await get('/api/feed');await peoplePage();return $('#code').scrollIntoView({block:'center'})}
+ if(f.id==='accept'){const b=f.querySelector('button');b.disabled=true;const o=await post('/api/friends/accept',{code:$('#codein').value});b.disabled=false;return o.error?say(o.error,1):again('Connected to '+o.name+'. Press Refresh on the feed to see what they share.')}
+});
+document.addEventListener('change',async e=>{
+ const s=e.target;
+ if(s.id==='autoshare'){const o=await post('/api/profile',{share_cooks:s.checked?'friends':'private'});if(o.error)return say(o.error,1);F.me.share_cooks=o.share_cooks;return say(s.checked?'New cooks will post to friends when they end.':'New cooks stay private until you share them.')}
+ if(s.id==='photofile'&&s.files[0]){say('Saving your photo…');try{const o=await post('/api/profile/photo',{data:await squarePhoto(s.files[0])});if(o.error)return say(o.error,1);again('Photo saved. Friends see it the next time they press Refresh.')}catch{say('That photo could not be read. Try another one.',1)}}
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('label[for=photofile]')){e.preventDefault();$('#photofile').click()}});
+// A profile photo is cropped to the middle square and shrunk to 400 pixels in the browser, so only a small picture is sent.
+async function squarePhoto(f){
+ const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=URL.createObjectURL(f)});
+ const side=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=Math.min(400,side);
+ c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,c.width,c.height);URL.revokeObjectURL(img.src);return c.toDataURL('image/jpeg',.84);
+}
+
+// One shared recipe, read from the friend's Smoke Book when it is opened. The dial line is for the smoker here.
+async function recipe(friend,uid){
+ $('#app').innerHTML=topBar(true)+'<div class="note">Asking their Smoke Book…</div>';
+ const d=await post('/api/feed/item',{friend,kind:'recipe',uid});if(d.error)throw d;
+ const r=d.recipe,m=r.meta||{},temps=d.card.cook_temps||[];
+ const meta=[['Prep',dur(m.prep_min)],['Cook',dur(d.card.cook_min)],['Rest',dur(m.rest_min)],['Cooking temp',temps.length?temps.map(t=>Math.round(t)+'°').join(' then '):''],['Doneness',m.doneness],['Pellets',m.pellets],['Feeds',m.feeds]].filter(x=>x[1]);
+ $('#app').innerHTML=topBar(true)+`
+ <div class="hero">${d.photo?`<div class="ph" style="background-image:url('${esc(d.photo)}')"></div>`:''}<div class="in"><h1>${esc(d.title)}</h1>
+  <div class="small muted">From ${esc(d.friend)}’s Smoke Book · Version ${d.version}</div>
+  ${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
+  <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
+  <div class="row">${d.saved_recipe_id?`<a class="btn" href="/cookbook#recipe-${d.saved_recipe_id}">Open it in your cookbook</a>`:`<button class="btn go" id="keep">${I.save}Save to my cookbook</button>`}</div></div></div>
+ <div class="note" id="say" hidden></div>
+ ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
+ ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
+ ${recipeFlow(r,(s,n)=>d.dials[n]?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${d.dials[n].setting}</b>. It runs about ${d.dials[n].runs}° there.</div>`:'')}
+ ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
+ window.scrollTo(0,0);
+ const k=$('#keep');if(k)k.onclick=async()=>{k.disabled=true;const o=await post('/api/feed/save',{friend,uid});if(o.error){k.disabled=false;return say(o.error,1)}F=null;location.href='/cookbook#recipe-'+o.id};
+}
+async function cook(friend,uid){
+ $('#app').innerHTML=topBar(true)+'<div class="note">Asking their Smoke Book…</div>';
+ const d=await post('/api/feed/item',{friend,kind:'cook',uid});if(d.error)throw d;
+ $('#app').innerHTML=topBar(true)+`
+ <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">From ${esc(d.friend)}’s Smoke Book · ${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
+  ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
+ ${(d.rows||[]).length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
+ ${(d.pieces||[]).length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}${[p.rub,p.binder&&'binder: '+p.binder,p.brine&&'brine: '+p.brine,p.injection&&'injected: '+p.injection,p.sauce&&'sauce: '+p.sauce].filter(Boolean).map(x=>' · '+esc(x)).join('')}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
+ ${(d.notes||[]).length?`<div class="sec"><h2>Notes along the way</h2><div>${d.notes.map(n=>`<div class="line" style="justify-content:flex-start;align-items:baseline"><span class="small muted" style="white-space:nowrap">${new Date(n.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span><span>${esc(n.text)}</span></div>`).join('')}</div></div>`:''}
+ ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
+ window.scrollTo(0,0);if((d.rows||[]).length>2)graph(d);
+}
+function graph(gr){
+ const rows=gr.rows,cols=['#8E9A5A','#C9672F','#C9A13B','#ECE6D6'],keys=['c1','c2','c3','c4'].filter(k=>rows.some(r=>r[k]!=null));if(!keys.length)return;
+ let lo=Infinity,hi=-Infinity;for(const r of rows)for(const k of keys)if(r[k]!=null){lo=Math.min(lo,r[k]);hi=Math.max(hi,r[k])}
+ lo=Math.floor(lo/50)*50;hi=Math.ceil(hi/50)*50;const t0=rows[0].ts,t1=rows.at(-1).ts,W=700,H=210,L=40,R=8,T=10,B=24;
+ const X=t=>L+(W-L-R)*(t-t0)/Math.max(1,t1-t0),Y=v=>T+(H-T-B)*(1-(v-lo)/Math.max(1,hi-lo));
+ let g='';for(let v=lo;v<=hi;v+=(hi-lo)>300?100:50)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${v}°</text>`;
+ const tm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+ g+=`<text x="${L}" y="${H-6}" font-size="12" fill="var(--muted)">${tm(t0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="12" fill="var(--muted)">${tm(t1)}</text>`;
+ keys.forEach((k,i)=>{g+=`<polyline fill="none" stroke="${cols[i]}" stroke-width="${k==='c1'?1.6:2.4}" stroke-linejoin="round" points="${rows.filter(r=>r[k]!=null).map(r=>X(r.ts).toFixed(1)+','+Y(r[k]).toFixed(1)).join(' ')}"/>`});
+ $('#graph').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and probe temperatures through ${esc(gr.title)}">${g}</svg>`;
+ $('#legend').innerHTML=keys.map((k,i)=>`<span><i style="background:${cols[i]}"></i>${k==='c1'?'Pit':'Probe '+k[1]}</span>`).join('');
+}
+function fail(e){$('#app').innerHTML=topBar(true)+`<div class="note" data-bad>${esc(e&&e.error||'Could not reach Smoke Book. Check the connection and try again.')}</div>`}
+function route(){
+ const h=location.hash,m=/^#(recipe|cook)-(\d+)-([0-9a-f]{24})$/.exec(h),p=/^#person-(\d+)$/.exec(h);
+ return (m?(m[1]==='recipe'?recipe:cook)(+m[2],m[3]):p?personPage(+p[1]):h==='#you'?youPage():h==='#edit'?editPage():h==='#post'?postPage():h==='#people'?peoplePage():feedPage()).catch(fail);
+}
+window.addEventListener('hashchange',route);route();
+</script></body></html>
