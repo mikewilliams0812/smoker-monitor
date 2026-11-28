@@ -201,7 +201,7 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 
-The grill itself can be the thermometer: grill temp, its food probe and the set temp. Reading is tested on one 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) at outdoor temperature, not yet through a cook, so do the test first and do not promise it. Smoke Book only reads the grill. It does not change the setting.
+The grill itself can be the thermometer: grill temp, its food probe and the set temp. Reading is tested on one 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) through a full fire, and matched the Green Mountain app to the degree. Other models and firmware are not tested here, so do the test first. Smoke Book only reads the grill. It does not change the setting.
 
 1. Ask what the green label on the grill says (for example `DBWF`, and the date) and what firmware the Green Mountain app shows.
 2. In the Green Mountain app, the grill has to be in **WiFi mode** on the home network, not **Server mode** and not only on its own `GMG_…` network. To move it: join the grill's network, then app Settings, **WiFi Mode**. If the app has no WiFi Mode button, update the grill first: Settings, **Grill Update Software**, with the grill within about 20 feet of the router.
@@ -210,7 +210,7 @@ The grill itself can be the thermometer: grill temp, its food probe and the set 
 5. If a line with grill, probe and set numbers prints every minute and they match the app, it works. The Green Mountain app can stay open.
 6. Then follow the steps above to create an address (brand: anything else), put it in `ADDRESS` themselves, and run the script again. The grill shows under Connected within a minute of being switched on.
 7. For every cook the script has to be running on a computer that stays awake. A Raspberry Pi left plugged in is the tidy version.
-8. On the first real cook, compare the grill's own screen with Smoke Book a few times and note any steady difference.
+8. Smoke Book shows the same grill temp as the Green Mountain app. If the grill is far from the router, expect a missed minute now and then; a Wi-Fi extender near the grill fixes it.
 9. If nothing ever answers, see "If the grill never answers" in `THERMOMETERS.md`.
 
 A ThermoWorks key is not required when another thermometer is sending. `THERMOMETERS.md` also says which brands cannot be connected (Typhur) and which are possible but not built yet (FireBoard, MEATER cloud, Traeger WiFIRE).
