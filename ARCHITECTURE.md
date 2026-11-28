@@ -221,6 +221,20 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
 - The phone view does not show this yet. When it does, it gets its own tile.
 
+## Cookbook
+
+`cloud/src/recipes.js` and the page `cloud/src/cookbook.html` (`/cookbook`, with `#recipe-ID`, `#recipe-ID-vN`, `#edit-ID`, `#new`).
+
+- **Cook, recipe, version.** A cook is what happened and is never changed by the cookbook. A recipe is how to do it again. A version is the recipe after a change, with a line on what changed.
+- **Tables.** `recipes` (one row each: title, who can see it, current version, a small `card` JSON the list shows, a random `uid`), `recipe_versions` (the full body per version), `recipe_tags` (kind + tag, rebuilt on every save), `recipe_cooks` (cook → recipe and version), `recipe_photos` (one shrunk photo as base64).
+- **The body** is one JSON object, `format: 1` (`cleanRecipe()` is the only way in). It is also what sharing between sites will send, so it never holds a device, a key or a dial setting. Step temperatures are real cooking temperatures.
+- **Dial hints** are worked out when a recipe is read (`dialFor()` on the smoker in use), never stored.
+- **Tags** come from the body (`recipeCard()`, `recipeTagRows()`): method, protein, cut, cooker, length, plus the cook's own.
+- **Drafting** (`draftFromCook()`) is plain math on the cook record. No AI calls.
+- **Routes.** `GET /api/recipes`, `GET /api/recipes/ID[?version=N]`, `GET /recipe-photo/UID`; `POST /api/recipes` (create or new version), `/api/recipes/from-cook`, `/link`, `/visibility`, `/photo`, `/cook`, `/delete`, `/profile`. Connector tools: `list_recipes`, `get_recipe`, `recipe_from_cook`, `save_recipe`, `cook_recipe`.
+- **Reads.** The list is one row per recipe plus one grouped count. Photos are read only when the picture is asked for, and are cached by the browser.
+- Tests: `node cloud/recipes.test.mjs`.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:

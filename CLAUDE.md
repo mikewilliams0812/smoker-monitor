@@ -3,7 +3,7 @@
 - Read ARCHITECTURE.md first. It maps every piece and where it lives.
 - `worker.js` is generated. Edit `cloud/src/*` or `shared/monitor.js`, then run `node cloud/build.mjs`.
 - Keep `extension/monitor.js` identical to `shared/monitor.js` (copy after every change).
-- Test offline before pushing: `cd cloud && npm i better-sqlite3 jsdom && node test.mjs`, then `node cloud/backdate.test.mjs`, `node cloud/phase2.test.mjs` `node cloud/setpoints.test.mjs` `node cloud/devices.test.mjs` `node cloud/alarms.test.mjs` `node cloud/sources.test.mjs` `node cloud/phone.test.mjs` `node cloud/reads.test.mjs` and `node cloud/smokers.test.mjs` (separate processes).
+- Test offline before pushing: `cd cloud && npm i better-sqlite3 jsdom && node test.mjs`, then `node cloud/backdate.test.mjs`, `node cloud/phase2.test.mjs` `node cloud/setpoints.test.mjs` `node cloud/devices.test.mjs` `node cloud/alarms.test.mjs` `node cloud/sources.test.mjs` `node cloud/phone.test.mjs` `node cloud/reads.test.mjs` `node cloud/smokers.test.mjs` and `node cloud/recipes.test.mjs` (separate processes).
 - Never put keys, tokens or personal data in this repo. It is public.
 - Log every change in CHANGELOG.md, with a line on why.
 - The owner deploys secrets himself in Cloudflare. Don't type keys into any field.

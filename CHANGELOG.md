@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.9 — Cookbook
+- **A cookbook of your own cooks.** New page `/cookbook` (menu line "Cookbook" on the desktop, a Cookbook tile on the phone). A recipe is how to do a cook again: a numbers row, what you need, and numbered steps with badges for the cooker, the real cooking temperature, the meat temperature that triggers the step, and the time. Why: the owner wants his own step-by-step methods written down from real cooks, to repeat them and later to share them.
+- **Built from a cook.** `POST /api/recipes/from-cook` drafts a recipe from a saved cook with plain math: the pieces, the setting changes with what the pit really ran at, the wrap and pull marks, and the notes as "From the cook" tips. No AI call. Claude can then improve it through the connector (`recipe_from_cook`, `save_recipe`).
+- **Versions.** Saving a changed recipe makes a new version with a line on what changed. Old versions stay readable. Each cook points at the recipe and version behind it.
+- **Real temperatures, your own dial.** A step stores the real cooking temperature. The page then says what to set on the smoker in use ("set the dial to 225, it runs about 273° there"), from that smoker's learned settings. Why: the same recipe has to work on a different grill, where 225 on the dial means something else.
+- **Tags fill themselves in**: how it was cooked, what it is, the cut, the cooker and the length. Own tags are typed freely. There is no tag screen.
+- **Oven, roasts and more.** Steps can be on a smoker, oven, grill, stovetop, fryer, sous vide or cooler, and one recipe can move between them. A roast can be pulled early by doneness. Poultry cannot be saved with a pull under 165°.
+- **Cook this** starts a cook from a recipe with its pieces and targets filled in.
+- **Photos**: one per recipe, shrunk in the browser before it is sent and kept in the database (about 270 KB at most). Why: the free plan has no file storage without a card on the account.
+- **Who can see it** (Only you, Friends, Public) is saved now. It changes nothing yet: the public page and sharing between sites come next.
+- New tables `recipes`, `recipe_versions`, `recipe_tags`, `recipe_cooks`, `recipe_photos`. Nothing existing is changed. The list reads one row per recipe.
+- New test: `node cloud/recipes.test.mjs`.
+
 ## 9.6 — Green Mountain Grills (guide only)
 - `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
 - **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0), through a full fire. Grill temp, food probe and set temp matched the Green Mountain app to the degree; start-up, running, cool-down and off all read correctly; the low-pellet warning showed once with an empty hopper.
