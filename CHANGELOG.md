@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.14 — Notes and alarm history are not re-read on every refresh
+- **Checked a full cook day against Cloudflare's free limits.** New `node cloud/reads.sim.mjs` runs one day minute by minute (a 12 hour cook, a computer and a phone open the whole time, fresh worker starts as often as the live site has them) and prints rows read and written by cause. A normal cook day comes to about 0.4 million rows read of the 5 million allowed, and about 31,000 rows written of 100,000. A heavy day (16 hours, two thermometers, three screens, an alarm every two minutes) comes to about 1.2 million. Why: the Thanksgiving cook ran out of reads, and 9.2 was never measured over a whole day.
+- **The one waste it found.** Every refresh re-read four days of notes and alarm history. On the live site that was about 110 rows a refresh on a quiet day and 240 during the Thanksgiving cook, and it grows with every alarm. Now a database trigger counts changes to each table (`rev/notes`, `rev/events` in `kv`), and a refresh reads that one number and reuses the list while it is unchanged. Before the fix the same two days measured 0.8 and 2.3 million. If the triggers cannot be made, refreshes read the tables as before.
+- These are estimates from a local copy of the database, checked against the live site's own query numbers. Cloudflare's count is the real one.
+
 ## 9.13 — Friends: a real feed, profiles and a stats board
 - **Feed cards.** Each shared cook, recipe or idea is a post: face, name and time on top, the title, a row of numbers (time, pounds, pulled at, rating), a small graph of the cook, then smoke rings and comments. Why: the first Friends page was a list; the owner asked for the layout people know from Strava and Untappd.
 - **Smoke ring, comments and replies.** One like, called a smoke ring, replaces the five stamps. Comments have replies (one level), and can be deleted (your own anywhere, anyone's on your own post). Why: "a like (or our version) and comment section for each thing, replies and everything."

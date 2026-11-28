@@ -5,10 +5,10 @@ import {DatabaseSync} from 'node:sqlite';
 import W from '../worker.js';
 
 const db=new DatabaseSync(':memory:');
-let read=0;
+let read=0, listReads=0;
 const wrap=d=>({prepare(sql){
   const make=(args=[])=>({bind:(...v)=>make(v),first:async()=>d.prepare(sql).get(...args)??null,
-    all:async()=>{const results=d.prepare(sql).all(...args);if(/FROM (samples|readings)/.test(sql))read+=results.length;return {results};},
+    all:async()=>{const results=d.prepare(sql).all(...args);if(/FROM (samples|readings)/.test(sql))read+=results.length;if(/FROM (notes|events) WHERE ts > /.test(sql))listReads++;return {results};},
     run:async()=>{const r=d.prepare(sql).run(...args);return {meta:{changes:r.changes,last_row_id:Number(r.lastInsertRowid)}};}});
   return make();
 },async batch(list){d.exec('BEGIN');try{for(const q of list)await q.run();d.exec('COMMIT');}catch(e){d.exec('ROLLBACK');throw e;}}});
@@ -46,6 +46,20 @@ assert.ok(small<full/5,'a later refresh reads far less ('+small+' rows, was '+fu
 const fresh=await state({DB:wrap(db),...keys});
 assert.deepEqual(again.others,fresh.others);
 assert.deepEqual(again.setpointStats,fresh.setpointStats);
+
+// Notes and alarm history are only read again when one of them changed.
+await state(env); listReads=0; await state(env); await state(env);
+assert.equal(listReads,0,'unchanged notes and events are not read again');
+await tool('add_note',{text:'Spritzed'});
+let seen=await state(env); const made=seen.notes.find(x=>x.text==='Spritzed');
+assert.ok(made,'a new note shows on the next refresh');
+await tool('edit_note',{id:made.id,text:'Spritzed with cider'});
+seen=await state(env); assert.ok(seen.notes.some(x=>x.text==='Spritzed with cider')&&!seen.notes.some(x=>x.text==='Spritzed'),'an edited note shows on the next refresh');
+await tool('edit_note',{id:made.id,delete:true});
+seen=await state(env); assert.ok(!seen.notes.some(x=>x.id===made.id),'a deleted note is gone on the next refresh');
+const before=seen.events.length; db.prepare('INSERT INTO events (ts,text) VALUES (?,?)').run(now,'Alarm: test');
+assert.equal((await state(env)).events.length,before+1,'a new alarm line shows on the next refresh');
+assert.deepEqual((await state(env)).notes,(await state({DB:wrap(db),...keys})).notes,'a remembered list matches a fresh read');
 
 // A new cook start time (for example a backdated start) is read in full again, not served from memory.
 await tool('end_cook',{});

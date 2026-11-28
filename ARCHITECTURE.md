@@ -211,6 +211,16 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Tests: `node cloud/phone.test.mjs`.
 
 
+## Database reads (the free daily limit)
+
+Cloudflare's free database allows 5 million rows read and 100,000 rows written a day. Three things keep a cook day far under that:
+
+- **Graph history** goes through `liveRows` (`cloud/src/server.js`): a worker remembers what it read and asks only for the newest few minutes.
+- **Notes and alarm history** go through `revRows`: triggers bump `rev/notes` and `rev/events` in `kv` on every insert, update and delete, and a refresh reuses its list while the number is unchanged. Write to those tables any way you like; the triggers catch it.
+- **A fresh worker reads everything once.** The live site starts a fresh worker about 26 times an hour, so "read once" still happens often. Keep full reads bounded by the cook or a time window.
+
+`node cloud/reads.sim.mjs` estimates a whole cook day by cause (`TOP=10` lists the biggest queries; `HOURS`, `DEVICES`, `SCREENS`, `EVENTS`, `COLD` change the day). Run it after changing anything that runs on every refresh or every minute.
+
 ## Smokers
 
 `cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
