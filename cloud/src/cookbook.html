@@ -158,7 +158,7 @@ async function recipe(id,version){
   <div class="small muted">${r.by?'By '+esc(r.by)+' · ':''}Version ${d.version}${d.cooks.length?` · From ${d.cooks.length} real cook${d.cooks.length>1?'s':''}`:''}</div>
   ${fromLine(d.origin,d.latest)}${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
   <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
-  ${old?'':`<div class="row"><button class="btn go" id="cook">${I.play}Cook this</button><a class="btn" href="#edit-${d.id}">${I.edit}Edit</a>
+  ${old?'':`<div class="row">${d.cooks.some(c=>!c.ended_at)?`<a class="btn go" href="${matchMedia('(max-width:700px)').matches?'/phone':'/'}">${I.back}Back to the cook</a>`:`<button class="btn go" id="cook">${I.play}Cook this</button>`}<a class="btn" href="#edit-${d.id}">${I.edit}Edit</a>
    <label class="row small muted" style="gap:6px">Who can see it <select class="field" id="vis" style="width:auto;min-height:46px">${Object.entries(VIS).map(([k,v])=>`<option value="${k}" ${d.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label></div>`}
  </div></div>
  <div class="note" id="say" hidden></div>

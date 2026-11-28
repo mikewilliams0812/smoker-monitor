@@ -298,6 +298,8 @@ async function state(env, since) {
     staleDevices: await kvGet(env,'staleDevices',[]),
     smoker: smokerView(await smokerBook(env)),
     friendsBadge: await friendBadge(env),
+    // The recipe this cook was started from, so the dashboard can offer the way back to it. One row, only while cooking.
+    cookRecipe: cook ? await env.DB.prepare('SELECT r.id,r.title FROM recipe_cooks rc JOIN recipes r ON r.id=rc.recipe_id WHERE rc.cook_id=?').bind(cook.id).first() : null,
     grill: await grillState(env), phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
@@ -425,7 +427,7 @@ export default {
       if (p === '/api/public') { await ensureSchema(env); return json(await publicBook(req, env)); }
       if (p.startsWith('/api/public/recipes/')) { await ensureSchema(env); const r = await publicRecipe(env, p.slice(20)); return json(r || { error: 'That recipe is not public.' }, r ? 200 : 404); }
       if (p.startsWith('/api/public/cooks/')) { await ensureSchema(env); const c = await sharedCook(env, p.slice(18), ['public'], false); return json(c || { error: 'That cook is not public.' }, c ? 200 : 404); }
-      if (p.startsWith('/bridge/')) return bridgeRoute(req, env, url);
+      if (p.startsWith('/bridge/')) return bridgeRoute(req, env, url, ctx);
       if (p === '/api/unlock' && req.method === 'POST') { await ensureSchema(env); return unlockDevice(req, env, (await req.json().catch(() => ({}))).pin); }
       if (p === '/api/lock' && req.method === 'POST') return lockDevice(req);
       if (p === '/api/access' && req.method === 'GET') { await ensureSchema(env); return json({ public: !!(await accessState(env)).access.public, pin_set: !!env.ADMIN_PIN, unlocked: await deviceOk(req, env) }); }
@@ -445,6 +447,7 @@ export default {
         const { status, ...rest } = r; return json(rest, status);
       }
       if (p === '/cookbook') return new Response(COOKBOOK_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p.startsWith('/profile-photo/')) { await ensureSchema(env); return (await profilePhoto(env,p.slice(15))) || new Response('Not found',{status:404}); }
       if (p.startsWith('/recipe-photo/')) { await ensureSchema(env); return (await recipePhoto(env,p.slice(14))) || new Response('Not found',{status:404}); }
       if (req.method === 'GET' && (p === '/api/recipes' || /^\/api\/recipes\/\d+$/.test(p))) {
         await ensureSchema(env);
@@ -453,7 +456,8 @@ export default {
         const data=await getRecipe(env,Number(p.split('/').pop()),v?Number(v):null); return json(data || {error:'That recipe was not found.'},data?200:404);
       }
       if (p === '/feed') return new Response(FEED_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
-      if (p === '/api/feed' && req.method === 'GET') { await ensureSchema(env); return json(await feedView(env)); }
+      if (p === '/api/feed' && req.method === 'GET') { await ensureSchema(env); return json(await feedView(env, url.origin)); }
+      if (p === '/api/profile' && req.method === 'GET') { await ensureSchema(env); return json(await myProfile(env, url.origin)); }
       if (p === '/api/feed/badge' && req.method === 'GET') { await ensureSchema(env); return json({ badge: await friendBadge(env) }); }
       if (p === '/cooks') return new Response(COOKS_HTML,{headers:{'content-type':'text/html;charset=utf-8'}});
       if (p === '/api/cooks' || /^\/api\/cooks\/\d+$/.test(p)) {
@@ -507,11 +511,15 @@ export default {
           if (p === '/api/recipes/photo') return json(await saveRecipePhoto(env,Number(body.id),body.data));
           if (p === '/api/recipes/profile') return json(await cookbookProfile(env,{name:body.name}));
         } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
-        if (p.startsWith('/api/feed/') || p.startsWith('/api/friends/') || p.startsWith('/api/ideas') || p === '/api/cooks/share') { try {
-          if (p === '/api/feed/refresh') return json(await refreshFeed(env));
+        if (p.startsWith('/api/feed/') || p.startsWith('/api/friends/') || p.startsWith('/api/ideas') || p.startsWith('/api/profile') || p === '/api/cooks/share') { try {
+          if (p === '/api/feed/refresh') return json(await refreshFeed(env,url.origin));
           if (p === '/api/feed/item') return json(await feedItem(env,Number(body.friend),body.kind,body.uid));
           if (p === '/api/feed/save') return json(await saveFromFriend(env,Number(body.friend),body.uid));
-          if (p === '/api/feed/react') return json(await reactToFriend(env,Number(body.friend),body.kind,body.uid,body.stamp,body.comment));
+          if (p === '/api/feed/like') return json(await likeItem(env,url.origin,Number(body.friend),body.kind,body.uid,body.on));
+          if (p === '/api/feed/comment') return json(await commentItem(env,url.origin,ctx,Number(body.friend),body.kind,body.uid,body.text,body.parent));
+          if (p === '/api/feed/comment/delete') return json(await deleteComment(env,url.origin,Number(body.friend),body.kind,body.uid,body.comment));
+          if (p === '/api/profile') { await saveProfile(env,body); return json(await myProfile(env,url.origin)); }
+          if (p === '/api/profile/photo') { if (body.remove) await removeProfilePhoto(env); else await saveProfilePhoto(env,body.data); return json(await myProfile(env,url.origin)); }
           if (p === '/api/friends/invite') return json(await inviteFriend(env,url.origin,body.name));
           if (p === '/api/friends/accept') return json(await acceptInvite(env,url.origin,body.code));
           if (p === '/api/friends/remove') return json(await removeFriend(env,Number(body.id)));
@@ -519,7 +527,7 @@ export default {
           if (p === '/api/ideas') { const was=body.id==null?'private':(await env.DB.prepare('SELECT visibility FROM ideas WHERE id=?').bind(Number(body.id)).first())?.visibility; const out=await saveIdea(env,{id:body.id==null?null:Number(body.id),text:body.text,visibility:body.visibility}); if(was==='private'&&out.visibility==='friends')tell('shared an idea for Smoke Book'); return json(out); }
           if (p === '/api/ideas/delete') { await env.DB.prepare('DELETE FROM ideas WHERE id=?').bind(Number(body.id)).run(); return json({ok:true}); }
         } catch(e) { if (dbLimit(e)) throw e; return json({error:e.message},400); } }
-        if (p === '/api/cook/end') return json(await endCook(env,body.id,body.rating,body.outcome));
+        if (p === '/api/cook/end') { const was=(await env.DB.prepare('SELECT ended_at FROM cooks WHERE id=?').bind(Number(body.id)).first()); const out=await endCook(env,body.id,body.rating,body.outcome); if (was && was.ended_at==null) { const t=await autoShareCook(env,Number(body.id)).catch(()=>null); if (t) tell('finished a cook: '+t); } return json(out); }
         if (p === '/api/notes') { const text = String(body.text || '').trim().slice(0, 500); if (!text) return json({ error: 'empty' }, 400); await env.DB.prepare('INSERT INTO notes (ts,text,source) VALUES (?,?,?)').bind(body.t ? +body.t : Date.now(), text, 'web').run(); return json({ ok: true }); }
         if (p === '/api/import') { // bring in a cook logged by the Chrome extension
           let n = 0;
