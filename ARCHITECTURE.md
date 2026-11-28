@@ -235,6 +235,18 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - **Reads.** The list is one row per recipe plus one grouped count. Photos are read only when the picture is asked for, and are cached by the browser.
 - Tests: `node cloud/recipes.test.mjs`.
 
+## Public page and the device lock
+
+`cloud/src/access.js` and the page `cloud/src/public.html` (`/public`; it borrows the cookbook's styles at build time).
+
+- **Switch.** `kv` key `access` = `{public: bool}`. Off by default. `POST /api/access {public}` (PIN needed). It refuses to turn on without `ADMIN_PIN`.
+- **Gate.** `accessGate()` runs first on every request. With the switch on, a request with no remembered device and no `x-pin` header gets: the public page at `/`, a redirect to `/` for app pages (`ACCESS_PAGES`), and `401 {locked:true}` for everything else. Always open: `/public`, `/api/public*`, `/api/unlock`, `/api/lock`, `/recipe-photo/<uid>`, the icons and manifest, `/ingest/<token>`, `/mcp/<token>`.
+- **Remembered device.** `POST /api/unlock {pin}` sets cookie `sb_dev` = random id + HMAC-SHA-256 of it. The key is a random secret (`kv` `deviceSecret`) joined with the PIN, so a new PIN signs everyone out. `deviceOk()` also stands in for the PIN header on POSTs. `POST /api/lock` forgets this device.
+- **Wrong tries.** `kv` `unlockTries` = `{n, level, until}`. Five wrong in a row start a wait from `UNLOCK_WAITS`.
+- **What a visitor can read.** `GET /api/public` (public recipe cards, by `uid`, no ids) and `GET /api/public/recipes/<uid>` (the recipe body, cook titles and dates, and a thinned temperature graph). No dial settings, devices or notes.
+- **Reads.** The switch and secret are cached per database for a minute, so the gate adds no reads to most requests.
+- Tests: `node cloud/access.test.mjs`.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
