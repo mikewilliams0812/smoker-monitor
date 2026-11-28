@@ -57,7 +57,7 @@ assert.equal(ctx.matchesLogEntry({kind:'Monitor',text:'Brisket · Stall started'
 assert.equal(ctx.matchesLogEntry({kind:'Note',text:'Brisket · Stall started'},{kind:'Stall',query:'',name:''}),false);
 vm.runInContext(dashboard.split('// End shared log filters.')[1].split('// End graph scale.')[0],ctx);
 assert.deepEqual(Array.from(ctx.visibleScale([...Array(200).fill(225),1000])),[215,235]);
-assert.ok(dashboard.includes("localStorage.setItem('cook_view',view)"));
+assert.ok(!dashboard.includes('data-view-choice'), 'Simple and Advanced are gone: one dashboard view');
 assert.ok(dashboard.includes('Estimate paused until fresh readings arrive.'));
 vm.runInContext(src('connector.js'),ctx);
 assert.match(ctx.readQuery('WITH warm AS (SELECT ts FROM readings) SELECT * FROM warm;'),/LIMIT 2000$/);

@@ -124,7 +124,7 @@ The minute job fetches the device list once. Each channel has a telemetry timest
 
 **Estimates.** At each new sample, use the lowest assigned probe. The 30-minute rate must stay below 3°F/hr in the 145–180°F band for thirty minutes to enter a stall. A rate above 6°F/hr for twenty minutes ends it. Fresh history is required after a data gap. Outside the stall, use the greater of the 30-minute and two-hour rates and a ±20% window. During the stall, subtract elapsed time from the cut’s typical range, then add post-stall time. There is no single best guess during a stall. Fresh, working probes supply the piece temperature. The estimate pauses when every assigned probe is missing or stale. A pull-by time is the planned eating time minus the piece’s planned rest.
 
-**Dashboard.** The root route serves Simple and Advanced views. Appearance can follow the system or use a saved light/dark choice. The full log at `/log` shares filter preferences with the dashboard. `/cooks` lists cooks and opens historical device/channel traces with their notes and events.
+**Dashboard.** The root route serves one dashboard view (Simple and Advanced were removed in 9.8). The cook log and the smoker heat setting are dropdowns (`details[data-keep]`, state `st.logOpen` / `st.heatOpen`). Appearance can follow the system or use a saved light/dark choice. The full log at `/log` shares filter preferences with the dashboard. `/cooks` lists cooks and opens historical device/channel traces with their notes and events.
 
 **Connector.** The existing tools remain available. The added tools are `list_cooks`, `get_cook`, `start_cook`, `end_cook`, `set_pieces`, `get_settings`, `get_estimates` and `query_db`. The report tool accepts a restricted read-only subset of SELECT/WITH, allows common reporting functions, excludes internal settings and returns at most 2,000 rows. The settings tool returns phone-channel availability. Both cook-detail entry points accept `every_minutes`. The connector defaults to five minutes and the HTTP endpoint to one minute. Each interval keeps the first reading and the first sample for each device/channel. The shared 3,000-row budget includes the cook, pieces, probe assignments, stalls, notes, events and telemetry. Metadata and log entries take priority, followed by chronological telemetry. A truncated response includes `capped: true` and a message.
 
@@ -242,6 +242,20 @@ Cloudflare's free database allows 5 million rows read and 100,000 rows written a
 - The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
 - The phone view does not show this yet. When it does, it gets its own tile.
 
+## Past cook replay
+
+A finished cook is shown by the same code that shows a live one. Nothing has a separate "report" layout.
+
+- **Addresses.** Desktop `/?cook=ID`. Phone `/phone?cook=ID`, or tap a cook in Past cooks. The narrow-screen redirect keeps `cook=`.
+- **One fetch.** `GET /api/replay/:id` (`replayData` in `cloud/src/cooks.js`) returns the whole cook: readings thinned to `REPLAY_MAX` (4,000), pieces and their probes (current and past), notes, events, setpoints, settings, device labels, the smoker and cut profiles. After that, scrubbing reads nothing from the database.
+- **The engine.** `cloud/src/replay.js` is `window.SmokeReplay`. `load(id)` fetches the cook, `seek(t)` moves the clock, and `state()` returns an object shaped like `/api/state` as it would have been at that time, plus `replay:{at,start,end,id}`. `marks()` lists the timeline markers and `jump(±1)` moves between them.
+- **One copy of the math.** `cloud/build.mjs` cuts the pure functions out of `estimate.js` (up to `// End pure estimate.`), `phase2.js` (plan back, up to `// End plan back.`) and `setpoints.js`, and pastes them into the engine at `/* REPLAY_PURE */`. Keep those functions free of `env` and the database, and keep the markers.
+- **The clock.** In `shared/monitor.js` and `cloud/src/phone.html`, `clock()` returns the replay time in a replay and `Date.now()` otherwise. Anything that draws "now" must use `clock()`.
+- **Read only.** In a replay, only `POST /api/notes` (with `t`, the moment shown) and `POST /api/cooks/after` go to the server. There is no polling, no siren, no saved stall state and no saved graph range. Live-only controls (alarms, setpoint, wrap, pull, rename) are hidden.
+- **After the cook.** `cooks.next_time`, `cooks.review`, `cooks.review_at`. `saveAfterCook` saves stars, outcome and next time. The `save_cook_review` connector tool saves the review, shown as "AI review".
+- **Three sections.** A past cook has a back arrow to `/cooks` and a menu bar (`rpTabs`, state `st.rpTab` on the desktop and `U.rpTab` on the phone): **Overview** (`overviewPage` / `rpOverview`: the key numbers from `SmokeReplay.facts()`, one graph of the pit and every piece from `SmokeReplay.lines()` with key moments folded under it, then My review and the AI review), **Replay** (the live dashboard or tiles at the moment on the slim timeline) and **Recipe** (`recipePage` / `rpRecipe`; the buttons wait on the cookbook). Only Replay runs the live drawing code. The desktop Overview graph reads its lines under the pointer by editing the page in place (`wireOver`), never by a full redraw, and labels the closest line at the point. On the phone these are sections of the past cook, not home tiles.
+- **Tests.** `node cloud/replay.test.mjs`.
+
 ## Cookbook
 
 `cloud/src/recipes.js` and the page `cloud/src/cookbook.html` (`/cookbook`, with `#recipe-ID`, `#recipe-ID-vN`, `#edit-ID`, `#new`).
@@ -290,7 +304,7 @@ Separate Smoke Book sites share through `cloud/src/bridge.js`. There is no hub.
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
 
 - **Left menu**: `smokeShellNav()` and `SMOKE_SHELL_CSS` sit in the "Appearance" block at the top of `shared/monitor.js`. `cloud/build.mjs` copies that block into the cook log, history and thermometers pages, and each calls `mountSmokeShell('<name>')`. One menu, every page. Phones skip it.
-- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch, Simple or Advanced).
+- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch).
 - **Settings page**: `settingsPage()`, shown when the address ends in `#settings`. It reuses `alarmsPanel(true)`, `phoneSettings(true)` and `limits(n, true)`, the same functions the old fold-out panels used.
 - **Styles**: everything for the frame is scoped to `#bm[data-shell]`, so the extension overlay keeps its plain look.
 - **Motion**: `animNext` is true only for the first draw after the page loads. `render()` sets `data-anim` for that one draw. Clicks and the timed refresh never set it. Hover effects stay.

@@ -482,6 +482,7 @@ export default {
         try { minutes=archiveMinutes(url.searchParams.get('every_minutes'),1); } catch(e) { return json({error:e.message},400); }
         const data=await cookArchive(env,Number(p.split('/').pop()),minutes); return json(data || {},data?200:404);
       }
+      if (/^\/api\/replay\/\d+$/.test(p)) { await ensureSchema(env); const d=await replayData(env,Number(p.split('/').pop())); return json(d||{error:'That cook was not found.'},d?200:404); }
       if (p === '/api/state') return json(await state(env, +url.searchParams.get('since') || Date.now() - 2 * 864e5));
       if (p === '/api/run' && req.method === 'POST') { if (!pinOk(req, env) && !(await deviceOk(req, env))) return json({ error: 'pin' }, 401); await tick(env); return json({ ok: true }); }
       if (req.method === 'POST' && p.startsWith('/api/')) {
@@ -555,6 +556,7 @@ export default {
         if (p === '/api/events') { await logEvent(env, String(body.text || '').slice(0, 300)); return json({ ok: true }); }
         if (p === '/api/settings') { const S = cleanSettings(body, await getSettings(env)); await kvSet(env, 'settings', S); return json({ ok: true }); }
         if (p === '/api/silence') { await silence(env, 10); return json({ ok: true }); }
+        if (p === '/api/cooks/after') { try { return json(await saveAfterCook(env, body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cooks/again') { try { return json(await cookAgain(env, Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cooks/delete') { try { return json(await deleteCook(env, Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/layout') { try { return json(await savePhoneLayout(env, body.layout)); } catch(e) { return json({error:e.message},400); } }

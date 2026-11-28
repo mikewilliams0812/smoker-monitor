@@ -61,7 +61,7 @@ async function load(){
  const cooks=await fetch('/api/cooks').then(r=>r.json());if(!Array.isArray(cooks))throw cooks;
  $('#none').hidden=cooks.length>0;
  for(const c of cooks){const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');
-  a.href='?id='+c.id;if(String(c.id)===id)a.setAttribute('aria-current','true');b.textContent=c.title;
+  a.href=c.ended_at?'/?cook='+c.id:'/';if(String(c.id)===id)a.setAttribute('aria-current','true');b.textContent=c.title;
   s.textContent=day(c.started_at)+' · '+(c.ended_at?dur(c.ended_at-c.started_at):'');
   if(!c.ended_at){const l=document.createElement('span');l.className='live';l.textContent='cooking now';s.append(l)}
   a.append(b,s);if(c.rating)a.append(flames(c.rating));li.append(a);$('ul').append(li)}

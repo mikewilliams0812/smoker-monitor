@@ -55,8 +55,7 @@ console.log('log li', d.querySelectorAll('#bm .bm-log li').length, 'pins', d.que
 const lh = await (await call('/log')).text(); console.log('log page', lh.length, (await call('/icon.svg')).status, (await call('/manifest.webmanifest')).status);
 assert.ok(st.rows.length>=29);
 assert.ok(d.querySelector('#bm'),'Dashboard mounted');
-d.querySelector('[data-view-choice=advanced]').click();
-assert.equal(d.querySelector('#bm').dataset.view,'advanced');
+assert.equal(d.querySelector('[data-view-choice]'),null,'one dashboard view: no Simple or Advanced switch');
 assert.equal(d.querySelector('[data-yzoom]'),null,'no zoom in/out buttons');
 const ys=d.querySelector('[data-ylevel]');ys.value='80';ys.dispatchEvent(new dom.window.Event('change'));
 assert.equal(d.querySelector('[data-ylevel]').value,'80','slider zoom keeps its level');
@@ -65,8 +64,8 @@ assert.equal(d.querySelector('[data-ylevel]').value,'50','Fit resets the slider'
 const search=d.querySelector('#bmfilters input');
 search.value='unmatched entry';search.dispatchEvent(new dom.window.Event('input'));
 assert.equal(JSON.parse(dom.window.localStorage.getItem('cook_log_filters')).query,'unmatched entry');
-d.querySelector('[data-view-choice=simple]').click();
-assert.ok(d.querySelector('.bm-pitlight'));
+assert.ok(d.querySelector('details.bm-log[open]'),'the cook log is a dropdown, open on a live cook');
+assert.ok(d.querySelector('.bm-cards'),'the full dashboard is the only view');
 // Colors live on the Settings page now (left menu), together with limits, phone alerts and the log download.
 const goPage=h=>{dom.window.location.hash=h;dom.window.dispatchEvent(new dom.window.Event('hashchange'));};
 goPage('#settings');
