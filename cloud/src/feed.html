@@ -35,9 +35,8 @@ const I={back:svg('<path d="m15 18-6-6 6-6"/>'),flame:svg('<path d="M12 3c.5 2.5
  probe:svg('<path d="M14 4v10.500a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>'),clock:svg('<circle cx="12" cy="12" r="9.500"/><path d="M12 6.500V12l3.500 2"/>'),
  turn:svg('<path d="M20 11a8 8 0 0 0-14.500-4.500L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.500 4.500L20 16"/><path d="M20 20v-4h-4"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),save:svg('<path d="M6 3.500h12v17l-6-4-6 4z"/>')};
 const VIS={private:'Only you',friends:'Friends',public:'Public'};
-const SEAS=[['rub','Rub or seasoning','Money rub, heavy on the fat side'],['binder','Binder','Yellow mustard'],['brine','Brine or marinade','Dry brine, 1/2 tsp salt per lb'],['injection','Injection','Apple juice and butter'],['spritz','Spritz or mop','Apple cider vinegar, every hour'],['sauce','Sauce or glaze','Thin coat for the last 30 min'],['when','When it went on','The night before, uncovered in the fridge']];
-const seasHtml=z=>{z=z||{};const rows=SEAS.filter(x=>z[x[0]]);return rows.length||z.notes?`<div class="sec"><h2>How it was seasoned</h2>${rows.length?`<ul class="ing">${rows.map(x=>`<li><span style="white-space:nowrap">${x[1]}</span><span class="q" style="text-align:right">${esc(z[x[0]])}</span></li>`).join('')}</ul>`:''}${z.notes?`<div class="pre">${esc(z.notes)}</div>`:''}</div>`:''};
 const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
 const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
 const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
@@ -133,13 +132,7 @@ async function recipe(friend,uid){
  <div class="note" id="say" hidden></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
- ${seasHtml(r.seasoning)}
- ${r.need.length?`<div class="sec"><h2>What you need</h2>${r.need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
- ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const dl=d.dials[n],t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
-   ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
-   ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}
-   ${dl?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${dl.setting}</b>. It runs about ${dl.runs}° there.</div>`:''}
-   ${s.tip?`<div class="tip"><b>From the cook.</b> ${esc(s.tip)}</div>`:''}</div></div>`}).join('')}</div></div>`:''}
+ ${recipeFlow(r,(s,n)=>d.dials[n]?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${d.dials[n].setting}</b>. It runs about ${d.dials[n].runs}° there.</div>`:'')}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
  window.scrollTo(0,0);
  const k=$('#keep');if(k)k.onclick=async()=>{k.disabled=true;const o=await post('/api/feed/save',{friend,uid});if(o.error){k.disabled=false;return say(o.error,1)}F=null;location.href='/cookbook#recipe-'+o.id};

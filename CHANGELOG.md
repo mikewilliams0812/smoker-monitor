@@ -1,7 +1,8 @@
 # Changelog
 
 ## 9.12 — How it was seasoned
-- **A seasoning section on every recipe.** Rub or seasoning, binder, brine or marinade, injection, spritz or mop, sauce or glaze, when it went on, and a notes box. Fill in what was used and leave the rest empty. It shows on the recipe page above "What you need", and the recipe card says "Seasoned with ...". Why: the owner asked for a place to say how the meat was seasoned, on recipe cards and in general.
+- **A seasoning section on every recipe.** Rub or seasoning, binder, brine or marinade, injection, spritz or mop, sauce or glaze, when it went on, and a notes box. Fill in what was used and leave the rest empty. The recipe card says "Seasoned with ...". Why: the owner asked for a place to say how the meat was seasoned, on recipe cards and in general.
+- **One flow, in cooking order.** Seasoning is not a block of its own on the page. What it is made of sits in "What you need" under Seasoning, putting it on is step 1 (with when it went on), and spritz and sauce show on the step where they happen. A recipe drafted from a cook no longer repeats the rub in three places. Why: the owner said the seasoning, the list and the steps read as the same thing three times. The three pages that show a recipe now share one piece of code (`cloud/src/recipe-view.js`).
 - **On a cook too.** On the phone, each piece has a "How was it seasoned?" button. It can be filled in before, during or after the cook (`POST /api/pieces/seasoning`), and Claude can write it down with the new `set_seasoning` tool.
 - **It carries both ways.** A recipe built from a cook picks up the seasoning from its pieces. "Cook this" fills the recipe's seasoning in on the new cook's pieces.
 - **Shared.** Friends and the public page see the seasoning with the recipe. A friend's shared cook shows it on each piece.

@@ -222,7 +222,8 @@ function draftFromCook({cook,pieces,setpoints,stats,notes,by=''}){
   const ranAt=temp=>{const g=stats?.by_setting?.find(x=>x.temp===temp);return g?.stats?Math.round(g.stats.average/5)*5:temp;};
   const events=[];
   const firstOn=Math.min(...pieces.map(p=>p.on_at||cook.started_at),cook.started_at);
-  events.push({ts:cook.started_at-1,step:{title:'Season and prep',text:pieces.map(p=>{const z=pieceSeasoning(p),said=[z.binder&&'binder: '+z.binder,z.rub,z.brine&&'brine: '+z.brine,z.injection&&'injected with '+z.injection,z.when].filter(Boolean).join(', ');return p.name+(said?': '+said:'')}).join('. ')||'Trim and season the meat.',cooker:''}});
+  // Seasoning has its own record (below). The page turns it into step 1, so the draft does not say it twice.
+  events.push({ts:cook.started_at-1,step:pieces.some(p=>Object.keys(pieceSeasoning(p)).length)?{title:'Season',text:'',cooker:''}:{title:'Season and prep',text:'Trim and season the meat.',cooker:''}});
   const pts=(setpoints||[]).map(p=>p.ts<cook.started_at?{...p,ts:cook.started_at}:p).filter(p=>p.ts<=end);
   pts.forEach((p,i)=>{
     const until=pts[i+1]?.ts??end;
@@ -250,8 +251,7 @@ function draftFromCook({cook,pieces,setpoints,stats,notes,by=''}){
   return {title:cook.title,by,summary:'',cut:main?(main.cut==='other'?main.name:main.cut[0].toUpperCase()+main.cut.slice(1)):'',
     tags:[],meta:{cook_min:mins(end-firstOn),rest_min:rest||null},
     before:'Drafted from the cook on '+new Date(cook.started_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:TZ})+'. Edit anything that should be done differently next time.',
-    need:[{group:'The meat',items:pieces.map(p=>({name:p.name,amount:p.weight_lb?p.weight_lb+' lb':''}))},
-      ...(pieces.some(p=>p.rub)?[{group:'Rub',items:[...new Set(pieces.map(p=>p.rub).filter(Boolean))].map(r=>({name:r,amount:'to cover'}))}]:[])],
+    need:[{group:'The meat',items:pieces.map(p=>({name:p.name,amount:p.weight_lb?p.weight_lb+' lb':''}))}],
     seasoning:(()=>{const out={};for(const k of Object.keys(PIECE_SEASONING)){const all=[...new Set(pieces.map(p=>pieceSeasoning(p)[k]).filter(Boolean))];if(all.length)out[k]=all.join('; ').slice(0,300);}return out;})(),
     steps:events.map(e=>e.step),
     pieces:pieces.map(p=>({name:p.name,cut:p.cut,weight_lb:p.weight_lb,target:p.target,probe_tender_start:p.probe_tender_start,wrap_plan:p.wrap_plan,planned_rest:p.planned_rest,rub:p.rub||''})),

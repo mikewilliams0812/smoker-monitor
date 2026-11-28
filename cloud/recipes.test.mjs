@@ -36,7 +36,7 @@ const d=draftFromCook({cook:{title:'Belly',started_at:T,ended_at:T+5*h},by:'Mike
   pieces:[{name:'Belly',cut:'pork belly',weight_lb:11,target:200,probe_tender_start:190,wrap_plan:'none',planned_rest:30,rub:'Money',on_at:T+10*60e3,pulled_at:T+4.5*h,pulled_temp:200.4}],
   setpoints:[{ts:T-h,temp:225}],stats:{by_setting:[{temp:225,stats:{average:277.6}}]},
   notes:[{ts:T+3*h,text:'Swapped sides'},{ts:T+60e3,text:'Smoker set to 225'}]});
-assert.deepEqual(Array.from(d.steps,s=>s.title),['Season and prep','Get the smoker going','Belly on','Start probing Belly','Pull Belly','Rest and serve']);
+assert.deepEqual(Array.from(d.steps,s=>s.title),['Season','Get the smoker going','Belly on','Start probing Belly','Pull Belly','Rest and serve']);
 assert.equal(d.steps[1].cook_temp,280);assert.equal(d.steps[4].meat_temp,200);assert.equal(d.steps[2].tip,'Swapped sides.');assert.equal(d.steps[5].minutes,30);
 assert.ok(cleanRecipe(d));assert.equal(d.pieces[0].target,200);
 
@@ -116,7 +116,7 @@ const zs=await json('/api/pieces/seasoning',{id:zp.id,seasoning:{injection:'Appl
 assert.equal((await call('/api/pieces/seasoning',{id:999999,seasoning:{rub:'x'}})).status,400);assert.equal((await call('/api/pieces/seasoning',{id:zp.id,seasoning:{rub:'x'}},'0000')).status,401);
 assert.equal((await (await call('/api/state')).json()).pieces[0].injection,'Apple juice','the phone sees it');
 await json('/api/cook/end',{id:zc.cook.id});
-const zd=await json('/api/recipes/from-cook',{cook:zc.cook.id,fresh:true});assert.equal(zd.recipe.seasoning.injection,'Apple juice');assert.equal(zd.recipe.seasoning.rub,'Money rub');assert.match(zd.recipe.steps[0].text,/injected with Apple juice/);
+const zd=await json('/api/recipes/from-cook',{cook:zc.cook.id,fresh:true});assert.equal(zd.recipe.seasoning.injection,'Apple juice');assert.equal(zd.recipe.seasoning.rub,'Money rub');assert.equal(zd.recipe.steps[0].title,'Season');assert.equal(zd.recipe.steps[0].text,'','the page writes step 1 from the seasoning');assert.ok(!zd.recipe.need.some(g=>g.group==='Rub'));
 await json('/api/recipes/delete',{id:zd.id});await json('/api/recipes/delete',{id:zr.id});
 
 await json('/api/recipes/delete',{id:made.id});
