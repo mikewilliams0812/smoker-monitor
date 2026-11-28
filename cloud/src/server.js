@@ -56,10 +56,23 @@ async function liveRows(env, key, from, fetchSince) {
   m.set(key, { from, rows, at: now }); if (m.size > 40) m.delete(m.keys().next().value);
   return rows;
 }
+// Notes and alarm history are sent on every refresh but change rarely. A trigger counts every change to each table
+// in kv ('rev/notes', 'rev/events'). A refresh reads that one number and reuses what this worker already read while
+// it is unchanged. If the triggers could not be made, every refresh reads the table as before.
+const REV_SCHEMA = ['notes', 'events'].flatMap(t => ['INSERT', 'UPDATE', 'DELETE'].map(op =>
+  `CREATE TRIGGER IF NOT EXISTS rev_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN INSERT OR REPLACE INTO kv(k,v) VALUES('rev/${t}',COALESCE((SELECT CAST(v AS INTEGER) FROM kv WHERE k='rev/${t}'),0)+1); END`));
+const revReady = new WeakMap();
+async function revRows(env, table, from, read) {
+  if (!revReady.get(env.DB)) return read(from);
+  let m = rowCaches.get(env.DB); if (!m) rowCaches.set(env.DB, m = new Map());
+  const rev = await kvGet(env, 'rev/' + table, 0), c = m.get('rev/' + table);
+  if (c && c.rev === rev && c.from <= from) return c.rows.filter(r => r.ts > from);
+  const rows = await read(from); m.set('rev/' + table, { rev, from, rows }); return rows;
+}
 const readyDatabases=new WeakMap();
 async function ensureSchema(env) {
   if(!readyDatabases.has(env.DB)){
-    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).then(()=>migratePhase2(env).catch(e=>console.log('Phase 2 migration failed; alarms keep running',e))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
+    const ready=env.DB.batch(SCHEMA.map(q=>env.DB.prepare(q))).then(()=>migratePhase2(env).catch(e=>console.log('Phase 2 migration failed; alarms keep running',e))).then(()=>env.DB.batch(REV_SCHEMA.map(q=>env.DB.prepare(q))).then(()=>{revReady.set(env.DB,true)},e=>console.log('Change counters not made; notes are read in full',e))).catch(error=>{readyDatabases.delete(env.DB);throw error;});
     readyDatabases.set(env.DB,ready);
   }
   await readyDatabases.get(env.DB);
@@ -280,8 +293,8 @@ async function state(env, since) {
   await ensureSchema(env);
   const S = await getSettings(env); S.health=healthLimits(S);
   const { results: rows } = await env.DB.prepare('SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 5000').bind(since).all();
-  const { results: notes } = await env.DB.prepare('SELECT id, ts, text, source FROM notes WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
-  const { results: events } = await env.DB.prepare('SELECT id, ts, text FROM events WHERE ts > ? ORDER BY ts').bind(Date.now() - 4 * 864e5).all();
+  const notes = await revRows(env, 'notes', Date.now() - 4 * 864e5, async from => (await env.DB.prepare('SELECT id, ts, text, source FROM notes WHERE ts > ? ORDER BY ts').bind(from).all()).results);
+  const events = await revRows(env, 'events', Date.now() - 4 * 864e5, async from => (await env.DB.prepare('SELECT id, ts, text FROM events WHERE ts > ? ORDER BY ts').bind(from).all()).results);
   const latest = await env.DB.prepare('SELECT * FROM readings ORDER BY ts DESC LIMIT 1').first();
   const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
   const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;

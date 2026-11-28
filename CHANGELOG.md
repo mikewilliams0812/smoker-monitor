@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.5.1 — Notes and alarm history are not re-read on every refresh
+- **Checked a full cook day against Cloudflare's free limits.** New `node cloud/reads.sim.mjs` runs one day minute by minute (a 12 hour cook, a computer and a phone open the whole time, fresh worker starts as often as the live site has them) and prints rows read and written by cause. A normal cook day comes to about 0.4 million rows read of the 5 million allowed, and about 31,000 rows written of 100,000. A heavy day (16 hours, two thermometers, three screens, an alarm every two minutes) comes to about 1.2 million. Why: the Thanksgiving cook ran out of reads, and 9.2 was never measured over a whole day.
+- **The one waste it found.** Every refresh re-read four days of notes and alarm history. On the live site that was about 110 rows a refresh on a quiet day and 240 during the Thanksgiving cook, and it grows with every alarm. Now a database trigger counts changes to each table (`rev/notes`, `rev/events` in `kv`), and a refresh reads that one number and reuses the list while it is unchanged. Before the fix the same two days measured 0.8 and 2.3 million. If the triggers cannot be made, refreshes read the tables as before.
+- These are estimates from a local copy of the database, checked against the live site's own query numbers. Cloudflare's count is the real one.
+
 ## 9.6 — Green Mountain Grills (guide only)
 - `THERMOMETERS.md` has a Green Mountain Grills section: what the Wi-Fi grills answer on the home network, a read-only helper script that tests first and then sends to a Smoke Book address, and the routes to take if the grill never answers.
 - **Tested on a real grill the same day:** a 2017 Daniel Boone Wi-Fi (110V, firmware 7.0), through a full fire. Grill temp, food probe and set temp matched the Green Mountain app to the degree; start-up, running, cool-down and off all read correctly; the low-pellet warning showed once with an empty hopper.
