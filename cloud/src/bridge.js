@@ -126,7 +126,7 @@ async function sharedCook(env, uid, levels, withNotes = true) {
   if (!s) return null;
   const end = s.ended_at ?? Date.now();
   const rows = (await env.DB.prepare('SELECT MIN(ts) AS ts,c1,c2,c3,c4 FROM readings WHERE ts BETWEEN ? AND ? GROUP BY CAST((ts-?)/600000 AS INTEGER) ORDER BY ts LIMIT 400').bind(s.started_at, end, s.started_at).all()).results;
-  const pieces = (await env.DB.prepare('SELECT name,cut,weight_lb,target,wrap_plan,rub,pulled_at,pulled_temp FROM pieces WHERE cook_id=? ORDER BY id').bind(s.id).all()).results;
+  const pieces = (await env.DB.prepare('SELECT name,cut,weight_lb,target,wrap_plan,rub,binder,brine,injection,spritz,sauce,seasoned_when,pulled_at,pulled_temp FROM pieces WHERE cook_id=? ORDER BY id').bind(s.id).all()).results;
   // Timed notes go to friends. The public page leaves them out: they are written for the cook, not for everyone.
   const notes = withNotes ? (await env.DB.prepare('SELECT ts,text FROM notes WHERE ts BETWEEN ? AND ? ORDER BY ts,id LIMIT 200').bind(s.started_at, end).all()).results : [];
   return { format: BRIDGE_FORMAT, uid, title: s.title, started_at: s.started_at, ended_at: s.ended_at, rating: s.rating, outcome: s.outcome || '', next_time: s.next_time || '', pieces, notes, rows };

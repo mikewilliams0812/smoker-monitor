@@ -36,7 +36,7 @@ const d=draftFromCook({cook:{title:'Belly',started_at:T,ended_at:T+5*h},by:'Mike
   pieces:[{name:'Belly',cut:'pork belly',weight_lb:11,target:200,probe_tender_start:190,wrap_plan:'none',planned_rest:30,rub:'Money',on_at:T+10*60e3,pulled_at:T+4.5*h,pulled_temp:200.4}],
   setpoints:[{ts:T-h,temp:225}],stats:{by_setting:[{temp:225,stats:{average:277.6}}]},
   notes:[{ts:T+3*h,text:'Swapped sides'},{ts:T+60e3,text:'Smoker set to 225'}]});
-assert.deepEqual(Array.from(d.steps,s=>s.title),['Season and prep','Get the smoker going','Belly on','Start probing Belly','Pull Belly','Rest and serve']);
+assert.deepEqual(Array.from(d.steps,s=>s.title),['Season','Get the smoker going','Belly on','Start probing Belly','Pull Belly','Rest and serve']);
 assert.equal(d.steps[1].cook_temp,280);assert.equal(d.steps[4].meat_temp,200);assert.equal(d.steps[2].tip,'Swapped sides.');assert.equal(d.steps[5].minutes,30);
 assert.ok(cleanRecipe(d));assert.equal(d.pieces[0].target,200);
 
@@ -105,6 +105,20 @@ assert.match((await tool('save_recipe',{recipe:{}})).error,/name/);
 assert.equal((await json('/api/recipes')).recipes.length,2);
 // Profile name and delete.
 assert.equal((await json('/api/recipes/profile',{name:'  Mike '})).name,'Mike');
+// Seasoning: on a recipe, on a piece of any cook, and carried from a cook into the recipe drafted from it and back onto a new cook.
+const zr=await json('/api/recipes',{recipe:{title:'Seasoned ribs',cut:'ribs',seasoning:{rub:'  Money rub ',binder:'Mustard',when:'The night before',junk:'x',sauce:''},pieces:[{name:'Rack',cut:'ribs',target:203}],steps:[{title:'Smoke',cooker:'Smoker',cook_temp:250}]}});
+assert.deepEqual({...zr.recipe.seasoning},{rub:'Money rub',binder:'Mustard',when:'The night before'});assert.equal(zr.card.seasoned,'Money rub');
+assert.equal((await json('/api/recipes')).recipes.find(r=>r.id===zr.id).seasoned,'Money rub');
+{const run=db.prepare('SELECT id FROM cooks WHERE ended_at IS NULL').get();if(run)await json('/api/cook/end',{id:run.id});}
+const zc=await json('/api/recipes/cook',{id:zr.id});const zp=db.prepare('SELECT * FROM pieces WHERE cook_id=?').get(zc.cook.id);
+assert.equal(zp.rub,'Money rub');assert.equal(zp.binder,'Mustard');assert.equal(zp.seasoned_when,'The night before');
+const zs=await json('/api/pieces/seasoning',{id:zp.id,seasoning:{injection:'Apple juice',binder:''}});assert.deepEqual({...zs.seasoning},{rub:'Money rub',injection:'Apple juice',when:'The night before'});
+assert.equal((await call('/api/pieces/seasoning',{id:999999,seasoning:{rub:'x'}})).status,400);assert.equal((await call('/api/pieces/seasoning',{id:zp.id,seasoning:{rub:'x'}},'0000')).status,401);
+assert.equal((await (await call('/api/state')).json()).pieces[0].injection,'Apple juice','the phone sees it');
+await json('/api/cook/end',{id:zc.cook.id});
+const zd=await json('/api/recipes/from-cook',{cook:zc.cook.id,fresh:true});assert.equal(zd.recipe.seasoning.injection,'Apple juice');assert.equal(zd.recipe.seasoning.rub,'Money rub');assert.equal(zd.recipe.steps[0].title,'Season');assert.equal(zd.recipe.steps[0].text,'','the page writes step 1 from the seasoning');assert.ok(!zd.recipe.need.some(g=>g.group==='Rub'));
+await json('/api/recipes/delete',{id:zd.id});await json('/api/recipes/delete',{id:zr.id});
+
 await json('/api/recipes/delete',{id:made.id});
 assert.equal((await json('/api/recipes')).recipes.length,1);assert.equal((await call('/api/recipes/'+made.id)).status,404);
 assert.equal(db.prepare('SELECT COUNT(*) n FROM recipe_versions WHERE recipe_id=?').get(made.id).n,0);

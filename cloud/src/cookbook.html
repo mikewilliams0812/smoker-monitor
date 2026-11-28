@@ -95,6 +95,7 @@ const I={back:svg('<path d="m15 18-6-6 6-6"/>'),flame:svg('<path d="M12 3c.5 2.5
 const METHODS=['Smoke','Roast','Grill','Braise','Bake','Fry','Sear','Hold'],PROTEINS=['Beef','Pork','Poultry','Fish','Lamb','Veg','Sides','Dessert'],COOKERS=['Smoker','Oven','Grill','Stovetop','Fryer','Sous vide','Cooler'];
 const VIS={private:'Only you',friends:'Shared with friends',public:'Public'};
 const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
 const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
 const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
 const store={get:(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
@@ -124,6 +125,7 @@ async function list(){
  ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${p}">${p}</button>`).join('')}</div></div>`:''}
  <div class="cards">${rs.map(r=>`<a class="card" href="#recipe-${r.id}"><div class="ph" ${photo(r)}>${r.photo?'':`<span>${I.cam}No photo yet</span>`}</div><div class="body">
    <div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>
+   ${r.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(r.seasoned)}</div>`:''}
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:'Not cooked yet'}${r.cook_min?' · '+dur(r.cook_min):''}</div>
    ${fromLine(r.origin,r.version)}<div class="small muted">${VIS[r.visibility]||''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
  :`<div class="sec"><h2>No recipes yet</h2><div>A recipe is how to do a cook again. Open a finished cook in <a href="/cooks">Past cooks</a> and build one from it, or start a blank one here.</div></div>`}
@@ -162,13 +164,7 @@ async function recipe(id,version){
  <div class="note" id="say" hidden></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
- ${r.need.length?`<div class="sec"><h2>What you need</h2>${r.need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
- ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const dl=d.dials[n],t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b">
-   <div class="ti">${esc(s.title)}</div>
-   ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
-   ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}
-   ${dl?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${dl.setting}</b>. It runs about ${dl.runs}° there.</div>`:''}
-   ${s.tip?`<div class="tip"><b>From the cook.</b> ${esc(s.tip)}</div>`:''}</div></div>`}).join('')}</div></div>`:''}
+ ${recipeFlow(r,(s,n)=>d.dials[n]?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${d.dials[n].setting}</b>. It runs about ${d.dials[n].runs}° there.</div>`:'')}
  ${d.cooks.length?`<div class="sec" id="gsec" hidden><h2>The cook behind it</h2><div id="graph"></div><div class="legend" id="legend"></div></div>
  <div class="sec"><h2>Cooks behind this recipe</h2><div>${d.cooks.map(c=>`<a class="cooklink" href="/cooks?id=${c.id}"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):' · cooking now'} · followed version ${c.recipe_version}</div>${c.outcome?`<div class="small">${esc(c.outcome)}</div>`:''}</div><span class="small muted" style="white-space:nowrap">${c.rating?stars(c.rating):'Not rated yet'}</span></a>`).join('')}</div></div>`:''}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}
@@ -205,7 +201,7 @@ async function graph(c){
  $('#gsec').hidden=false;
 }
 
-const BLANK=()=>({title:'',by:PROFILE.name||'',summary:'',cut:'',protein:'',methods:[],tags:[],meta:{},before:'',need:[],steps:[{title:'',text:'',cooker:'',cook_temp:null,meat_temp:null,minutes:null,time_note:'',tip:''}],pieces:[],next_time:''});
+const BLANK=()=>({title:'',by:PROFILE.name||'',summary:'',cut:'',protein:'',methods:[],tags:[],meta:{},before:'',seasoning:{},need:[],steps:[{title:'',text:'',cooker:'',cook_temp:null,meat_temp:null,minutes:null,time_note:'',tip:''}],pieces:[],next_time:''});
 async function edit(id){
  if(!ALL)await list();
  const d=id?await get('/api/recipes/'+id):null;const r=d?structuredClone(d.recipe):BLANK(),m=r.meta||{};
@@ -231,6 +227,7 @@ async function edit(id){
  <div class="sec"><h2>Numbers</h2><div class="two">${f('Prep minutes',inp('prep',m.prep_min,'20','number','inputmode="numeric" min="0"'))}${f('Cook minutes (empty adds up the steps)',inp('cookmin',m.cook_min,'270','number','inputmode="numeric" min="0"'))}${f('Rest minutes',inp('rest',m.rest_min,'30','number','inputmode="numeric" min="0"'))}
   ${f('Doneness (roasts)',inp('doneness',m.doneness,'Medium rare'))}${f('Pellets',inp('pellets',m.pellets,'Hickory'))}${f('Feeds',inp('feeds',m.feeds,'8'))}</div></div>
  <div class="sec"><h2>Before you start</h2><textarea class="field" name="before" aria-label="Before you start">${esc(r.before)}</textarea></div>
+ <div class="sec"><h2>Seasoning</h2><div class="small muted">Fill in what you used. Leave the rest empty. It becomes step 1, and what it is made of joins "What you need".</div><div class="two">${SEAS.map(x=>f(x[1],inp('z_'+x[0],(r.seasoning||{})[x[0]],x[2],'text','maxlength="300"'))).join('')}</div>${f('Anything else about the seasoning',`<textarea class="field" name="z_notes" maxlength="600">${esc((r.seasoning||{}).notes||'')}</textarea>`)}</div>
  <div class="sec"><h2>What you need</h2><div class="small muted">One thing per line. Put the amount after a bar, like <b>Pork belly | 11 lb</b>. Start a line with # for a group name, like <b># Rub</b>.</div><textarea class="field" name="need" style="min-height:140px" aria-label="What you need">${esc(needText)}</textarea></div>
  <div class="sec"><h2>Steps</h2><div id="steps" style="display:grid;gap:10px">${r.steps.map(stepHtml).join('')}</div><button type="button" class="btn" id="add">${I.plus}Add a step</button></div>
  <div class="sec"><h2>Next time</h2><textarea class="field" name="next" aria-label="Next time">${esc(r.next_time)}</textarea></div>
@@ -245,7 +242,7 @@ async function edit(id){
  $('#form').onsubmit=async e=>{e.preventDefault();const F=new FormData(e.target),v=k=>String(F.get(k)??'').trim(),n=x=>x===''||x==null?null:Number(x);
   const need=[];let g=null;for(const line of v('need').split('\n').map(x=>x.trim()).filter(Boolean)){if(line[0]==='#'){g={group:line.slice(1).trim(),items:[]};need.push(g)}else{if(!g){g={group:'',items:[]};need.push(g)}const [name,...rest]=line.split('|');g.items.push({name:name.trim(),amount:rest.join('|').trim()})}}
   const body={...r,title:v('title'),by:v('by'),cut:v('cut'),protein:v('protein'),summary:v('summary'),methods:F.getAll('method'),tags:v('tags').split(',').map(x=>x.trim()).filter(Boolean),
-   meta:{prep_min:n(v('prep')),cook_min:n(v('cookmin')),rest_min:n(v('rest')),doneness:v('doneness'),pellets:v('pellets'),feeds:v('feeds')},before:v('before'),need,next_time:v('next'),
+   meta:{prep_min:n(v('prep')),cook_min:n(v('cookmin')),rest_min:n(v('rest')),doneness:v('doneness'),pellets:v('pellets'),feeds:v('feeds')},before:v('before'),seasoning:Object.fromEntries([...SEAS.map(x=>x[0]),'notes'].map(k=>[k,v('z_'+k)])),need,next_time:v('next'),
    steps:$$('[data-step]').map(s=>{const x=k=>s.querySelector('[name='+k+']').value.trim();return {title:x('s_title'),text:x('s_text'),cooker:x('s_cooker')==='Not on a cooker'?'':x('s_cooker'),cook_temp:n(x('s_cook')),meat_temp:n(x('s_meat')),minutes:n(x('s_min')),time_note:x('s_note'),tip:x('s_tip')}})};
   const o=await post('/api/recipes',{id:d?.id??null,recipe:body,changed:d?v('changed'):''});if(o.error)return say(o.error,1);
   if(body.by&&body.by!==PROFILE.name&&!PROFILE.name){PROFILE.name=body.by;post('/api/recipes/profile',{name:body.by})}

@@ -20,6 +20,7 @@ const I={back:svg('<path d="m15 18-6-6 6-6"/>'),lock:svg('<rect x="4" y="11" wid
  probe:svg('<path d="M14 4v10.500a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>'),clock:svg('<circle cx="12" cy="12" r="9.500"/><path d="M12 6.500V12l3.500 2"/>'),
  cam:svg('<path d="M14.500 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3"/>')};
 const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
 const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
 const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
 const get=async path=>{const r=await fetch(path);const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j};
@@ -38,7 +39,7 @@ async function list(){
  ${all.length?`<input class="search" id="q" type="search" placeholder="Search recipes, cuts, tags" value="${esc(q)}" aria-label="Search recipes">
  ${ms.length>2?`<div><h3 style="margin-bottom:8px">How it was cooked</h3><div class="scroll">${ms.map(m=>`<button class="pillbtn ${fM===m?'on':''}" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>`:''}
  ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>`:''}
- <div class="cards">${rs.map(r=>`<a class="card" href="#r-${esc(r.uid)}"><div class="ph" ${photo(r)}></div><div class="body"><div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>
+ <div class="cards">${rs.map(r=>`<a class="card" href="#r-${esc(r.uid)}"><div class="ph" ${photo(r)}></div><div class="body"><div class="t">${esc(r.title)}</div><div class="row">${chips(r)}</div>${r.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(r.seasoned)}</div>`:''}
    <div class="small muted">${r.rating?stars(r.rating)+' · ':''}${r.cooks?`Cooked ${r.cooks} time${r.cooks>1?'s':''}`:''}${r.cooks&&r.cook_min?' · ':''}${r.cook_min?dur(r.cook_min):''}</div></div></a>`).join('')||'<div class="note">No recipes match. Clear a filter to see more.</div>'}</div>`
  :(BOOK.cooks||[]).length?'':`<div class="sec"><h2>Nothing here yet</h2><div>No recipes have been made public.</div></div>`}
  ${(BOOK.cooks||[]).length?`<div class="sec"><h2>Cooks</h2><div>${BOOK.cooks.map(c=>`<a class="cooklink" href="#c-${esc(c.uid)}"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):' · cooking now'}${(c.pieces||[]).length?' · '+esc(c.pieces.map(p=>p.name).join(', ')):''}</div>${c.outcome?`<div class="small">${esc(c.outcome)}</div>`:''}</div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></a>`).join('')}</div></div>`:''}`;
@@ -58,11 +59,7 @@ async function recipe(uid){
   <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div></div></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
- ${r.need.length?`<div class="sec"><h2>What you need</h2>${r.need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
- ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
-   ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
-   ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}${s.cooker==='Smoker'&&s.cook_temp!=null?`<div class="dial">That is the real temperature at the grate. Many smokers run hotter or cooler than the dial says.</div>`:''}
-   ${s.tip?`<div class="tip"><b>From the cook.</b> ${esc(s.tip)}</div>`:''}</div></div>`}).join('')}</div></div>`:''}
+ ${recipeFlow(r,s=>s.cooker==='Smoker'&&s.cook_temp!=null?`<div class="dial">That is the real temperature at the grate. Many smokers run hotter or cooler than the dial says.</div>`:'')}
  ${d.graph?`<div class="sec"><h2>The cook behind it</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
  ${d.cooks.length?`<div class="sec"><h2>Cooks behind this recipe</h2><div>${d.cooks.map(c=>`<div class="cooklink"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):''}</div></div><span class="small muted" style="white-space:nowrap">${stars(c.rating)}</span></div>`).join('')}</div></div>`:''}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;

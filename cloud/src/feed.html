@@ -36,6 +36,7 @@ const I={back:svg('<path d="m15 18-6-6 6-6"/>'),flame:svg('<path d="M12 3c.5 2.5
  turn:svg('<path d="M20 11a8 8 0 0 0-14.500-4.500L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.500 4.500L20 16"/><path d="M20 20v-4h-4"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),save:svg('<path d="M6 3.500h12v17l-6-4-6 4z"/>')};
 const VIS={private:'Only you',friends:'Friends',public:'Public'};
 const dur=m=>{if(m==null||m==='')return '';m=Math.round(m);const h=Math.floor(m/60);return h?h+' h'+(m%60?' '+m%60+' min':''):m+' min'};
+/* RECIPE_VIEW */
 const day=t=>new Date(t).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
 const when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const stars=n=>n?`<span class="stars" aria-label="${n} out of 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5-Math.round(n))}</span>`:'';
@@ -62,7 +63,7 @@ function itemHtml(i){
   <div class="who"><span><b>${esc(i.friend)}</b> shared ${kindName[i.kind]}</span><span>${day(i.at)}</span></div>
   ${i.kind==='recipe'&&d.photo&&f?.url?`<a href="${open}" class="thumb" style="background-image:url('${esc(f.url)}/recipe-photo/${esc(i.uid)}?v=${Number(d.photo)||0}')" aria-label="${esc(i.title)}"></a>`:''}
   ${i.kind==='idea'?`<div class="pre">${esc(d.text||i.title)}</div>`:`<a class="t" href="${open}">${esc(i.title)}</a>`}
-  ${i.kind==='recipe'?`<div class="row">${chips(d)}${d.length?`<span class="chip">${esc(d.length)}</span>`:''}</div>${d.summary?`<div class="small muted">${esc(d.summary)}</div>`:''}${i.saved_recipe_id?`<div><a class="chip from" href="/cookbook#recipe-${i.saved_recipe_id}" style="text-decoration:none">In your cookbook</a></div>`:''}`:''}
+  ${i.kind==='recipe'?`<div class="row">${chips(d)}${d.length?`<span class="chip">${esc(d.length)}</span>`:''}</div>${d.seasoned?`<div class="small"><span class="muted">Seasoned with</span> ${esc(d.seasoned)}</div>`:''}${d.summary?`<div class="small muted">${esc(d.summary)}</div>`:''}${i.saved_recipe_id?`<div><a class="chip from" href="/cookbook#recipe-${i.saved_recipe_id}" style="text-decoration:none">In your cookbook</a></div>`:''}`:''}
   ${i.kind==='cook'?`<div class="small muted">${esc(cookLine(d))}</div>${d.rating||d.outcome?`<div class="small">${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}`:''}
   <div class="stamps" role="group" aria-label="Stamp it">${F.stamps.map(s=>`<button class="stamp ${i.my_stamp===s?'on':''}" data-stamp="${esc(s)}" aria-pressed="${i.my_stamp===s}">${esc(s)}</button>`).join('')}</div>
   <form class="row" data-comment style="flex-wrap:nowrap"><input class="field" maxlength="300" placeholder="Say something" aria-label="Comment for ${esc(i.friend)}" value="${esc(i.my_comment||'')}"><button class="btn" type="submit">${i.my_comment?'Change':'Send'}</button></form>
@@ -131,12 +132,7 @@ async function recipe(friend,uid){
  <div class="note" id="say" hidden></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
  ${r.before?`<div class="sec"><h2>Before you start</h2><div class="pre">${esc(r.before)}</div></div>`:''}
- ${r.need.length?`<div class="sec"><h2>What you need</h2>${r.need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
- ${r.steps.length?`<div class="sec"><h2>Steps</h2><div>${r.steps.map((s,n)=>{const dl=d.dials[n],t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${n+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
-   ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
-   ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}
-   ${dl?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${dl.setting}</b>. It runs about ${dl.runs}° there.</div>`:''}
-   ${s.tip?`<div class="tip"><b>From the cook.</b> ${esc(s.tip)}</div>`:''}</div></div>`}).join('')}</div></div>`:''}
+ ${recipeFlow(r,(s,n)=>d.dials[n]?`<div class="dial">On ${esc(d.smoker)}, set the dial to <b>${d.dials[n].setting}</b>. It runs about ${d.dials[n].runs}° there.</div>`:'')}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}`;
  window.scrollTo(0,0);
  const k=$('#keep');if(k)k.onclick=async()=>{k.disabled=true;const o=await post('/api/feed/save',{friend,uid});if(o.error){k.disabled=false;return say(o.error,1)}F=null;location.href='/cookbook#recipe-'+o.id};
@@ -148,7 +144,7 @@ async function cook(friend,uid){
  <div class="hero"><div class="in"><h1>${esc(d.title)}</h1><div class="small muted">From ${esc(d.friend)}’s Smoke Book · ${day(d.started_at)}${d.ended_at?' · '+dur((d.ended_at-d.started_at)/60000):' · cooking now'}</div>
   ${d.rating||d.outcome?`<div>${stars(d.rating)} ${esc(d.outcome||'')}</div>`:''}</div></div>
  ${(d.rows||[]).length>2?`<div class="sec"><h2>The cook</h2><div id="graph"></div><div class="legend" id="legend"></div></div>`:''}
- ${(d.pieces||[]).length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}${p.rub?' · '+esc(p.rub):''}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
+ ${(d.pieces||[]).length?`<div class="sec"><h2>What was on</h2><ul class="ing">${d.pieces.map(p=>`<li><span>${esc(p.name)}${p.weight_lb?' · '+p.weight_lb+' lb':''}${[p.rub,p.binder&&'binder: '+p.binder,p.brine&&'brine: '+p.brine,p.injection&&'injected: '+p.injection,p.sauce&&'sauce: '+p.sauce].filter(Boolean).map(x=>' · '+esc(x)).join('')}</span><span class="q">${p.pulled_temp?'pulled at '+Math.round(p.pulled_temp)+'°':p.target?'target '+Math.round(p.target)+'°':''}</span></li>`).join('')}</ul></div>`:''}
  ${(d.notes||[]).length?`<div class="sec"><h2>Notes along the way</h2><div>${d.notes.map(n=>`<div class="line" style="justify-content:flex-start;align-items:baseline"><span class="small muted" style="white-space:nowrap">${new Date(n.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span><span>${esc(n.text)}</span></div>`).join('')}</div></div>`:''}
  ${d.next_time?`<div class="tip"><b>Next time.</b> ${esc(d.next_time)}</div>`:''}`;
  window.scrollTo(0,0);if((d.rows||[]).length>2)graph(d);

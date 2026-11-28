@@ -235,6 +235,9 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - **Reads.** The list is one row per recipe plus one grouped count. Photos are read only when the picture is asked for, and are cached by the browser.
 - Tests: `node cloud/recipes.test.mjs`.
 
+### Seasoning
+A recipe body has `seasoning`: `{rub, binder, brine, injection, spritz, sauce, when, notes}`, all optional text. A piece carries the same things in its own columns (`rub`, `binder`, `brine`, `injection`, `spritz`, `sauce`, `seasoned_when`); `PIECE_SEASONING` in `recipes.js` maps between them. `POST /api/pieces/seasoning {id, seasoning}` writes them on any cook, running or finished. `draftFromCook` copies piece seasoning into the recipe and `cookRecipe` copies it back onto a new cook.
+
 ## Public page and the device lock
 
 `cloud/src/access.js` and the page `cloud/src/public.html` (`/public`; it borrows the cookbook's styles at build time).

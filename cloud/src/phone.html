@@ -152,6 +152,8 @@ const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);retur
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
 // ---------- data ----------
+// How a piece was seasoned: [column on the piece, label, name the server takes, example].
+const SEASON=[['rub','Rub or seasoning','rub','Money rub, heavy on the fat side'],['binder','Binder','binder','Yellow mustard'],['brine','Brine or marinade','brine','Dry brine overnight'],['injection','Injection','injection','Apple juice and butter'],['spritz','Spritz or mop','spritz','Apple cider vinegar, every hour'],['sauce','Sauce or glaze','sauce','Thin coat for the last 30 min'],['seasoned_when','When it went on','when','The night before']];
 const D={rows:[],lastTs:0,st:null,cooks:null,therm:null};
 const U={tab:'home',view:null,sheet:null,toast:null,edit:false,range:'all',gz:0,allNotes:false,swOpen:null,editId:null,hq:'',err:null};
 async function refresh(){
@@ -393,6 +395,7 @@ function piecePage(id){
    <details data-d="probes"><summary>Probes on this piece (${p.spots?.length||0})</summary><ul>${(p.spots||[]).map(q=>`<li>${esc(q.spot)}: ${deg(q.value)}${p.spots.length>1&&q.channel===p.low.channel&&q.device_id===p.low.device_id?' (coolest, the one we go by)':''}</li>`).join('')||'<li>No probe assigned</li>'}</ul></details>
    <details data-d="notes" open><summary>Notes on this graph</summary><div id="gpins">${pinList()}</div><p><button class="btn" data-sheet="note">Add a note</button></p></details>
    <details data-d="more"><summary>Target, rest, rub and other details</summary><p>Target ${p.target}°, start probing at ${p.probe_tender_start}°, planned rest ${p.planned_rest??'—'} min, wrap plan: ${esc(p.wrap_plan||'none')}.${p.rub?' Rub: '+esc(p.rub)+'.':''}</p><p><button class="btn" data-editpiece="${p.id}">Change name, target or probes</button></p></details>
+   <button class="btn" data-season="${p.id}">${SEASON.some(x=>p[x[0]])?'Seasoning: '+esc(SEASON.filter(x=>p[x[0]]).map(x=>p[x[0]]).join(' · ').slice(0,70)):'How was it seasoned?'}</button>
   </div></div>`;
 }
 function grillPage(){
@@ -504,6 +507,8 @@ function sheetHtml(){
   if(sh==='finish'){b=head('Finish this cook')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
      <label class="f">One line on what to change next time<input class="in" id="fin-out" placeholder="Pull 30 minutes earlier" maxlength="300"></label>
      <button class="btn pri" data-finishgo>Finish and save</button><p class="note">The cook is saved to History with its graph, notes and summary.</p>`;}
+  if(sh==='season'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Seasoning')+'<p class="note">That piece is no longer on the smoker.</p>';else
+    b=head('Seasoning: '+esc(p.name))+`<p class="note">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>`+SEASON.map(x=>`<label class="f">${x[1]}<input class="in" data-seasonin="${x[2]}" value="${esc(p[x[0]]||'')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')+`<button class="btn pri" data-seasonsave="${p.id}">Save</button>`;}
   if(sh==='piece'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Piece')+'<p class="note">That piece is no longer on the smoker.</p>';else{
     const own=p.probes.map(q=>({dev:q.device_id,ch:q.channel,value:(s.devices||[]).find(d=>d.id===q.device_id)?.vals?.[q.channel]})),opts=[...own.map(q=>[q,true]),...freeProbes().map(q=>[q,false])];
     b=head(esc(p.name))+`<label class="f">Name<input class="in" id="pe-name" value="${esc(p.name)}" maxlength="60"></label>
@@ -542,7 +547,7 @@ document.addEventListener('click',async e=>{
   const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){U.sheet=null;startCut=null;return go();}
   // Like a phone home screen: a tap on empty space ends rearranging.
   if(U.edit&&!U.sheet&&!e.target.closest('.tile,.editbar,.nav,.sheetbg')){U.edit=false;return go();}
-  const t=e.target.closest('[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-cookbook],[data-friends],[data-public],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
+  const t=e.target.closest('[data-tab],[data-view],[data-sheet],[data-go],[data-claude],[data-cookbook],[data-friends],[data-public],[data-done],[data-rm],[data-size],[data-addtile],[data-range],[data-cat],[data-cut],[data-pick],[data-startgo],[data-quick],[data-notego],[data-wrap],[data-pull],[data-alarmoff],[data-piecebell],[data-answer],[data-dismiss],[data-cooksave],[data-rate],[data-finishgo],[data-setpoint],[data-setpointgo],[data-setinline],[data-more],[data-again],[data-delcook],[data-editpiece],[data-season],[data-seasonsave],[data-piecesave],[data-served],[data-fit],[data-allnotes],[data-about],[data-do]');
   if(!t)return;const d=t.dataset;
   if('rm' in d){const list=tiles().filter(x=>x.k!==d.rm);layout.removed=[...new Set([...(layout.removed||[]),d.rm])];saveLayout(list);return go();}
   if('size' in d){const list=tiles(),x=list.find(y=>y.k===d.size),o=SIZES[kind(x.k)];x.s=o[(o.indexOf(x.s)+1)%o.length];saveLayout(list);return go();}
@@ -562,6 +567,8 @@ document.addEventListener('click',async e=>{
   if('again' in d){if(S().cook)return toast('Finish the cook that is running first.');const r=await post('/api/cooks/again',{id:+d.again});if(r.error)return toast(r.error);U.swOpen=null;U.tab='home';U.view=null;try{await refresh()}catch{}toast(r.pieces?'Started. Tap each piece to pick its probe.':'Started. Add your pieces with +.');return;}
   if('delcook' in d){if(d.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to delete';setTimeout(()=>{if(t.isConnected){t.dataset.sure='';t.textContent='Delete';}},4000);return;}
     const r=await post('/api/cooks/delete',{id:+d.delcook});if(r.error)return toast(r.error);U.swOpen=null;D.cooks=(D.cooks||[]).filter(c=>c.id!==+d.delcook);toast('Cook deleted');return;}
+  if('season' in d){U.editId=d.season;U.sheet='season';return go();}
+  if('seasonsave' in d){const seasoning=Object.fromEntries([...document.querySelectorAll('[data-seasonin]')].map(i=>[i.dataset.seasonin,i.value]));U.sheet=null;return act('/api/pieces/seasoning',{id:Number(d.seasonsave),seasoning},'Seasoning saved');}
   if('editpiece' in d){U.editId=d.editpiece;U.sheet='piece';return go();}
   if('piecesave' in d)return pieceSave(t);
   if('served' in d){U.sheet=null;return act('/api/cook/served',{},'Marked as served at '+fmtT(Date.now()));}
