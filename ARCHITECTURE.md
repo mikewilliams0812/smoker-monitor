@@ -317,3 +317,15 @@ The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) 
 - **Icons**: `SMOKE_ICONS` are line icons drawn to match Lucide (24 grid, round ends). Standard icons should come from Lucide; custom ones (meats, wrap, grill) are being drawn to match.
 
 Rule: the desktop has no tiles. New features go in the menu, the Settings page or the side panel.
+
+## Info bubbles
+
+`cloud/src/info.js`. The small "i" beside a heading, and the bubble it opens.
+
+- **One list.** `INFO` maps a key to `[title, text]`. Keep a text to two to four short sentences (the test allows 60 to 260 characters), in plain words, and say why it matters for the cook, not only what the button does.
+- **Drawing one.** `smokeInfo('key')` returns the button's HTML, or nothing for an unknown key. The dashboard and the phone use the short form `ii('key')`, which also returns nothing in the Chrome extension (the extension has no bubbles).
+- **In every page.** `cloud/build.mjs` pastes the file after the appearance block (`/* APPEARANCE */`) and at `/* INFO */` in the phone and public pages, and adds it as its own script on the dashboard page.
+- **One listener.** The file listens on `window` in the capture phase, so a tap on an "i" opens the bubble and goes no further. That is what lets an "i" sit inside a probe card, a `summary`, a `label` or a phone sheet. The bubble is one element at the end of `body` (inside the `dialog` when the "i" is in one), placed next to the button and kept on screen.
+- **Hiding them.** `smokeInfo.show(false)` sets `localStorage sb_info` to `off` and puts `sb-noinfo` on `<html>`. The switches are in the desktop Settings page (Look) and the phone Settings list.
+- **Where they go.** Section headings, sheet titles and a few labels. Not on home tiles or probe cards. A new feature gets one bubble at its heading, with the words added to `INFO`.
+- Tests: `node cloud/info.test.mjs` (every key used has words, every bubble is used, every page carries the code, a tap opens one bubble and does not reach the card or fold around it).

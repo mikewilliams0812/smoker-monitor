@@ -62,6 +62,7 @@ body.sb-shell main{margin:0;max-width:760px;padding:22px 34px 70px}body.sb-shell
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
 mountSmokeShell('therm');
+document.querySelector('h1').insertAdjacentHTML('beforeend',smokeInfo('thermometers'));document.querySelector('h2').insertAdjacentHTML('beforeend',smokeInfo('addTherm'));
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DOC='https://github.com/mikewilliams0812/smoker-monitor/blob/main/THERMOMETERS.md';
 async function post(path,body){
