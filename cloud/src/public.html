@@ -18,6 +18,7 @@ main{margin:0 auto}
 .sheet .box{background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;width:min(100%,420px);padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:grid;gap:14px}
 </style></head><body><main id="app"></main><div id="sheet" hidden></div>
 <script>
+/* INFO */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;

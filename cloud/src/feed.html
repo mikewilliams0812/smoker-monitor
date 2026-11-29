@@ -211,7 +211,7 @@ const nameForm=()=>!F.me.name?`<form class="sec form" id="nameform"><h2>First, y
 async function feedPage(){
  if(!F)F=await get('/api/feed');
  const live=F.friends.filter(f=>f.status==='connected'),last=Math.max(0,...live.map(f=>f.refreshed_at||0));
- $('#app').innerHTML=topBar()+`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Friends</h1><span class="row" style="flex-wrap:nowrap"><a class="btn" href="#post">${I.plus}Post</a>${live.length?`<button class="btn go" id="refresh">${I.turn}Refresh</button>`:''}</span></div>`+tabs('')+`
+ $('#app').innerHTML=topBar()+`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Friends${smokeInfo('friends')}</h1><span class="row" style="flex-wrap:nowrap"><a class="btn" href="#post">${I.plus}Post</a>${live.length?`<button class="btn go" id="refresh">${I.turn}Refresh</button>`:''}</span></div>`+tabs('')+`
  ${live.length?`<div class="small muted">${last?'Last refreshed '+when(last)+'.':'Not refreshed yet.'} New posts, smoke rings and comments from friends come in when you press Refresh.</div>`:''}
  ${feedNotes()}
  ${F.new_activity?`<div class="note new"><span class="dot"></span>${F.new_activity} new on your posts since you last looked.</div>`:''}
@@ -231,7 +231,7 @@ const segHtml=c=>{const v=c.visibility||'private';return `<span class="seg" role
 async function postPage(){
  if(!F)F=await get('/api/feed');
  $('#app').innerHTML=topBar(true)+`<h1>Post</h1><div class="note" id="say" hidden></div>
- <div class="sec"><h2>Share a cook</h2>
+ <div class="sec"><h2>Share a cook${smokeInfo('shareCook')}</h2>
   <div class="picklist">${F.cooks.length?F.cooks.map(c=>`<div class="line"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?'':' · cooking now'} · <a href="#share-cook-${c.id}" aria-label="Share ${esc(c.title)}">Share</a></div></div>${segHtml(c)}</div>`).join(''):'<div class="muted" style="padding:12px">No cooks yet.</div>'}</div>
   <label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" id="autoshare" ${F.me.share_cooks!=='private'?'checked':''} style="width:22px;height:22px;flex:none"><span class="small">Post new cooks to friends when they end</span></label>
   <div class="small muted">Friends see the graph, the pieces and your notes. Public also puts the graph on your public page, without the notes. Share gives you a link to send, or a private link with a PIN. Recipes are shared from the <a href="/cookbook">Cookbook</a>.</div></div>
@@ -253,7 +253,7 @@ async function sharePage(kind,id,msg){
  const d=SH=await get('/api/share?kind='+kind+'&id='+id);if(d.error)throw d;
  const v=d.visibility,word=kind==='cook'?'cook':'recipe',pub=v==='public',fr=v!=='private';
  const plink=pub?shareUrl('/public#'+(kind==='cook'?'c-':'r-')+d.uid):'',slink=d.link?shareUrl('/public#s-'+d.link.token):'';
- $('#app').innerHTML=topBar(kind==='cook'?'#post':true)+`<h1>Share</h1><div class="muted">${esc(d.title)}</div><div class="note" id="say" hidden></div>
+ $('#app').innerHTML=topBar(kind==='cook'?'#post':true)+`<h1>Share${smokeInfo('shareLinks')}</h1><div class="muted">${esc(d.title)}</div><div class="note" id="say" hidden></div>
  <div class="sec"><h2>Friends</h2><div class="small muted">Posts it to your friends' feeds. They see everything: the graph, your notes and the reviews.</div>
   <label class="row" style="flex-wrap:nowrap;gap:10px"><input type="checkbox" data-share="friends" ${fr?'checked':''} ${pub?'disabled':''} style="width:22px;height:22px;flex:none"><span>${pub?'On (public things are always shared with friends)':'Share with friends'}</span></label></div>
  <div class="sec"><h2>Public link</h2><div class="small muted">Anyone with the link can see this ${word}. It also shows on your public page.${kind==='cook'?' Notes and the AI review stay off unless you switch them on.':''}</div>
@@ -305,7 +305,7 @@ async function peoplePage(){
  const live=F.friends.filter(f=>f.status==='connected'),waiting=F.friends.filter(f=>f.status==='pending');
  const m=METRICS.find(x=>x[0]===BOARD)||METRICS[0],all=everyone().map(p=>({...p,v:Number(p.stats?.[m[0]])||0})).sort((a,b)=>b.v-a.v),max=Math.max(1,...all.map(p=>p.v));
  $('#app').innerHTML=topBar()+`<h1>Friends</h1>`+tabs('people')+`<div class="note" id="say" hidden></div>${nameForm()}
- <div class="sec"><h2>Leaderboard</h2>
+ <div class="sec"><h2>Leaderboard${smokeInfo('leaderboard')}</h2>
   <div class="scroll" role="group" aria-label="Rank by">${METRICS.map(x=>`<button class="pillbtn ${x[0]===m[0]?'on':''}" type="button" data-board="${x[0]}" aria-pressed="${x[0]===m[0]}">${x[1]}</button>`).join('')}</div>
   <div>${all.map((p,n)=>`<a class="rank ${n===0&&p.v?'first':''}" href="${personLink(p.id)}"><span class="n">${n+1}</span>${face(p)}<span><b>${esc(p.you?(p.name+' (you)'):p.name)}</b><span class="bar"><i style="width:${Math.round(100*p.v/max)}%"></i></span></span><span class="v">${num(p.v)}${m[2]==='★'?' ★':esc(m[2])}</span></a>`).join('')}</div>
   <div class="small muted">${live.length?'Your numbers are live. A friend\'s numbers are from the last time you pressed Refresh.':'Connect a friend below and they show up here.'}</div></div>
@@ -313,7 +313,7 @@ async function peoplePage(){
   <div>${live.map(f=>`<div class="line"><a class="row" href="#person-${f.id}" style="text-decoration:none;flex-wrap:nowrap;min-width:0">${face(f)}<span style="min-width:0"><b>${esc(f.name)}</b><div class="small muted" style="overflow:hidden;text-overflow:ellipsis">${esc(f.place||(f.url||'').replace('https://',''))}</div></span></a><button class="btn quiet" data-remove="${f.id}">Remove</button></div>`).join('')}
   ${waiting.map(f=>`<div class="line"><div><b>${esc(f.name)}</b><div class="small muted">Invited ${day(f.created_at)}. Waiting for them to paste the code.</div></div><button class="btn quiet" data-remove="${f.id}">Cancel invite</button></div>`).join('')}
   ${!live.length&&!waiting.length?'<div class="muted">Nobody yet.</div>':''}</div>
-  <form class="form" id="invite"><h3>Invite someone</h3><div class="row" style="flex-wrap:nowrap"><input class="field" id="invname" maxlength="60" placeholder="Who is it for? (Dad)" aria-label="Who the invite is for"><button class="btn" type="submit">Make a code</button></div>
+  <form class="form" id="invite"><h3>Invite someone${smokeInfo('invite')}</h3><div class="row" style="flex-wrap:nowrap"><input class="field" id="invname" maxlength="60" placeholder="Who is it for? (Dad)" aria-label="Who the invite is for"><button class="btn" type="submit">Make a code</button></div>
    ${CODE?`<div class="code" id="code">${esc(CODE)}</div><div class="row"><button class="btn go" type="button" id="copy">Copy the code</button></div><div class="muted small">Text this code to them. They paste it on the People tab of their own Smoke Book. It works once, for 7 days. Treat it like a key: send it only to that person.</div>`:''}</form>
   <form class="form" id="accept"><h3>Have a code?</h3><div class="row" style="flex-wrap:nowrap"><input class="field" id="codein" placeholder="Paste the invite code" aria-label="Invite code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" type="submit">Connect</button></div></form></div>`;
 }

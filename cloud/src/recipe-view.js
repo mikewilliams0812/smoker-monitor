@@ -19,7 +19,7 @@ function recipeFlow(r,dialHtml){
   const heat=steps.filter(s=>s.cook_temp!=null),has=(re)=>steps.some(s=>re.test(s.title+' '+s.text));
   const spritzOn=z.spritz&&!has(/spritz|mop/i)?(heat.find(s=>!/going|preheat|heat up/i.test(s.title))||heat[0]):null,sauceOn=z.sauce&&!has(/sauce|glaze/i)?heat[heat.length-1]:null;
   return `${need.length?`<div class="sec"><h2>What you need</h2>${need.map(g=>`${g.group?`<div class="lab">${esc(g.group)}</div>`:''}<ul class="ing">${g.items.map(i=>`<li><span>${esc(i.name)}</span><span class="q">${esc(i.amount)}</span></li>`).join('')}</ul>`).join('')}</div>`:''}
- ${steps.length?`<div class="sec"><h2>Steps</h2><div>${steps.map((s,i)=>{const t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${i+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
+ ${steps.length?`<div class="sec"><h2>Steps${typeof smokeInfo==='function'?smokeInfo('steps'):''}</h2><div>${steps.map((s,i)=>{const t=s.time_note||dur(s.minutes);return `<div class="step"><div class="n">${i+1}</div><div class="b"><div class="ti">${esc(s.title)}</div>
    ${(s.cooker||s.cook_temp!=null||s.meat_temp!=null||t)?`<div class="badges">${s.cooker?`<span class="bdg">${esc(s.cooker)}</span>`:''}${s.cook_temp!=null?`<span class="bdg heat">${I.flame}Cook at ${Math.round(s.cook_temp)}°</span>`:''}${s.meat_temp!=null?`<span class="bdg meat">${I.probe}Meat ${Math.round(s.meat_temp)}°</span>`:''}${t?`<span class="bdg">${I.clock}${esc(t)}</span>`:''}</div>`:''}
    ${s.text?`<div class="pre">${esc(s.text)}</div>`:''}
    ${s===spritzOn?`<div class="pre"><b>Spritz:</b> ${esc(z.spritz)}</div>`:''}${s===sauceOn?`<div class="pre"><b>Sauce:</b> ${esc(z.sauce)}</div>`:''}

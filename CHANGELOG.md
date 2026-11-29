@@ -1,6 +1,6 @@
 # Changelog
 
-## 9.18 — Share button, a public switch for notes, and private links with a PIN
+## 9.20 — Share button, a public switch for notes, and private links with a PIN
 - **Share page** (`/feed#share-cook-12`, `/feed#share-recipe-3`). One place to share a cook or a recipe three ways: with friends, with a public link, or with a private link and a PIN. Reached from a Share button on the Post page, your own posts in the feed, a recipe in the Cookbook and the top of a past cook (desktop and phone). Why: the owner asked for "a share button" and "a quick link to public, to a friends link, or someone with a pin number", so a person needs no Smoke Book of their own.
 - **Public copy of a cook: notes and the AI review are off by default, with a switch.** "Include my notes and the AI review" on the Share page (new `cook_shares.detail` column). On, the public simple page and the public full view show the timed notes, the cook's notes, the AI review and the summary. The log, alarm limits, seasoning and thermometer names still stay home. Why: asked for.
 - **Private link with a PIN** (new `share_links` table). A random link (`/public#s-<token>`) plus a six digit PIN, one link per cook or recipe. The visitor types the PIN once and the device remembers it. They see what a friend sees, for that one thing only, including the full Past Cook view (`/?cook=s-<token>`). Five wrong PINs start a 15 minute wait. "Turn this link off" deletes it. The Share page shows how many times it was opened. `POST /api/public/share`.
@@ -8,6 +8,14 @@
 - **Share buttons on the public page** use the phone's share sheet, or copy the link.
 - Tests added to `cloud/bridge.test.mjs`.
 
+## 9.18 — Info bubbles
+- **A small "i" beside the things worth explaining.** Tap or click it and a short bubble says how the feature works and why it matters for the cook: the stall, going by the cooler probe, probe-tender near 203°, pull by and holding above 140°, why pit alarms wait, runs hot or cool, the done window, wrapping, and more. Tap anywhere to close it. Why: asked for, "add info bubbles to everything that would be helpful to understand how the app works or how this matters to cooking".
+- **Where they are.** Dashboard (tools row, pit and meat panels, piece card, heat setting, graph, cook log), the piece, pieces, questions and cut profile boxes, Settings, a past cook (menu bar, timeline, My review, AI review), the cookbook (list, public page, who can see it, steps, seasoning, versions), Friends (feed, sharing a cook, leaderboard, invites), Thermometers, Past cooks, the cook log, and the phone (piece page, grill page, devices, past cooks and every sheet). Home tiles and probe cards have none, so the main screens stay clean.
+- **One list of words.** All 45 bubbles live in `cloud/src/info.js`. A page draws one with `smokeInfo('key')` (`ii('key')` on the dashboard and the phone). The build pastes the file into every page. Why: one place to fix a sentence, and the same words on the desktop and the phone.
+- **They can be hidden.** Settings > Look > Info bubbles on the desktop, and Settings > Info bubbles on the phone. The choice is kept on the device (`localStorage sb_info`). Why: once the cook knows them, they should be able to go away.
+- **A tap on an "i" never reaches what it sits in.** It does not select a probe card, open a fold, tick a box or close a sheet. Why: several sit inside things that are themselves buttons.
+- Nothing on the server changed: no new routes, no database reads. `worker.js` is about 120 KB larger because the list is pasted into eight pages.
+- New test: `node cloud/info.test.mjs`.
 ## 9.17 — A shared cook opens in the full Past Cook view
 - **A friend's cook, or a public one, opens in the same view as your own past cooks**: Overview, Replay and Recipe, with the graph you can scrub, the key numbers, the notes, the owner's review and the AI review. Desktop `/?cook=f<friend>-<uid>` or `/?cook=p-<uid>`, phone `/phone?cook=…`. Why: the owner wanted friends to see "the real data, the AI analysis, all the detail and notes", in the design he already likes, not a cut-down page.
 - **Simple and full.** In the app (Friends) a finished cook opens full by default; "Simple view" at the top goes to the short summary and this device remembers the choice until "See the full cook" is tapped. On the public page a visitor lands on the short summary first, with a "See the full cook" button. Why: the owner wanted full as his default, and worried a visitor would be overwhelmed.
