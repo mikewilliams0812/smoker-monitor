@@ -181,13 +181,13 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
 // RP is the past cook being replayed (null on a live cook). The clock is wherever its timeline is.
 let RP=null,LIVE=null;const clock=()=>RP?RP.at:Date.now();
 // SH is set when the cook on screen is someone else's (a friend's, or this site's public copy): nothing can be changed.
-const SH=()=>RP&&RP.shared||null,SHARED_ID=/^(f\d+|p)-[0-9a-f]{24}$/;
+const SH=()=>RP&&RP.shared||null,SHARED_ID=/^(f\d+|[ps])-[0-9a-f]{24}$/;
 const AFTER={};
 function applyReplay(){const r=RP.state();D.st=r;D.rows=r.rows.map((x,i)=>[r.rowT[i],x[1],x[2],x[3],x[4]]);D.lastTs=r.latest?r.latest.ts:0;}
 async function openReplay(id){
   try{const P=await SmokeReplay.load(id);if(!RP)LIVE={st:D.st,rows:D.rows,lastTs:D.lastTs};RP=P;const c=P.cook;Object.assign(AFTER,{rating:c.rating||0,outcome:c.outcome||'',next_time:c.next_time||'',msg:''});
     applyReplay();U.tab='home';U.view=null;U.sheet=null;U.edit=false;U.range='all';U.gz=0;U.rpTab='overview';go();}
-  catch(e){if(!D.st&&SHARED_ID.test(String(id))){const pub=String(id)[0]==='p';$('#app').innerHTML='<div style="padding:48px 24px"><h3 class="title" style="margin:0 0 10px">That cook could not be opened</h3><p class="note" style="font-size:16px;line-height:1.5"></p><p><a class="btn" style="display:inline-flex;text-decoration:none" href="'+(pub?'/public':'/feed')+'">Back</a></p></div>';$('#app p').textContent=(e&&e.error)||'It may no longer be shared.';return;}
+  catch(e){if(!D.st&&SHARED_ID.test(String(id))){const pub=String(id)[0]!=='f';$('#app').innerHTML='<div style="padding:48px 24px"><h3 class="title" style="margin:0 0 10px">That cook could not be opened</h3><p class="note" style="font-size:16px;line-height:1.5"></p><p><a class="btn" style="display:inline-flex;text-decoration:none" href="'+(pub?'/public':'/feed')+'">Back</a></p></div>';$('#app p').textContent=(e&&e.error)||'It may no longer be shared.';return;}
     toast(e&&e.limit?'The database is at its daily limit. Try again after it resets.':(e&&e.error)||'That cook could not be opened.');}
 }
 function closeReplay(tab){if(!RP)return;RP=null;if(LIVE){D.st=LIVE.st;D.rows=LIVE.rows;D.lastTs=LIVE.lastTs;LIVE=null;}U.tab=tab||'history';U.view=null;U.sheet=null;try{history.replaceState(null,'','/phone')}catch{}}
@@ -469,7 +469,7 @@ function home(){
     s.questions?.length?`<button class="banner" data-sheet="questions"><span>${s.questions.length} question${s.questions.length>1?'s':''} about this cook</span><span>›</span></button>`:''].join('');
   const list=tiles();
   if(RP)return `<div class="screen home"><div class="pad">
-   <div class="top"><button class="pill" style="white-space:nowrap" data-rpclose>${SH()?'‹ Back':'‹ Past cooks'}</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span></div>
+   <div class="top"><button class="pill" style="white-space:nowrap" data-rpclose>${SH()?'‹ Back':'‹ Past cooks'}</button><h2><span class="t">${esc(c.title)}</span></h2><span class="sub" style="flex:none">${esc(new Date(RP.start).toLocaleDateString([], {month:'short',day:'numeric'}))}</span>${SH()?'':`<a class="pill" style="white-space:nowrap;text-decoration:none" href="/feed#share-cook-${RP.cook.id}">Share</a>`}</div>
    ${SH()?`<p class="note" style="margin:2px 2px 8px">${esc(SH().name)}’s cook. Nothing here can be changed.</p>`:''}
    ${rpTabs()}
    ${U.rpTab==='replay'?`${replayBar()}<div class="grid" id="grid">${list.map(tileHtml).join('')}</div>`:U.rpTab==='recipe'?rpRecipe():rpOverview()}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.20 — Share button, a public switch for notes, and private links with a PIN
+- **Share page** (`/feed#share-cook-12`, `/feed#share-recipe-3`). One place to share a cook or a recipe three ways: with friends, with a public link, or with a private link and a PIN. Reached from a Share button on the Post page, your own posts in the feed, a recipe in the Cookbook and the top of a past cook (desktop and phone). Why: the owner asked for "a share button" and "a quick link to public, to a friends link, or someone with a pin number", so a person needs no Smoke Book of their own.
+- **Public copy of a cook: notes and the AI review are off by default, with a switch.** "Include my notes and the AI review" on the Share page (new `cook_shares.detail` column). On, the public simple page and the public full view show the timed notes, the cook's notes, the AI review and the summary. The log, alarm limits, seasoning and thermometer names still stay home. Why: asked for.
+- **Private link with a PIN** (new `share_links` table). A random link (`/public#s-<token>`) plus a six digit PIN, one link per cook or recipe. The visitor types the PIN once and the device remembers it. They see what a friend sees, for that one thing only, including the full Past Cook view (`/?cook=s-<token>`). Five wrong PINs start a 15 minute wait. "Turn this link off" deletes it. The Share page shows how many times it was opened. `POST /api/public/share`.
+- The PIN is kept readable (not hashed) so the owner can read it out again later. It guards one cook or recipe, not the app; the app's own PIN is separate and unchanged.
+- **Share buttons on the public page** use the phone's share sheet, or copy the link.
+- Tests added to `cloud/bridge.test.mjs`.
+
 ## 9.19 — Past cook: build a recipe, write down the seasoning, full lines after a probe swap
 - **"Build a recipe" and "Update a recipe" work** in the Recipe section of a past cook, desktop and phone. Build drafts a recipe from the cook and opens it in the cookbook. Update lists your recipes, ties the cook to the one you pick and opens it for editing. Why: the buttons were placeholders waiting for the cookbook.
 - **Seasoning card on a past cook's Overview**: each piece with what was written down (rub, binder, brine, injection, spritz, sauce, when), and Add or Edit. Why: the owner asked for "a place to say how we seasoned it", and it is often remembered after the cook.

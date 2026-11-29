@@ -19,6 +19,8 @@ const BRIDGE_SCHEMA = [
   // spark is the small graph shown on a shared cook's card, worked out once and kept.
   'CREATE TABLE IF NOT EXISTS cook_shares(cook_id INTEGER PRIMARY KEY,uid TEXT NOT NULL UNIQUE,visibility TEXT NOT NULL,updated_at INTEGER NOT NULL,spark TEXT,spark_at INTEGER)',
   'CREATE TABLE IF NOT EXISTS ideas(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL UNIQUE,text TEXT NOT NULL,visibility TEXT NOT NULL DEFAULT \'private\',at INTEGER NOT NULL)',
+  // A private link to one cook or recipe. Whoever has the link and its PIN can look; nobody else. The PIN is kept as typed so the owner can read it out again.
+  'CREATE TABLE IF NOT EXISTS share_links(token TEXT PRIMARY KEY,kind TEXT NOT NULL,ref INTEGER NOT NULL,pin TEXT NOT NULL,created_at INTEGER NOT NULL,opens INTEGER NOT NULL DEFAULT 0,opened_at INTEGER,tries INTEGER NOT NULL DEFAULT 0,locked_until INTEGER,UNIQUE(kind,ref))',
   'CREATE TABLE IF NOT EXISTS profile_photo(id INTEGER PRIMARY KEY CHECK(id=1),uid TEXT NOT NULL,mime TEXT NOT NULL,data TEXT NOT NULL,updated_at INTEGER NOT NULL)',
 ];
 const BRIDGE_FORMAT = 1;
@@ -165,15 +167,18 @@ async function cookSpark(env, cook) {
   const r = v => v == null ? null : Math.round(v);
   return { t0: rows[0].ts, t1: rows[rows.length - 1].ts, pit: rows.map(x => r(x.c1)), meat: rows.map(x => { const m = [x.c2, x.c3, x.c4].filter(v => v != null); return m.length ? r(Math.max(...m)) : null; }) };
 }
-async function setCookShare(env, cookId, visibility) {
+async function setCookShare(env, cookId, visibility, detail) {
   if (!RECIPE_VISIBILITY.includes(visibility)) throw Error('Choose Only you, Friends or Public.');
   const cook = await env.DB.prepare('SELECT id,title,started_at,ended_at FROM cooks WHERE id=?').bind(cookId).first();
   if (!cook) throw Error('That cook was not found.');
   const spark = visibility === 'private' ? null : await cookSpark(env, cook), now = Date.now();
   await env.DB.prepare('INSERT INTO cook_shares(cook_id,uid,visibility,updated_at,spark,spark_at) VALUES(?,?,?,?,?,?) ON CONFLICT(cook_id) DO UPDATE SET visibility=excluded.visibility,updated_at=excluded.updated_at,spark=COALESCE(excluded.spark,spark),spark_at=excluded.spark_at')
     .bind(cookId, recipeUid(), visibility, now, spark ? JSON.stringify(spark) : null, now).run();
+  // The public copy leaves out notes and the AI review unless the owner switches them on for this cook.
+  if (detail != null) await env.DB.prepare('UPDATE cook_shares SET detail=? WHERE cook_id=?').bind(detail ? 1 : 0, cookId).run();
+  const row = await env.DB.prepare('SELECT uid,detail FROM cook_shares WHERE cook_id=?').bind(cookId).first();
   publicReplayCache.delete(env.DB); // a cook made private stops being public right away
-  return { ok: true, id: cookId, title: cook.title, visibility };
+  return { ok: true, id: cookId, title: cook.title, visibility, uid: row.uid, detail: !!row.detail };
 }
 // A cook that ends becomes a post for friends on its own, unless the owner turned that off or already chose for this cook.
 // Returns the cook's title when it was shared just now.
@@ -240,8 +245,11 @@ async function sharedItems(env, levels, limit = 60, viewer = null, origin = '') 
 }
 // A shared cook in full: the pieces, the notes and a graph thinned to one point every 10 minutes.
 async function sharedCook(env, uid, levels, withNotes = true) {
-  const s = await env.DB.prepare(`SELECT c.* FROM cook_shares s JOIN cooks c ON c.id=s.cook_id WHERE s.uid=? AND s.visibility IN (${levels.map(() => '?').join(',')})`).bind(String(uid), ...levels).first();
-  if (!s) return null;
+  const s = await env.DB.prepare(`SELECT c.*,s.detail AS share_detail FROM cook_shares s JOIN cooks c ON c.id=s.cook_id WHERE s.uid=? AND s.visibility IN (${levels.map(() => '?').join(',')})`).bind(String(uid), ...levels).first();
+  // withNotes 'detail' means: only if the owner switched notes on for the public copy of this cook.
+  return s ? cookBody(env, s, uid, withNotes === 'detail' ? !!s.share_detail : withNotes) : null;
+}
+async function cookBody(env, s, uid, withNotes) {
   const end = s.ended_at ?? Date.now();
   const rows = (await env.DB.prepare('SELECT MIN(ts) AS ts,c1,c2,c3,c4 FROM readings WHERE ts BETWEEN ? AND ? GROUP BY CAST((ts-?)/600000 AS INTEGER) ORDER BY ts LIMIT 400').bind(s.started_at, end, s.started_at).all()).results;
   const pieces = (await env.DB.prepare('SELECT name,cut,weight_lb,target,wrap_plan,rub,binder,brine,injection,spritz,sauce,seasoned_when,pulled_at,pulled_temp FROM pieces WHERE cook_id=? ORDER BY id').bind(s.id).all()).results;
@@ -260,9 +268,14 @@ const pubCh = ch => Object.fromEntries(Object.entries(ch || {}).map(([k, c]) => 
 const PUBLIC_PIECE_BLANK = { notes: '', rub: null, binder: null, brine: null, injection: null, spritz: null, sauce: null, seasoned_when: null };
 async function sharedReplay(env, uid, levels, full) {
   if (!UID.test(uid || '')) return null;
-  const s = await env.DB.prepare(`SELECT cook_id FROM cook_shares WHERE uid=? AND visibility IN (${levels.map(() => '?').join(',')})`).bind(uid, ...levels).first();
-  const d = s && await replayData(env, s.cook_id);
+  const s = await env.DB.prepare(`SELECT cook_id,detail FROM cook_shares WHERE uid=? AND visibility IN (${levels.map(() => '?').join(',')})`).bind(uid, ...levels).first();
+  return s ? replayBody(env, s.cook_id, full, !!s.detail) : null;
+}
+// full: everything a friend gets. detail: the public copy with the owner's notes and reviews switched on (still no log, limits or seasoning).
+async function replayBody(env, cookId, full, detail = false) {
+  const d = await replayData(env, cookId);
   if (!d) return null;
+  const words = full || detail;
   const dev = new Map(), devId = id => { if (id == null) return null; if (!dev.has(id)) dev.set(id, 'd' + (dev.size + 1)); return dev.get(id); };
   devId(d.primaryId);
   const pid = new Map(d.pieces.map((p, i) => [p.id, i + 1]));
@@ -272,14 +285,14 @@ async function sharedReplay(env, uid, levels, full) {
   const quiet = t => !/smoke book|friend|invite|pin\b|key\b/i.test(t);
   return {
     format: REPLAY_FORMAT, by: (await cookbookProfile(env)).name,
-    cook: { ...cook, id: 0, ...(full ? { notes, review, review_at, summary } : {}) },
+    cook: { ...cook, id: 0, ...(words ? { notes, review, review_at, summary } : {}) },
     start: d.start, end: d.end,
     settings: { ch: full ? S.ch : pubCh(S.ch), sustainMin: S.sustainMin, staleMin: S.staleMin, flameout: S.flameout, v4: S.v4, health: S.health },
     primaryId: devId(d.primaryId), primaryLabel: 'Smoker', pit: d.pit ? { device_id: devId(d.pit.device_id), channel: d.pit.channel } : null,
     devices: d.devices.map((x, i) => { const label = full ? x.label : 'Thermometer ' + (i + 1); return { id: devId(x.id), name: label, signals: x.signals, label }; }),
     rows: d.rows, samples: d.samples.map(([a, ch, t, v]) => [devId(a), ch, t, v]),
     pieces: d.pieces.map(p => ({ ...p, ...(full ? {} : PUBLIC_PIECE_BLANK), id: pid.get(p.id), cook_id: 0, probes: p.probes.map(probe(pid.get(p.id))), past_probes: (p.past_probes || []).map(probe(pid.get(p.id))) })),
-    notes: full ? d.notes.map((n, i) => ({ ...n, id: i + 1 })) : [], events: full ? d.events.filter(e => quiet(e.text)).map((e, i) => ({ ...e, id: i + 1 })) : [],
+    notes: words ? d.notes.map((n, i) => ({ ...n, id: i + 1 })) : [], events: full ? d.events.filter(e => quiet(e.text)).map((e, i) => ({ ...e, id: i + 1 })) : [],
     setpoints: d.setpoints.map((p, i) => ({ ...p, id: i + 1 })), setpointStats: d.setpointStats,
     smoker: d.smoker ? { active: 1, name: d.smoker.name, list: [{ id: 1, name: d.smoker.name }], profile: full ? d.smoker.profile : [] } : null,
     cutProfiles: d.cutProfiles, pinRequired: false,
@@ -307,6 +320,55 @@ async function feedReplay(env, friendId, uid) {
   d.cook.id = 0; d.pinRequired = false;
   d.shared = { kind: 'friend', name: f.name, back: '/feed#cook-' + f.id + '-' + uid, home: '/feed' };
   return d;
+}
+// ---------- private links with a PIN ----------
+// For someone with no Smoke Book of their own: a link to one cook or one recipe, plus a six digit PIN.
+// The link works for that one thing only, five wrong PINs start a wait, and the owner can turn it off.
+const SHARE_TRIES = 5, SHARE_WAIT = 15 * 60000;
+async function shareTarget(env, kind, id) {
+  if (kind !== 'cook' && kind !== 'recipe') throw Error('Only a cook or a recipe can be shared.');
+  const row = kind === 'cook'
+    ? await env.DB.prepare('SELECT c.id,c.title,c.ended_at,s.visibility,s.uid,s.detail FROM cooks c LEFT JOIN cook_shares s ON s.cook_id=c.id WHERE c.id=?').bind(id).first()
+    : await env.DB.prepare('SELECT id,title,visibility,uid FROM recipes WHERE id=?').bind(id).first();
+  if (!row) throw Error(kind === 'cook' ? 'That cook was not found.' : 'That recipe was not found.');
+  return row;
+}
+// Everything the Share page shows for one cook or recipe.
+async function shareState(env, kind, id) {
+  const t = await shareTarget(env, kind, id);
+  const link = await env.DB.prepare('SELECT token,pin,opens,opened_at,created_at FROM share_links WHERE kind=? AND ref=?').bind(kind, id).first();
+  return { kind, id, title: t.title, visibility: t.visibility || 'private', uid: t.visibility === 'public' ? t.uid : null, detail: !!t.detail, link: link || null, by: (await cookbookProfile(env)).name || '' };
+}
+async function createShareLink(env, kind, id) {
+  await shareTarget(env, kind, id);
+  const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+  await env.DB.prepare('INSERT OR IGNORE INTO share_links(token,kind,ref,pin,created_at) VALUES(?,?,?,?,?)').bind(recipeUid(), kind, id, pin, Date.now()).run();
+  return shareState(env, kind, id);
+}
+async function removeShareLink(env, kind, id) {
+  await env.DB.prepare('DELETE FROM share_links WHERE kind=? AND ref=?').bind(kind, id).run();
+  return shareState(env, kind, id);
+}
+// A visitor opening a private link. view 'replay' asks for the whole cook (the full Past Cook view).
+async function openShareLink(env, token, pin, view) {
+  const gone = { status: 404, body: { error: 'That link is not on any more. Ask for a new one.' } };
+  if (!UID.test(token || '')) return gone;
+  const l = await env.DB.prepare('SELECT * FROM share_links WHERE token=?').bind(token).first();
+  if (!l) return gone;
+  const now = Date.now();
+  if (l.locked_until && now < l.locked_until) return { status: 429, body: { error: 'Too many wrong tries. Try again at ' + tstr(l.locked_until) + '.' } };
+  if (!sameText(String(pin ?? ''), l.pin)) {
+    const n = l.tries + 1, lock = n >= SHARE_TRIES;
+    await env.DB.prepare('UPDATE share_links SET tries=?,locked_until=? WHERE token=?').bind(lock ? 0 : n, lock ? now + SHARE_WAIT : null, token).run();
+    return lock ? { status: 429, body: { error: 'Too many wrong tries. Try again at ' + tstr(now + SHARE_WAIT) + '.' } } : { status: 401, body: { error: 'That PIN did not work.', tries_left: SHARE_TRIES - n, pin: true } };
+  }
+  await env.DB.prepare('UPDATE share_links SET tries=0,locked_until=NULL,opens=opens+1,opened_at=? WHERE token=?').bind(now, token).run();
+  const by = (await cookbookProfile(env)).name || '';
+  let body = null;
+  if (l.kind === 'recipe') body = await recipePublicBody(env, l.ref);
+  else if (view === 'replay') { body = await replayBody(env, l.ref, true); if (body) body.shared = { kind: 'public', name: by, back: '/public#s-' + token, home: '/public#s-' + token }; }
+  else { const c = await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(l.ref).first(); body = c && await cookBody(env, c, null, true); }
+  return body ? { status: 200, body: { kind: l.kind, by, ...body } } : gone;
 }
 // The public copy is the same for every visitor, so it is kept for five minutes: a busy public page costs no extra reads.
 const publicReplayCache = new WeakMap();
@@ -391,7 +453,7 @@ async function feedView(env, origin = '') {
   if (fresh) await env.DB.batch([env.DB.prepare('UPDATE likes SET seen=1 WHERE seen=0'), env.DB.prepare('UPDATE comments SET seen=1 WHERE seen=0')]);
   badgeCache.delete(env.DB);
   const ideas = (await env.DB.prepare('SELECT id,text,visibility,at FROM ideas ORDER BY at DESC LIMIT 100').all()).results;
-  const cooks = (await env.DB.prepare('SELECT c.id,c.title,c.started_at,c.ended_at,s.visibility FROM cooks c LEFT JOIN cook_shares s ON s.cook_id=c.id ORDER BY c.started_at DESC LIMIT 30').all()).results;
+  const cooks = (await env.DB.prepare('SELECT c.id,c.title,c.started_at,c.ended_at,s.visibility,s.uid,s.detail FROM cooks c LEFT JOIN cook_shares s ON s.cook_id=c.id ORDER BY c.started_at DESC LIMIT 30').all()).results;
   return { name: me.name, me, like: LIKE_NAME, friends, items: [...theirs, ...mine].sort((a, b) => b.at - a.at), new_activity: fresh, ideas, cooks };
 }
 // The count is remembered for five minutes, so showing the badge on the dashboard adds no reads to a page refresh.

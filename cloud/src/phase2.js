@@ -28,6 +28,7 @@ const CUT_SEEDS = [
 const PHASE2_COLUMNS = {
   pieces: {wrap_at_temp:'REAL',wrapped_at:'INTEGER',spritz:'TEXT',rub:'TEXT',pit_setting:'TEXT',injection:'TEXT',pulled_at:'INTEGER',pulled_temp:'REAL',on_at:'INTEGER',past_probes:'TEXT',binder:'TEXT',brine:'TEXT',sauce:'TEXT',seasoned_when:'TEXT'},
   cooks: {summary:'TEXT',served_at:'INTEGER',smoker_id:'INTEGER',next_time:'TEXT',review:'TEXT',review_at:'INTEGER'},
+  cook_shares: {detail:'INTEGER'},
 };
 async function migratePhase2(env){
   await env.DB.batch(CUT_SEEDS.map(s=>env.DB.prepare('INSERT OR IGNORE INTO cut_profiles(cut,label,target,probe_tender_start,stall_min_h,stall_max_h,rest_min,wrap_default,notes) VALUES(?,?,?,?,?,?,?,?,?)').bind(...s)));

@@ -137,6 +137,43 @@ assert.equal((await call(MIKE,'/api/feed/replay?friend=0&uid='+ck.uid,{pin:false
 await j(MIKE,'/api/access',{body:{public:false}});
 await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'private'}});
 assert.equal((await call(MIKE,'/api/public/replay/'+ck.uid,{pin:false})).status,404,'made private, the public copy is gone at once');
+// The owner can switch notes and the AI review on for the public copy of one cook. Off is the default.
+let pubOn=await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'public'}});assert.equal(pubOn.detail,false);assert.equal(pubOn.uid,ck.uid);
+assert.deepEqual((await j(MIKE,'/api/public/replay/'+ck.uid,{pin:false})).notes,[]);
+pubOn=await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'public',detail:true}});assert.equal(pubOn.detail,true);
+{const d=await j(MIKE,'/api/public/replay/'+ck.uid,{pin:false});assert.equal(d.notes[0].text,'Spritzed, lid open 1 min');assert.equal(d.cook.review,'Pit held steady. Wrap sooner.');
+ assert.deepEqual(d.events,[],'the log still stays home');assert.ok(Object.values(d.settings.ch).every(c=>c.low==null&&c.hardHigh==null),'and so do the alarm limits');
+ assert.equal((await j(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).notes[0].text,'Spritzed, lid open 1 min');}
+await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'public',detail:false}});
+assert.deepEqual((await j(MIKE,'/api/public/replay/'+ck.uid,{pin:false})).notes,[],'switched off, the notes are gone at once');assert.deepEqual((await j(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).notes,[]);
+await j(MIKE,'/api/cooks/share',{body:{id:1,visibility:'private'}});
+// A private link with a PIN: one cook (or recipe), for someone with no Smoke Book. Making one needs the owner's PIN.
+assert.equal((await call(MIKE,'/api/share/link',{body:{kind:'cook',id:1},pin:false})).status,401);
+let st=await j(MIKE,'/api/share?kind=cook&id=1');assert.equal(st.visibility,'private');assert.equal(st.link,null);assert.equal(st.uid,null);
+st=await j(MIKE,'/api/share/link',{body:{kind:'cook',id:1}});assert.match(st.link.token,/^[0-9a-f]{24}$/);assert.match(st.link.pin,/^\d{6}$/);
+assert.equal((await j(MIKE,'/api/share/link',{body:{kind:'cook',id:1}})).link.token,st.link.token,'one link per cook');
+const openLink=(body)=>call(MIKE,'/api/public/share',{body,pin:false});
+await j(MIKE,'/api/access',{body:{public:true}});
+{const r=await openLink({token:st.link.token,pin:st.link.pin}),d=await r.json();assert.equal(r.status,200);assert.equal(d.kind,'cook');assert.equal(d.title,'Sunday ribs');assert.equal(d.by,'Mike');assert.equal(d.notes[0].text,'Spritzed, lid open 1 min');assert.equal(d.id,undefined);}
+{const d=await (await openLink({token:st.link.token,pin:st.link.pin,view:'replay'})).json();assert.equal(d.cook.id,0);assert.ok(d.rows.length>=60);assert.equal(d.notes.length,1);assert.equal(d.shared.back,'/public#s-'+st.link.token);assert.ok(!JSON.stringify(d).includes(MIKE.env.TW_API_KEY));}
+assert.match(await (await call(MIKE,'/?cook=s-'+st.link.token,{pin:false})).text(),/SmokeReplay/,'the full view page loads for a link holder');
+assert.equal((await openLink({token:'9'.repeat(24),pin:st.link.pin})).status,404);
+{const wrong=st.link.pin==='000000'?'111111':'000000';
+ for(let i=1;i<5;i++){const r=await openLink({token:st.link.token,pin:wrong});assert.equal(r.status,401);assert.equal((await r.json()).tries_left,5-i);}
+ assert.equal((await openLink({token:st.link.token,pin:wrong})).status,429,'five wrong PINs start a wait');
+ assert.equal((await openLink({token:st.link.token,pin:st.link.pin})).status,429,'and the right PIN waits too');
+ MIKE.db.prepare('UPDATE share_links SET locked_until=?').run(Date.now()-1);
+ assert.equal((await openLink({token:st.link.token,pin:st.link.pin})).status,200);}
+assert.equal((await j(MIKE,'/api/share?kind=cook&id=1')).link.opens,3);
+// The link opens that one cook only, and stops the moment it is turned off.
+assert.equal((await call(MIKE,'/api/replay/1',{pin:false})).status,401);assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404);
+st=await j(MIKE,'/api/share/link/remove',{body:{kind:'cook',id:1}});assert.equal(st.link,null);
+assert.equal((await openLink({token:'0'.repeat(24),pin:'000000'})).status,404);
+// A recipe goes the same way.
+{const rl=await j(MIKE,'/api/share/link',{body:{kind:'recipe',id:secret.id}});const d=await (await openLink({token:rl.link.token,pin:rl.link.pin})).json();assert.equal(d.kind,'recipe');assert.equal(d.title,'Secret rub brisket');assert.equal(d.id,undefined);assert.equal(d.recipe.dials,undefined);
+ await j(MIKE,'/api/share/link/remove',{body:{kind:'recipe',id:secret.id}});assert.equal((await openLink({token:rl.link.token,pin:rl.link.pin})).status,404);}
+assert.match((await j(MIKE,'/api/share/link',{body:{kind:'cook',id:999}})).error,/not found/);
+await j(MIKE,'/api/access',{body:{public:false}});
 assert.equal((await call(MIKE,'/api/public/cooks/'+ck.uid,{pin:false})).status,404);
 assert.match((await j(DAD,'/api/feed/item',{body:{friend:fid0,kind:'cook',uid:ck.uid}})).error,/not shared any more/);
 assert.ok(!(await j(DAD,'/api/feed/refresh',{body:{}})).feed.items.some(i=>i.kind==='cook'),'unshared things leave the feed on the next Refresh');

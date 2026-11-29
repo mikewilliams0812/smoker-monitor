@@ -48,6 +48,7 @@
     // ---- friends ----
     friends: ['Friends', 'Each person runs their own Smoke Book. Nothing updates by itself. New posts, smoke rings and comments come in when you press Refresh. A smoke ring is how you tell a friend the cook looks good.'],
     shareCook: ['Sharing a cook', 'Private is only you. Friends see it after their next Refresh. Public also puts it on your public page. A shared cook never includes your thermometers, keys or dial settings.'],
+    shareLinks: ['Three ways to share', 'Friends see everything after their next Refresh. A public link works for anyone, with notes and the AI review off unless you switch them on. A private link needs its six digit PIN, so no account is needed.'],
     leaderboard: ['Leaderboard', 'Counted from each person\'s own cook log. Nothing is typed in. A friend\'s numbers are as of the last time you pressed Refresh.'],
     invite: ['Inviting a friend', 'This makes a code that works once, for 7 days. Send it to them. They paste it under "Have a code?" on their own Smoke Book, and then you each see what the other shares.'],
     // ---- thermometers ----

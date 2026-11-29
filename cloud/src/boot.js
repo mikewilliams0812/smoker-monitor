@@ -48,10 +48,10 @@
         R.post = async (path, body) => !P.shared && SAVES.includes(path) ? live(path, body) : new Response('{}', { status: 200 });
         await R.refresh(); R.start(); return;
       } catch (e) {
-        const [title, text] = e && e.limit ? smokeDownText(e) : /^(f\d+|p)-/.test(cookId) ? ['That cook could not be opened', (e && e.error) || 'It may no longer be shared.'] : ['That cook could not be opened', 'It may have been deleted. Go back to Past cooks and pick another.'];
+        const [title, text] = e && e.limit ? smokeDownText(e) : /^(f\d+|p|s)-/.test(cookId) ? ['That cook could not be opened', (e && e.error) || 'It may no longer be shared.'] : ['That cook could not be opened', 'It may have been deleted. Go back to Past cooks and pick another.'];
         document.body.innerHTML = '<main style="max-width:560px;padding:56px 34px;color:#ECE6D6;font:400 17px/1.5 Barlow,system-ui,sans-serif"><h1 style="font:800 26px/1.15 \'League Spartan\',system-ui,sans-serif;text-transform:uppercase;margin:0 0 10px"></h1><p style="margin:0 0 18px;color:#A39E86"></p><a href="/cooks" style="color:#C9A13B">Back to Past cooks</a></main>';
         // Someone else's cook: say so, and send them back where they came from.
-        if (/^(f\d+|p)-/.test(cookId)) { const pub = cookId[0] === 'p', a = document.querySelector('main a'); a.href = pub ? '/public' : '/feed'; a.textContent = pub ? 'Back to the Smoke Book' : 'Back to Friends'; }
+        if (/^(f\d+|p|s)-/.test(cookId)) { const pub = cookId[0] !== 'f', a = document.querySelector('main a'); a.href = pub ? '/public' : '/feed'; a.textContent = pub ? 'Back to the Smoke Book' : 'Back to Friends'; }
         document.querySelector('main h1').textContent = title; document.querySelector('main p').textContent = text; return;
       }
     }
