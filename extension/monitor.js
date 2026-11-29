@@ -425,7 +425,7 @@ ${SMOKE_SHELL_CSS}
 #bm .bm-ovwhen{display:grid;gap:3px;min-width:0}#bm .bm-ovwhen b{font:800 22px/1 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums}#bm .bm-ovwhen span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
 #bm .bm-ovkey{display:flex;flex-wrap:wrap;gap:6px}#bm[data-shell] .bm-ovkey button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 12px;border-radius:999px;background:var(--panel2);font-size:13.5px;font-weight:500}
 #bm .bm-ovkey i{width:10px;height:10px;border-radius:50%;display:inline-block}#bm .bm-ovkey b{font-variant-numeric:tabular-nums;font-weight:800;min-width:3.2ch;text-align:right}
-#bm .bm-ovsvg{width:100%;height:auto;display:block;touch-action:pan-y}#bm .bm-ovsvg [data-ovhit]{cursor:crosshair}#bm .bm-ovsvg [data-ovcur]{pointer-events:none}#bm .bm-ovpin{cursor:pointer;stroke:var(--panel);stroke-width:2}#bm .bm-ovpin:hover{r:7}
+#bm .bm-ovsvg{width:100%;height:auto;display:block;touch-action:pan-y}#bm .bm-ovsvg [data-ovhit]{cursor:crosshair}#bm .bm-ovsvg [data-ovcur]{pointer-events:none}#bm .bm-ovpin{cursor:pointer}#bm .bm-ovpin line{pointer-events:none}#bm .bm-ovpin:hover circle{stroke:#ECE6D6;stroke-width:2.5}#bm .bm-ovpin:hover line{stroke-opacity:1}#bm .bm-ovmoments .bm-whlist li{grid-template-columns:22px 70px minmax(0,1fr) auto;gap:12px}#bm .bm-ovnum{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#1B1E16;font-size:12px;font-weight:800}#bm .bm-ovnum.k-note{background:var(--brass)}#bm .bm-ovnum.k-set{background:var(--ember)}#bm .bm-ovnum.k-wrap{background:var(--olive)}#bm .bm-ovnum.k-pull{background:var(--text)}
 #bm .bm-ovfoot{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;color:var(--muted);font-size:12.5px}#bm .bm-ovfoot i,#bm .bm-whlist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}#bm .bm-ovtip{margin-left:auto}
 #bm .bm-revhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#bm .bm-revgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 #bm .bm-whnums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
@@ -967,7 +967,10 @@ ${SMOKE_SHELL_CSS}
       const targets = ls.filter(l => l.target).map(l => `<line x1="${L}" x2="${L + iw}" y1="${y(l.target).toFixed(1)}" y2="${y(l.target).toFixed(1)}" stroke="${l.color}" stroke-opacity=".5" stroke-dasharray="2 5"/>`).join('');
       const paths = ls.map((l, i) => `<polyline data-ovline="${i}" fill="none" stroke="${l.color}" stroke-width="${l.kind === 'pit' ? 1.6 : 2.4}" stroke-linejoin="round"${l.kind === 'pit' ? ' stroke-opacity=".85"' : ''} points="${l.pts.map(p => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
       const kc = { note: 'var(--brass)', set: 'var(--ember)', wrap: 'var(--olive)', pull: 'var(--text)' };
-      const pins = RP.marks().map(m => `<circle class="bm-ovpin" data-rpat="${m.t}" cx="${x(m.t).toFixed(1)}" cy="${T + ih + 13}" r="5" fill="${kc[m.kind]}"><title>${esc(tstr(m.t))} · ${esc(m.text)}</title></circle>`).join('');
+      // Every note and event sits on the graph as a numbered flag with a line down to the moment, the same numbers as the list under it.
+      // Flags that would sit on top of each other step down a row, so every number stays readable.
+      const rows = []; const pins = RP.marks().map((m, i) => { const px = x(m.t), r = rows.findIndex(e => px - e > 22); const row = r < 0 ? rows.length : r; rows[row] = px; const fy = T + 9 + row * 21, sx = px.toFixed(1);
+        return `<g class="bm-ovpin" data-rpat="${m.t}"><line x1="${sx}" x2="${sx}" y1="${fy + 9}" y2="${T + ih}" stroke="${kc[m.kind]}" stroke-dasharray="3 4" stroke-opacity=".55"/><circle cx="${sx}" cy="${fy}" r="9" fill="${kc[m.kind]}" stroke="#1B1E16" stroke-width="1.5"/><text x="${sx}" y="${fy + 4}" text-anchor="middle" fill="#1B1E16" font-size="11" font-weight="700">${i + 1}</text><title>${i + 1} · ${esc(tstr(m.t))} · ${esc(m.text)}</title></g>`; }).join('');
       const end = l => l.pts.at(-1)[1];
       return `<section class="bm-over" aria-label="The whole cook on one graph">
         <div class="bm-ovhead"><div class="bm-ovwhen"><b data-ovtime>Whole cook</b><span data-ovnote>Point at the graph to read every probe at that moment.</span></div>
@@ -975,7 +978,7 @@ ${SMOKE_SHELL_CSS}
         <svg class="bm-ovsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pit and meat temperatures across the whole cook">${g}${targets}${paths}
           <g data-ovcur hidden><line data-ovx y1="${T}" y2="${T + ih}" stroke="#ECE6D6" stroke-opacity=".55"/>${ls.map((l, i) => `<circle data-ovdot="${i}" r="5" fill="${l.color}" stroke="#1B1E16" stroke-width="2"/>`).join('')}<g data-ovtag><rect rx="8" height="30" fill="#1B1E16" stroke-width="1.5"/><text y="20" font-size="15" font-weight="700" fill="#ECE6D6"></text></g></g>
           <rect data-ovhit x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>${pins}</svg>
-        <p class="bm-ovfoot"><span><i class="k-note"></i>Note</span><span><i class="k-set"></i>Setting</span><span><i class="k-wrap"></i>Wrapped</span><span><i class="k-pull"></i>Pulled</span><span class="bm-ovtip">Click the graph to open that moment in Replay.</span></p>
+        <p class="bm-ovfoot"><span><i class="k-note"></i>Note</span><span><i class="k-set"></i>Setting</span><span><i class="k-wrap"></i>Wrapped</span><span><i class="k-pull"></i>Pulled</span><span class="bm-ovtip">Point at a number to read it. Click to open that moment in Replay.</span></p>
         ${momentsFold()}</section>`;
     }
     // Overview: the key numbers up top (the cook, the pit, then each piece), the one graph, then my review beside the AI review.
@@ -1029,7 +1032,7 @@ ${SMOKE_SHELL_CSS}
     // Every logged moment, folded under the graph. Each one opens in Replay.
     function momentsFold() {
       const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' }, marks = RP.marks(); if (!marks.length) return '';
-      return `<details class="bm-ovmoments" data-d="moments"><summary>Key moments (${marks.length})</summary><ul class="bm-whlist">${marks.map(m => `<li><time>${esc(tstr(m.t))}</time><i class="k-${m.kind}" title="${word[m.kind]}"></i><span>${esc(m.text)}</span><button data-rpat="${m.t}">Show</button></li>`).join('')}</ul></details>`;
+      return `<details class="bm-ovmoments" data-d="moments" open><summary>Notes and events (${marks.length})</summary><ul class="bm-whlist">${marks.map((m, i) => `<li><b class="bm-ovnum k-${m.kind}" title="${word[m.kind]}">${i + 1}</b><time>${esc(tstr(m.t))}</time><span>${esc(m.text)}</span><button data-rpat="${m.t}">Show</button></li>`).join('')}</ul></details>`;
     }
     function aiCard() {
       const c = RP.cook, ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
@@ -1086,6 +1089,8 @@ ${SMOKE_SHELL_CSS}
         root.querySelector('[data-ovtime]').textContent = tstr(t); root.querySelector('[data-ovnote]').textContent = dur(t - o.a) + ' in' + (m ? ' · ' + word[m.kind] + ': ' + m.text : ''); };
       const hide = () => { cur.setAttribute('hidden', ''); st.ovT = null; root.querySelector('[data-ovtime]').textContent = 'Whole cook'; root.querySelector('[data-ovnote]').textContent = 'Point at the graph to read every probe at that moment.';
         o.ls.forEach((l, i) => { root.querySelector(`[data-ovval="${i}"]`).textContent = deg(l.pts.at(-1)[1]); }); };
+      svg.querySelectorAll('.bm-ovpin').forEach((g, i) => { const k = marks[i]; if (!k) return;
+        g.addEventListener('pointerenter', () => { root.querySelector('[data-ovtime]').textContent = (i + 1) + ' · ' + tstr(k.t); root.querySelector('[data-ovnote]').textContent = word[k.kind] + ': ' + k.text; }); });
       const hit = svg.querySelector('[data-ovhit]');
       hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
       hit.addEventListener('click', e => { if (e.detail === 0) return; const t = tAt(e); st.rpTab = 'replay'; st.range = 'all'; st.timeZoom = null; RP.seek(t); pollRemote(); });
