@@ -12,11 +12,20 @@ window.SmokeReplay = (() => {
   const key = (d, c) => d + '/' + c;
   const valAt = (d, c, t) => { const s = S[key(d, c)]; if (!s) return null; const i = idx(s.t, t); return i < 0 ? null : { value: s.v[i], ts: s.t[i] }; };
 
-  // Which probes a piece was using at time t. A probe moved to another piece later still belongs to this one until it came off.
+  // Which probes a piece was using at time t. A probe it used earlier (past_probes) counts until its replacement
+  // started reading, or until another piece that holds that probe now went on. After that the channel is someone else's meat.
+  function pastEnd(p, x) {
+    if (x._end != null) return x._end;
+    const k = key(x.device_id, x.channel); let end = p.pulled_at || Infinity;
+    if (p.probes.some(q => key(q.device_id, q.channel) === k)) return x._end = end;
+    for (const q of p.probes) { const s = S[key(q.device_id, q.channel)]; if (s && s.t.length) end = Math.min(end, s.t[0]); }
+    for (const o of F.pieces) if (o !== p && o.probes.some(q => key(q.device_id, q.channel) === k)) end = Math.min(end, o.on_at || F.start);
+    return x._end = end;
+  }
   function probesAt(p, t) {
-    if (p.pulled_at && t >= p.pulled_at) return p.probes;
     const seen = new Set(), out = [];
-    for (const x of [...p.probes, ...(p.past_probes || [])]) { const k = key(x.device_id, x.channel); if (!seen.has(k)) { seen.add(k); out.push(x); } }
+    for (const x of p.probes) { seen.add(key(x.device_id, x.channel)); out.push(x); }
+    for (const x of p.past_probes || []) { const k = key(x.device_id, x.channel); if (!seen.has(k) && t < pastEnd(p, x)) { seen.add(k); out.push(x); } }
     return out;
   }
   function tempAt(p, t) {
@@ -29,8 +38,10 @@ window.SmokeReplay = (() => {
   function prep() {
     const gap = Math.max(120000, 3 * Math.ceil((F.end - F.start) / 4000));
     for (const p of F.pieces) {
-      const on = p.on_at || F.start, off = p.pulled_at || F.end, first = probesAt(p, on)[0];
-      const grid = first && first.device_id !== F.primaryId ? (S[key(first.device_id, first.channel)]?.t || []) : rowT;
+      const on = p.on_at || F.start, off = p.pulled_at || F.end;
+      // Every moment any of its probes read, now or earlier, so a probe swapped mid-cook does not cut the line short.
+      const all = [...p.probes, ...(p.past_probes || [])], src = all.length ? all.map(x => x.device_id === F.primaryId && F.rows.length ? rowT : (S[key(x.device_id, x.channel)]?.t || [])) : [rowT];
+      const grid = src.length === 1 ? src[0] : [...new Set(src.flat())].sort((x, y) => x - y);
       const H = [], ST = []; let s = {}, w0 = 0;
       for (const t of grid) {
         if (t < on || t > off) continue;
@@ -143,6 +154,7 @@ window.SmokeReplay = (() => {
   // Step to the moment before or after the one showing.
   function jump(dir) { const m = marks().map(x => x.t), all = [F.start, ...m, F.end]; const next = dir > 0 ? all.find(x => x > at + 30000) : [...all].reverse().find(x => x < at - 30000); return next ?? at; }
   const api = { load, state, lines, facts, seek(t) { at = Math.max(F.start, Math.min(F.end, t)); }, marks, pitLine, jump, tstr, get at() { return at; }, get cook() { return F.cook; }, get start() { return F.start; }, get end() { return F.end; }, get data() { return F; }, get shared() { return F.shared || null; },
-    addNote(n) { F.notes.push(n); F.notes.sort((a, b) => a.t - b.t); }, setCook(c) { Object.assign(F.cook, c); } };
+    addNote(n) { F.notes.push(n); F.notes.sort((a, b) => a.t - b.t); }, setCook(c) { Object.assign(F.cook, c); },
+    setPiece(id, c) { const p = F.pieces.find(x => x.id === id); if (p) Object.assign(p, c); } };
   return api;
 })();

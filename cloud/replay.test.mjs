@@ -87,6 +87,23 @@ const fx=P.facts(); assert.equal(fx.duration,data.end-data.start); assert.ok(fx.
 assert.ok(fx.settings.includes(225)&&fx.settings.includes(250)); assert.ok(fx.settingChanges>=1); assert.ok(fx.notes>=1);
 assert.ok(fx.pieces[0].pulled&&fx.pieces[0].wrappedAt&&fx.pieces[0].time>0&&fx.pieces[0].peak>100);
 
+// A probe swapped mid-cook: the piece's line starts with its first probe, moves to the new one, and never borrows the old
+// channel once another piece is using it.
+{ const d2=JSON.parse(JSON.stringify(data)), mid=Math.round((data.start+data.end)/2), old=data.pieces[0].probes[0];
+  for(let t=mid;t<=data.end;t+=60000)d2.samples.push(['x',1,t,500]);
+  d2.pieces=[{...d2.pieces[0],id:901,name:'Swap',on_at:null,pulled_at:null,wrapped_at:null,probes:[{device_id:'x',channel:1,spot:'New'}],past_probes:[{device_id:old.device_id,channel:old.channel,spot:'Old'}]},
+    {...d2.pieces[0],id:902,name:'Later',on_at:mid+600000,past_probes:[]}];
+  const w2={}; new Function('window','fetch',src)(w2,async()=>new Response(JSON.stringify(d2)));
+  const P2=await w2.SmokeReplay.load(cook.id), sw=P2.lines(100000).find(l=>l.id===901);
+  assert.ok(sw.pts[0][0]<data.start+20*60000,'the line starts with the first probe, not at the swap');
+  assert.ok(sw.pts.some(x=>x[0]<mid&&x[1]<400),'early points come from the old probe');
+  assert.ok(sw.pts.filter(x=>x[0]>=mid).every(x=>x[1]===500),'after the swap only the new probe counts');
+  P2.setPiece(901,{rub:'Money rub'}); assert.equal(P2.data.pieces[0].rub,'Money rub'); }
+
+// Seasoning can be written down after the cook, and it comes back with the past cook.
+res=await call('/api/pieces/seasoning',{id:data.pieces[0].id,seasoning:{rub:'Salt and pepper',when:'The night before'}}); assert.equal(res.status,200);
+{ const pc=(await (await call('/api/replay/'+cook.id)).json()).pieces[0]; assert.equal(pc.rub,'Salt and pepper'); assert.equal(pc.seasoned_when,'The night before'); }
+
 // After the cook: rating, how it ate, and the one thing to change next time.
 res=await call('/api/cooks/after',{id:cook.id,rating:5,outcome:'Juicy',next_time:'Wrap sooner'}); assert.equal(res.status,200);
 let saved=(await (await call('/api/cooks')).json()).find(c=>c.id===cook.id);
@@ -103,5 +120,7 @@ assert.match(html,/SmokeReplay\.load\(cookId\)/);
 assert.match(html,/data-rptab/); assert.match(html,/AI review/); assert.doesNotMatch(html,/Claude’s review/); assert.doesNotMatch(html,/data-view-choice/);
 const phone=await (await call('/phone')).text(); assert.match(phone,/window\.SmokeReplay/); assert.match(phone,/data-replay=/); assert.match(phone,/data-rptab/); assert.match(phone,/AI review/); assert.doesNotMatch(phone,/Claude’s review/);
 assert.doesNotMatch(phone,/\/\* REPLAY \*\//);
+// A past cook can build or update a recipe and holds its seasoning; none of it is offered on someone else's cook.
+for(const pg of [html,phone]){assert.match(pg,/data-rcbuild/);assert.match(pg,/data-rclink/);assert.match(pg,/data-season=/);assert.doesNotMatch(pg,/arrives with the cookbook/);}
 const cooks=await (await call('/cooks')).text(); assert.match(cooks,/'\/\?cook='\+c\.id/);
 console.log('replay tests passed');

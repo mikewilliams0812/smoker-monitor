@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.19 — Past cook: build a recipe, write down the seasoning, full lines after a probe swap
+- **"Build a recipe" and "Update a recipe" work** in the Recipe section of a past cook, desktop and phone. Build drafts a recipe from the cook and opens it in the cookbook. Update lists your recipes, ties the cook to the one you pick and opens it for editing. Why: the buttons were placeholders waiting for the cookbook.
+- **Seasoning card on a past cook's Overview**: each piece with what was written down (rub, binder, brine, injection, spritz, sauce, when), and Add or Edit. Why: the owner asked for "a place to say how we seasoned it", and it is often remembered after the cook.
+- **A piece whose probe was swapped mid-cook keeps its whole line.** The graph and replay only followed the newest probe, so the line began at the swap (seen on the Thanksgiving cook: Round and Brisket started late). The old probe now counts until the new one starts reading, and stops counting once another piece is using that channel. Why: the line was missing hours of the cook.
+- **Notes on the Overview graph.** Every note, setting change, wrap and pull is a numbered flag on the graph with a line down to its moment, and the list under the graph (now open) uses the same numbers. Point at a flag to read it; click to open that moment in Replay. On the phone the notes now show on the Overview graph without "Show all notes". Why: the owner wanted the notes on the graph itself, not only as dots that open Replay.
+- A shared cook shows the seasoning the owner shared and none of the buttons.
+- Tests added to `cloud/replay.test.mjs`.
+
 ## 9.18 — Info bubbles
 - **A small "i" beside the things worth explaining.** Tap or click it and a short bubble says how the feature works and why it matters for the cook: the stall, going by the cooler probe, probe-tender near 203°, pull by and holding above 140°, why pit alarms wait, runs hot or cool, the done window, wrapping, and more. Tap anywhere to close it. Why: asked for, "add info bubbles to everything that would be helpful to understand how the app works or how this matters to cooking".
 - **Where they are.** Dashboard (tools row, pit and meat panels, piece card, heat setting, graph, cook log), the piece, pieces, questions and cut profile boxes, Settings, a past cook (menu bar, timeline, My review, AI review), the cookbook (list, public page, who can see it, steps, seasoning, versions), Friends (feed, sharing a cook, leaderboard, invites), Thermometers, Past cooks, the cook log, and the phone (piece page, grill page, devices, past cooks and every sheet). Home tiles and probe cards have none, so the main screens stay clean.
