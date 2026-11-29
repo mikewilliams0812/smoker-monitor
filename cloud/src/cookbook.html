@@ -119,7 +119,7 @@ async function list(){
  const rs=ALL.filter(r=>(fM==='All'||r.methods?.includes(fM))&&(fP==='All'||r.protein===fP)&&(!ql||[r.title,r.cut,r.by,r.length,...(r.tags||[]),...(r.methods||[]),...(r.cookers||[])].join(' ').toLowerCase().includes(ql)));
  const ms=['All',...METHODS.filter(m=>ALL.some(r=>r.methods?.includes(m)))],ps=['All',...PROTEINS.filter(p=>ALL.some(r=>r.protein===p))];
  $('#app').innerHTML=topBar()+`
- <div class="row" style="justify-content:space-between"><h1>Cookbook</h1><a class="btn go" href="#new">${I.plus}New recipe</a></div>
+ <div class="row" style="justify-content:space-between"><h1>Cookbook${smokeInfo('cookbook')}</h1><a class="btn go" href="#new">${I.plus}New recipe</a></div>
  ${ALL.length?`<input class="search" id="q" type="search" placeholder="Search recipes, cuts, tags" value="${esc(q)}" aria-label="Search recipes">
  ${ms.length>2?`<div><h3 style="margin-bottom:8px">How it was cooked</h3><div class="scroll">${ms.map(m=>`<button class="pillbtn ${fM===m?'on':''}" data-m="${m}">${m}</button>`).join('')}</div></div>`:''}
  ${ps.length>2?`<div><h3 style="margin-bottom:8px">What it is</h3><div class="scroll">${ps.map(p=>`<button class="pillbtn ${fP===p?'on':''}" data-p="${p}">${p}</button>`).join('')}</div></div>`:''}
@@ -140,7 +140,7 @@ async function list(){
 async function publicBox(){
  let a;try{a=await get('/api/access')}catch{return}
  const box=$('#pubsec');if(!box)return;const n=ALL.filter(r=>r.visibility==='public').length;box.hidden=false;
- box.innerHTML=`<h2>Your public page</h2><div>${a.public?'On. Anyone who opens this address sees your public recipes and nothing else. The lock on that page asks for your PIN and then remembers the device.':'Off. Everyone who opens this address sees the whole app, the way it has always been.'}</div>
+ box.innerHTML=`<h2>Your public page${smokeInfo('publicPage')}</h2><div>${a.public?'On. Anyone who opens this address sees your public recipes and nothing else. The lock on that page asks for your PIN and then remembers the device.':'Off. Everyone who opens this address sees the whole app, the way it has always been.'}</div>
   <div class="small muted">${n} recipe${n===1?' is':'s are'} marked Public.${a.pin_set?'':' A PIN has to be set in Cloudflare (ADMIN_PIN) before this can be turned on.'}</div>
   <div class="row"><a class="btn" href="/public">See the public view</a><button class="btn ${a.public?'':'go'}" id="pubon" ${a.pin_set||a.public?'':'disabled'}>${a.public?'Turn the public page off':'Turn the public page on'}</button></div>`;
  $('#pubon').onclick=async()=>{const o=await post('/api/access',{public:!a.public});if(o.error)return say(o.error,1);publicBox();say(o.public?'The public page is on. Have your PIN ready: other devices will ask for it once.':'The public page is off.')};
@@ -159,7 +159,7 @@ async function recipe(id,version){
   ${fromLine(d.origin,d.latest)}${r.summary?`<div class="pre">${esc(r.summary)}</div>`:''}
   <div class="row">${chips(r)}${r.cut?`<span class="chip">${esc(r.cut)}</span>`:''}${d.card.length?`<span class="chip">${esc(d.card.length)}</span>`:''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>
   ${old?'':`<div class="row">${d.cooks.some(c=>!c.ended_at)?`<a class="btn go" href="${matchMedia('(max-width:700px)').matches?'/phone':'/'}">${I.back}Back to the cook</a>`:`<button class="btn go" id="cook">${I.play}Cook this</button>`}<a class="btn" href="#edit-${d.id}">${I.edit}Edit</a>
-   <label class="row small muted" style="gap:6px">Who can see it <select class="field" id="vis" style="width:auto;min-height:46px">${Object.entries(VIS).map(([k,v])=>`<option value="${k}" ${d.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label></div>`}
+   <label class="row small muted" style="gap:6px">Who can see it${smokeInfo('visibility')} <select class="field" id="vis" style="width:auto;min-height:46px">${Object.entries(VIS).map(([k,v])=>`<option value="${k}" ${d.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label></div>`}
  </div></div>
  <div class="note" id="say" hidden></div>
  ${meta.length?`<div class="meta">${meta.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}
@@ -168,7 +168,7 @@ async function recipe(id,version){
  ${d.cooks.length?`<div class="sec" id="gsec" hidden><h2>The cook behind it</h2><div id="graph"></div><div class="legend" id="legend"></div></div>
  <div class="sec"><h2>Cooks behind this recipe</h2><div>${d.cooks.map(c=>`<a class="cooklink" href="/cooks?id=${c.id}"><div><b>${esc(c.title)}</b><div class="small muted">${day(c.started_at)}${c.ended_at?' · '+dur((c.ended_at-c.started_at)/60000):' · cooking now'} · followed version ${c.recipe_version}</div>${c.outcome?`<div class="small">${esc(c.outcome)}</div>`:''}</div><span class="small muted" style="white-space:nowrap">${c.rating?stars(c.rating):'Not rated yet'}</span></a>`).join('')}</div></div>`:''}
  ${r.next_time?`<div class="tip"><b>Next time.</b> ${esc(r.next_time)}</div>`:''}
- ${d.versions.length>1?`<div class="sec"><h2>Versions</h2><div>${d.versions.map(v=>`<a class="cooklink" href="#recipe-${d.id}-v${v.version}"><div><b>Version ${v.version}${v.version===d.version?' (showing)':''}</b><div class="small muted">${esc(v.changed||'No note on what changed.')}</div></div><span class="small muted" style="white-space:nowrap">${day(v.created_at)}</span></a>`).join('')}</div></div>`:''}`;
+ ${d.versions.length>1?`<div class="sec"><h2>Versions${smokeInfo('versions')}</h2><div>${d.versions.map(v=>`<a class="cooklink" href="#recipe-${d.id}-v${v.version}"><div><b>Version ${v.version}${v.version===d.version?' (showing)':''}</b><div class="small muted">${esc(v.changed||'No note on what changed.')}</div></div><span class="small muted" style="white-space:nowrap">${day(v.created_at)}</span></a>`).join('')}</div></div>`:''}`;
  window.scrollTo(0,0);
  const v=$('#vis');if(v)v.onchange=async()=>{const o=await post('/api/recipes/visibility',{id:d.id,visibility:v.value});if(o.error){say(o.error,1);v.value=d.visibility}else{ALL=null;say(v.value==='private'?'Only you can see this now.':v.value==='friends'?'Shared with friends. They see it the next time they press Refresh.':'Public. It shows on your public page, and friends see it too.')}};
  const c=$('#cook');if(c)c.onclick=async()=>{if(c.dataset.sure!=='1'){c.dataset.sure='1';c.innerHTML=I.play+'Tap again to start the cook';say('This starts a new cook named "'+d.title+'" with '+(r.pieces.length?r.pieces.length+' piece'+(r.pieces.length>1?'s':'')+' and their targets filled in.':'no pieces yet. Add them on the dashboard.'));return}
@@ -227,9 +227,9 @@ async function edit(id){
  <div class="sec"><h2>Numbers</h2><div class="two">${f('Prep minutes',inp('prep',m.prep_min,'20','number','inputmode="numeric" min="0"'))}${f('Cook minutes (empty adds up the steps)',inp('cookmin',m.cook_min,'270','number','inputmode="numeric" min="0"'))}${f('Rest minutes',inp('rest',m.rest_min,'30','number','inputmode="numeric" min="0"'))}
   ${f('Doneness (roasts)',inp('doneness',m.doneness,'Medium rare'))}${f('Pellets',inp('pellets',m.pellets,'Hickory'))}${f('Feeds',inp('feeds',m.feeds,'8'))}</div></div>
  <div class="sec"><h2>Before you start</h2><textarea class="field" name="before" aria-label="Before you start">${esc(r.before)}</textarea></div>
- <div class="sec"><h2>Seasoning</h2><div class="small muted">Fill in what you used. Leave the rest empty. It becomes step 1, and what it is made of joins "What you need".</div><div class="two">${SEAS.map(x=>f(x[1],inp('z_'+x[0],(r.seasoning||{})[x[0]],x[2],'text','maxlength="300"'))).join('')}</div>${f('Anything else about the seasoning',`<textarea class="field" name="z_notes" maxlength="600">${esc((r.seasoning||{}).notes||'')}</textarea>`)}</div>
+ <div class="sec"><h2>Seasoning${smokeInfo('seasoning')}</h2><div class="small muted">Fill in what you used. Leave the rest empty. It becomes step 1, and what it is made of joins "What you need".</div><div class="two">${SEAS.map(x=>f(x[1],inp('z_'+x[0],(r.seasoning||{})[x[0]],x[2],'text','maxlength="300"'))).join('')}</div>${f('Anything else about the seasoning',`<textarea class="field" name="z_notes" maxlength="600">${esc((r.seasoning||{}).notes||'')}</textarea>`)}</div>
  <div class="sec"><h2>What you need</h2><div class="small muted">One thing per line. Put the amount after a bar, like <b>Pork belly | 11 lb</b>. Start a line with # for a group name, like <b># Rub</b>.</div><textarea class="field" name="need" style="min-height:140px" aria-label="What you need">${esc(needText)}</textarea></div>
- <div class="sec"><h2>Steps</h2><div id="steps" style="display:grid;gap:10px">${r.steps.map(stepHtml).join('')}</div><button type="button" class="btn" id="add">${I.plus}Add a step</button></div>
+ <div class="sec"><h2>Steps${smokeInfo('steps')}</h2><div id="steps" style="display:grid;gap:10px">${r.steps.map(stepHtml).join('')}</div><button type="button" class="btn" id="add">${I.plus}Add a step</button></div>
  <div class="sec"><h2>Next time</h2><textarea class="field" name="next" aria-label="Next time">${esc(r.next_time)}</textarea></div>
  ${d?`<div class="sec">${f('What changed and why (saved with the new version)',inp('changed','','Trade sides earlier. The right piece stalled.'))}</div>`:''}
  <div class="note" id="say" hidden></div>

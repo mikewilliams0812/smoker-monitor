@@ -156,6 +156,8 @@ label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
 </style></head><body><div id="app"></div>
 <script>
 'use strict';
+/* INFO */
+const ii=k=>window.smokeInfo?window.smokeInfo(k):''; // an info bubble (cloud/src/info.js)
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=(d,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -196,7 +198,7 @@ function replayBar(){
   const line=RP.pitLine(160),vs=line.map(p=>p[1]),lo=Math.min(...vs,0),hi=Math.max(...vs,1),W=600,H=44;
   const pts=line.map(p=>((p[0]-a)/span*W).toFixed(1)+','+(H-3-(p[1]-lo)/Math.max(1,hi-lo)*(H-6)).toFixed(1)).join(' ');
   const end=t>=b-30000;
-  return `<div class="rp"><div class="rphead"><div><b>${esc(fmtT(t))}</b><span>${end?'End of the cook':esc(dur(t-a))+' in'}</span></div><div class="rpbtns"><button data-rpjump="-1" aria-label="Previous moment">‹</button><button data-rpjump="1" aria-label="Next moment">›</button><button data-rpend${end?' disabled':''}>End</button></div></div>
+  return `<div class="rp"><div class="rphead"><div><b>${esc(fmtT(t))}</b><span>${end?'End of the cook':esc(dur(t-a))+' in'}${ii('timeline')}</span></div><div class="rpbtns"><button data-rpjump="-1" aria-label="Previous moment">‹</button><button data-rpjump="1" aria-label="Next moment">›</button><button data-rpend${end?' disabled':''}>End</button></div></div>
    <div class="rptrack" id="rptrack" role="slider" tabindex="0" aria-label="Time in the cook" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc(t))}" aria-valuetext="${esc(fmtT(t))}">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="rpclip"><rect x="0" y="0" width="${((t-a)/span*W).toFixed(1)}" height="${H}"/></clipPath></defs><polyline class="rpall" points="${pts}"/><polyline class="rpdone" points="${pts}" clip-path="url(#rpclip)"/></svg>
     ${RP.marks().map(m=>`<i class="rppin k-${m.kind}" style="left:${pc(m.t)}%"></i>`).join('')}<i class="rphandle" style="left:${pc(t)}%"></i></div>
@@ -205,7 +207,7 @@ function replayBar(){
 // A past cook is four sections under a menu bar: Overview, Replay, What happened, Recipe.
 const RPTABS=[['overview','Overview'],['replay','Replay'],['recipe','Recipe']];
 const RPCOL=['#7FB3D5','#E0B84F','#B79BDB','#8FC27A','#E58FA0'];
-const rpTabs=()=>`<div class="rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k,l])=>`<button class="${(U.rpTab||'overview')===k?'on':''}" data-rptab="${k}">${l}</button>`).join('')}</div>`;
+const rpTabs=()=>`<div class="rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k,l])=>`<button class="${(U.rpTab||'overview')===k?'on':''}" data-rptab="${k}">${l}</button>`).join('')}${ii('pastCook')}</div>`;
 const rdeg=v=>v==null?'—':Math.round(v)+'°';
 const rpSteps=()=>{const c=RP.cook,F=RP.data,t0=RP.start;return [...F.setpoints.map(p=>[p.t,`Set the smoker to ${Math.round(p.temp)}°`]),...F.pieces.flatMap(p=>[[p.on_at||t0,`${p.name} goes on`],p.wrapped_at?[p.wrapped_at,`Wrap ${p.name}`]:null,p.pulled_at?[p.pulled_at,`Pull ${p.name}${p.pulled_temp!=null?' at '+Math.round(p.pulled_temp)+'°':''}`]:null]),c.served_at?[c.served_at,'Serve']:null].filter(Boolean).sort((x,y)=>x[0]-y[0]);};
 // Overview: the key numbers (the cook, the pit, each piece), one graph of the pit and every piece, my review, the AI review.
@@ -227,7 +229,7 @@ function rpOverview(){
     <label class="f">How it turned out<textarea class="in" id="af-out" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(AFTER.outcome)}</textarea></label>
     <label class="f">Next time (one thing to change)<input class="in" id="af-next" maxlength="300" value="${esc(AFTER.next_time)}" placeholder="Wrap an hour sooner"></label>
     <div class="btns"><button class="btn pri" data-afsave>Save</button>${AFTER.msg?`<span class="note" style="align-self:center">${esc(AFTER.msg)}</span>`:''}</div></div>
-   <div class="acard"><div class="lab">AI review</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button>
+   <div class="acard"><div class="lab">AI review${ii('aiReview')}</div>${c.review?`<div class="whtext">${paras(c.review)}</div>`:`<p class="note">No review yet. Your AI chat can read this whole cook and write what went well, what went wrong and what to change.</p>`}<button class="btn" data-afask="${esc(ask)}">${c.review?'Copy the ask for a new review':'Copy the ask for a review'}</button>
     ${c.summary?`<details><summary>Written summary</summary><div class="whtext">${paras(c.summary)}</div></details>`:''}</div>`}`;
 }
 // How each piece was seasoned, on a past cook. The owner can fill it in afterwards; a visitor only sees what was shared.
@@ -490,16 +492,16 @@ function piecePage(id){
   return `<div class="screen"><div class="pad">
    <button class="back" data-view="">‹ Home</button>
    <div class="top"><div style="min-width:0"><h3 class="title">${esc(p.name)}</h3><span class="note">${p.spots?.length>1?esc(p.low.spot)+' is coolest · ':''}${esc(pieceState(p))}</span></div><button class="iconbtn" data-piecebell="${p.id}" aria-label="Alarms for this piece" aria-pressed="${!S().pieceAlarmsOff?.[p.id]}" style="${S().pieceAlarmsOff?.[p.id]?'opacity:.45':''}">${I.bell}</button></div>
-   <div class="remain"><small>${e.state==='Done'?'Reached target':'Time remaining'}</small><b>${e.state==='Done'?'Done':eta&&eta>clock()?esc(dur(eta-clock())):'—'}</b></div>
+   <div class="remain"><small>${e.state==='Done'?'Reached target':'Time remaining'}${ii('doneWindow')}</small><b>${e.state==='Done'?'Done':eta&&eta>clock()?esc(dur(eta-clock())):'—'}</b></div>
    ${graph}
    <div class="chips"><div class="chip"><small>Now</small><b style="color:var(--ember2)">${deg(v)}</b></div><div class="chip"><small>Target</small><b>${p.target}°</b></div><div class="chip"><small>Pit</small><b>${deg(pitNow())}</b></div></div>
-   ${e.window?`<div class="ready"><div><span class="note">Ready between</span><br><b>${esc(fmtT(e.window[0]))}–${esc(fmtT(e.window[1]))}</b></div>${e.best?`<div style="text-align:right"><span class="note">Best call</span><br><b style="color:var(--cream)">${esc(fmtT(e.best))}</b></div>`:''}</div>`:e.state==='Stalled'||/stall/i.test(e.state||'')&&!e.best?`<div class="ready"><span class="note">In the stall. The finish time opens up again once it starts climbing.</span></div>`:''}
+   ${e.window?`<div class="ready"><div><span class="note">Ready between</span><br><b>${esc(fmtT(e.window[0]))}–${esc(fmtT(e.window[1]))}</b></div>${e.best?`<div style="text-align:right"><span class="note">Best call</span><br><b style="color:var(--cream)">${esc(fmtT(e.best))}</b></div>`:''}</div>`:e.state==='Stalled'||/stall/i.test(e.state||'')&&!e.best?`<div class="ready"><span class="note">In the stall. The finish time opens up again once it starts climbing.${ii('stall')}</span></div>`:''}
    <div class="btns"><button class="btn" data-wrap="${p.id}">${p.wrapped_at?'Wrapped '+esc(fmtT(p.wrapped_at)):'Wrapped now'}</button><button class="btn pri" data-pull="${p.id}">Pulled now</button></div>
-   ${e.plan?`<details data-d="plan"><summary>Plan for eating at ${esc(fmtT(S().cook.eat_at))}</summary><p>${esc(e.plan.line)} ${esc(e.plan.advice||'')}</p></details>`:''}
+   ${e.plan?`<details data-d="plan"><summary><span>Plan for eating at ${esc(fmtT(S().cook.eat_at))}${ii('pullBy')}</span></summary><p>${esc(e.plan.line)} ${esc(e.plan.advice||'')}</p></details>`:''}
    ${p.probes?.length?'':`<button class="btn pri" data-editpiece="${p.id}">Pick the probe that is in it</button>`}
-   <details data-d="probes"><summary>Probes on this piece (${p.spots?.length||0})</summary><ul>${(p.spots||[]).map(q=>`<li>${esc(q.spot)}: ${deg(q.value)}${p.spots.length>1&&q.channel===p.low.channel&&q.device_id===p.low.device_id?' (coolest, the one we go by)':''}</li>`).join('')||'<li>No probe assigned</li>'}</ul></details>
+   <details data-d="probes"><summary><span>Probes on this piece (${p.spots?.length||0})${ii('piece')}</span></summary><ul>${(p.spots||[]).map(q=>`<li>${esc(q.spot)}: ${deg(q.value)}${p.spots.length>1&&q.channel===p.low.channel&&q.device_id===p.low.device_id?' (coolest, the one we go by)':''}</li>`).join('')||'<li>No probe assigned</li>'}</ul></details>
    <details data-d="notes" open><summary>Notes on this graph</summary><div id="gpins">${pinList()}</div><p><button class="btn" data-sheet="note">Add a note</button></p></details>
-   <details data-d="more"><summary>Target, rest, rub and other details</summary><p>Target ${p.target}°, start probing at ${p.probe_tender_start}°, planned rest ${p.planned_rest??'—'} min, wrap plan: ${esc(p.wrap_plan||'none')}.${p.rub?' Rub: '+esc(p.rub)+'.':''}</p><p><button class="btn" data-editpiece="${p.id}">Change name, target or probes</button></p></details>
+   <details data-d="more"><summary><span>Target, rest, rub and other details${ii('probing')}</span></summary><p>Target ${p.target}°, start probing at ${p.probe_tender_start}°, planned rest ${p.planned_rest??'—'} min, wrap plan: ${esc(p.wrap_plan||'none')}.${p.rub?' Rub: '+esc(p.rub)+'.':''}</p><p><button class="btn" data-editpiece="${p.id}">Change name, target or probes</button></p></details>
    <button class="btn" data-season="${p.id}">${SEASON.some(x=>p[x[0]])?'Seasoning: '+esc(SEASON.filter(x=>p[x[0]]).map(x=>p[x[0]]).join(' · ').slice(0,70)):'How was it seasoned?'}</button>
   </div></div>`;
 }
@@ -514,17 +516,17 @@ function grillPage(){
   const by=s.setpointStats?.by_setting||[];
   return `<div class="screen"><div class="pad">
    <button class="back" data-view="">‹ Home</button>
-   <div class="top"><div><h3 class="title">Grill</h3><span class="note">${esc(grillWords())} · pit probe: ${esc(probeLabel(s.pit))}</span></div></div>
-   <div class="chips"><div class="chip"><small>Pit now</small><b style="color:var(--ember2)">${deg(pitNow())}</b></div><div class="chip"><small>10-min avg</small><b>${deg(av(ten))}</b></div><div class="chip"><small>Hour avg</small><b>${deg(av(last))}</b></div>
+   <div class="top"><div><h3 class="title">Grill${ii('pit')}</h3><span class="note">${esc(grillWords())} · pit probe: ${esc(probeLabel(s.pit))}</span></div></div>
+   <div class="chips"><div class="chip"><small>Pit now</small><b style="color:var(--ember2)">${deg(pitNow())}</b></div><div class="chip"><small>10-min avg${ii('pitAvg')}</small><b>${deg(av(ten))}</b></div><div class="chip"><small>Hour avg</small><b>${deg(av(last))}</b></div>
     <div class="chip"><small>Set to</small><b>${sp?sp+'°':'—'}</b></div><div class="chip"><small>Low / high</small><b style="font-size:19px">${last.length?Math.round(Math.min(...last))+' / '+Math.round(Math.max(...last))+'°':'—'}</b></div><div class="chip"><small>In safe zone</small><b>${inz(last)==null?'—':inz(last)+'%'}</b></div></div>
-   <p class="note" style="font-size:13px;text-align:center">Averages, low, high and safe zone are for the last hour.${pc&&inz(whole)!=null&&s.cook?' Whole cook: '+inz(whole)+'% in the safe zone ('+pc.low+' to '+pc.high+'°).':''}</p>
+   <p class="note" style="font-size:13px;text-align:center">Averages, low, high and safe zone are for the last hour.${ii('inRange')}${pc&&inz(whole)!=null&&s.cook?' Whole cook: '+inz(whole)+'% in the safe zone ('+pc.low+' to '+pc.high+'°).':''}</p>
    ${graph}
-   <div class="setrow"><label for="sp-inline">Smoker heat setting</label><input class="in" id="sp-inline" type="number" inputmode="numeric" min="100" max="700" value="${sp||''}" placeholder="225" aria-describedby="sp-help"><button class="btn" data-setinline>Save</button></div>
+   <div class="setrow"><label for="sp-inline">Smoker heat setting${ii('heat')}</label><input class="in" id="sp-inline" type="number" inputmode="numeric" min="100" max="700" value="${sp||''}" placeholder="225" aria-describedby="sp-help"><button class="btn" data-setinline>Save</button></div>
    <p class="note" id="sp-help" style="font-size:13px">Type what the dial is on. Or tell Claude and it logs it for you.</p>
    <details data-d="gnotes"><summary>Notes on this graph</summary><div id="gpins">${pinList()}</div><p><button class="btn" data-sheet="note">Add a note</button></p></details>
    ${g?`<div class="dev"><header><div><b>From ${esc(g.label)}</b><span class="s">${g.minutes_old<1?'just now':g.minutes_old+' min ago'}</span></div></header>${g.mode?`<div class="prow"><i>M</i><div>Mode</div><b style="font-size:18px">${esc(g.mode)}</b></div>`:''}${g.pellets!=null?`<div class="prow"><i>P</i><div>Pellets</div><b>${g.pellets}%</b></div>`:''}</div>`:''}
-   <details data-d="stats"><summary>How each setting has been running</summary>${by.filter(b=>b.stats).length?`<ul>${by.filter(b=>b.stats).map(b=>`<li>On ${b.temp}°: usually ${Math.round(b.stats.usual_low)} to ${Math.round(b.stats.usual_high)}°, average ${Math.round(b.stats.average)}°${b.typical_reach_min!=null?', reached in about '+b.typical_reach_min+' min':''}.</li>`).join('')}</ul>`:'<p>Log a setting during a cook and its numbers show here.</p>'}</details>
-   <details data-d="palarm"><summary>Pit alarms</summary><p>Rings after ${s.settings.sustainMin} minutes outside ${c.low??'—'} to ${c.high??'—'}°. Rings right away under ${c.hardLow??'—'}° or over ${c.hardHigh??'—'}°.</p><p><a class="btn" href="/?classic=1">Change limits in Desktop view</a></p></details>
+   <details data-d="stats"><summary><span>How each setting has been running${ii('runsHot')}</span></summary>${by.filter(b=>b.stats).length?`<ul>${by.filter(b=>b.stats).map(b=>`<li>On ${b.temp}°: usually ${Math.round(b.stats.usual_low)} to ${Math.round(b.stats.usual_high)}°, average ${Math.round(b.stats.average)}°${b.typical_reach_min!=null?', reached in about '+b.typical_reach_min+' min':''}.</li>`).join('')}</ul>`:'<p>Log a setting during a cook and its numbers show here.</p>'}</details>
+   <details data-d="palarm"><summary><span>Pit alarms${ii('setPit')}</span></summary><p>Rings after ${s.settings.sustainMin} minutes outside ${c.low??'—'} to ${c.high??'—'}°. Rings right away under ${c.hardLow??'—'}° or over ${c.hardHigh??'—'}°.</p><p><a class="btn" href="/?classic=1">Change limits in Desktop view</a></p></details>
    <details data-d="ctl"><summary>Grill control</summary><p>Set temperature, Smoke, Hold and Shutdown buttons will appear here when a PiFire controller is connected and control is turned on.</p></details>
   </div></div>`;
 }
@@ -543,7 +545,7 @@ const meatIcon=t=>/chicken|turkey|bird|wing|duck/i.test(t)?['bird','bird']:/pork
 function historyPage(){
   const q=U.hq.trim().toLowerCase();
   const list=(D.cooks||[]).filter(c=>!q||(c.title+' '+new Date(c.started_at).toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'})).toLowerCase().includes(q));
-  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Past cooks</h3></div>
+  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Past cooks${ii('pastCooks')}</h3></div>
    <input class="search" id="hq" placeholder="Search cooks, cuts, dates" aria-label="Search cooks" value="${esc(U.hq)}">
    <div class="list" id="hlist">${D.cooks==null?'<p class="note">Loading…</p>':list.map(c=>{const [ic,cl]=meatIcon(c.title);return `<div class="sw ${U.swOpen===c.id?'open':''}" data-sw="${c.id}"><div class="swact">${c.ended_at?`<button data-again="${c.id}">Cook it again</button><button class="del" data-delcook="${c.id}">Delete</button>`:`<button data-tab="home" style="width:184px">Cooking now. Open it</button>`}</div><div class="rowi"><a class="rowa" draggable="false" href="/phone?cook=${c.id}" ${c.ended_at?`data-replay="${c.id}"`:'data-tab="home"'}><span class="meat ${cl}">${I[ic]}</span><span class="mid"><b>${esc(c.title)}</b><span>${esc(new Date(c.started_at).toLocaleDateString([], {month:'short',day:'numeric'}))}${c.ended_at?' · '+esc(dur(c.ended_at-c.started_at)):' · cooking now'}</span></span><span class="end">${c.rating?`<span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</span>`:''}</span></a><button class="more" data-more="${c.id}" aria-label="More for ${esc(c.title)}" aria-expanded="${U.swOpen===c.id}">⋯</button></div></div>`}).join('')||'<p class="note">No cooks match.</p>'}</div>
    <p class="note" style="font-size:13px">Every cook saves itself as it goes, even if you never tap Finish. Swipe a cook left, or tap the dots, to cook it again or delete it.</p>
@@ -551,7 +553,7 @@ function historyPage(){
 }
 function devicesPage(){
   const o=D.therm;
-  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Devices</h3><a class="cook" href="/thermometers" style="text-decoration:none;display:grid;place-items:center">+ ADD</a></div>
+  return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Devices${ii('thermometers')}</h3><a class="cook" href="/thermometers" style="text-decoration:none;display:grid;place-items:center">+ ADD</a></div>
    ${!o?'<p class="note">Loading…</p>':o.devices.map(d=>`<div class="dev"><header><div><b>${esc(d.label)}</b><span class="s">${esc(d.source)}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · main':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
      ${d.probes.map(p=>`<div class="prow"><i>${p.channel}</i><div>${esc(probeName(d.id,p.channel))}<small>${p.minutes_old==null?'no reading yet':p.minutes_old<1?'just now':p.minutes_old<60?p.minutes_old+' min ago':Math.round(p.minutes_old/60)+' h ago'}</small></div><b>${deg(p.value)}</b></div>`).join('')}</div>`).join('')}
    ${o&&o.grill?`<div class="dev"><header><div><b>Grill</b><span class="s">From ${esc(o.grill.label)}</span></div><span class="badge b-live">Live</span></header>${o.grill.setpoint!=null?`<div class="prow"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.pellets!=null?`<div class="prow"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</div>`:o?`<div class="dev" style="border:1.5px dashed var(--line);background:none"><header><div><b>Grill controller</b><span class="s">Connect a PiFire to see set temp and pellets here</span></div></header></div>`:''}
@@ -559,7 +561,7 @@ function devicesPage(){
   </div></div>`;
 }
 function settingsPage(){
-  const rows=[['a','/thermometers','Thermometers','Add, remove, see what is connected'],['b','edit','Home screen','Rearrange, resize, add or remove tiles'],['b','resetlayout','Reset home screen','Put the tiles back the way they started'],['s','alarms','Alarms','See alarms, turn them off or back on'],['b','test','Send a test alarm','Rings the phone the way a real alarm would'],['a','/log','Full log','Every note, alarm and event'],['a','/cooks','Past cooks page','The older history page with full graphs'],['b','classic','Desktop view','Switch this phone back to the old layout']];
+  const rows=[['a','/thermometers','Thermometers','Add, remove, see what is connected'],['b','edit','Home screen','Rearrange, resize, add or remove tiles'],['b','resetlayout','Reset home screen','Put the tiles back the way they started'],['s','alarms','Alarms','See alarms, turn them off or back on'],['b','test','Send a test alarm','Rings the phone the way a real alarm would'],['a','/log','Full log','Every note, alarm and event'],['a','/cooks','Past cooks page','The older history page with full graphs'],['b','classic','Desktop view','Switch this phone back to the old layout'],...(window.smokeInfo?[['b','info','Info bubbles',window.smokeInfo.hidden()?'Hidden. Tap to show the small i buttons':'Showing. Tap to hide the small i buttons']]:[])];
   return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Settings</h3></div><div class="list">
    ${rows.map(r=>r[0]==='a'?`<a class="rowi" href="${r[1]}"><span class="mid"><b>${r[2]}</b><span>${r[3]}</span></span><span class="end">›</span></a>`:`<button class="rowi" ${r[0]==='s'?`data-sheet="${r[1]}"`:`data-do="${r[1]}"`}><span class="mid"><b>${r[2]}</b><span>${r[3]}</span></span><span class="end">›</span></button>`).join('')}</div>
    <details data-d="claude"><summary>Talking to Claude about your cook</summary><p>Claude reads this smoker through the Smoke Book connector in your Claude account. Ask it things like "How is the cook going?" or tell it what you did ("I just opened the lid") and it logs it with the time.</p><p>The "Ask Claude" tile opens Claude with the question already typed.</p></details>
@@ -572,59 +574,59 @@ const CATS=[['Manual','man',['other']],['Beef','cow',['brisket','chuck roast','b
 let startCut=null,startCat='Beef';
 function sheetHtml(){
   const s=S(),sh=U.sheet;if(!sh)return '';let b='';
-  const head=t=>`<div class="top"><h4>${t}</h4><button class="iconbtn" data-sheet="" aria-label="Close">✕</button></div>`;
+  const head=(t,k)=>`<div class="top"><h4>${t}${k?ii(k):''}</h4><button class="iconbtn" data-sheet="" aria-label="Close">✕</button></div>`;
   if(sh==='start'){
     if(!startCut){const cat=CATS.find(c=>c[0]===startCat);
-      b=head(s.cook?'Add a piece':'Cook setup')+`<div class="cats">${CATS.map(c=>`<button class="cat ${c[0]===startCat?'on':''}" data-cat="${c[0]}"><span>${I[c[1]]}</span>${c[0]}</button>`).join('')}</div>
+      b=head(s.cook?'Add a piece':'Cook setup','setMeat')+`<div class="cats">${CATS.map(c=>`<button class="cat ${c[0]===startCat?'on':''}" data-cat="${c[0]}"><span>${I[c[1]]}</span>${c[0]}</button>`).join('')}</div>
        <div class="list">${cat[2].filter(k=>s.cutProfiles[k]).map(k=>{const p=s.cutProfiles[k];return `<div class="rowi" style="cursor:default"><span class="meat ${cat[1]==='bird'?'bird':cat[1]==='pig'?'pig':''}">${I[cat[1]]}</span><span class="mid"><b>${esc(k==='other'?'Just watch a probe':p.label)}</b><span>Target ${p.target}°${p.rest_min?' · rest '+p.rest_min+' min':''}</span></span><button class="cook" data-cut="${esc(k)}">COOK</button></div>`}).join('')}</div>
        <p class="note">Targets come from your own cut profiles. Claude can tune them after each cook.</p>`;}
     else{const p=s.cutProfiles[startCut],free=freeProbes();
       b=head(esc(p.label))+`<label class="f">Name<input class="in" id="st-name" value="${esc(startCut==='other'?'':freeName(p.label))}" placeholder="Brisket" maxlength="60"></label>
-       <div class="f"><span class="note">Which probe is in it? Pick more than one if it has two.</span><div class="fchips" id="st-probes">${free.map((q,i)=>`<button data-pick="${esc(q.dev)}|${q.ch}" class="${i===0?'on':''}">${esc(probeLabel({device_id:q.dev,channel:q.ch}))} · ${deg(q.value)}</button>`).join('')||'<span class="note">Every probe is in use. Add it now and assign a probe later in Desktop view.</span>'}</div></div>
-       <label class="f">Target temperature<input class="in" id="st-target" type="number" inputmode="numeric" value="${p.target}"></label>
+       <div class="f"><span class="note">Which probe is in it? Pick more than one if it has two.${ii('piece')}</span><div class="fchips" id="st-probes">${free.map((q,i)=>`<button data-pick="${esc(q.dev)}|${q.ch}" class="${i===0?'on':''}">${esc(probeLabel({device_id:q.dev,channel:q.ch}))} · ${deg(q.value)}</button>`).join('')||'<span class="note">Every probe is in use. Add it now and assign a probe later in Desktop view.</span>'}</div></div>
+       <label class="f"><span>Target temperature${ii('probing')}</span><input class="in" id="st-target" type="number" inputmode="numeric" value="${p.target}"></label>
        <label class="f">Weight in pounds (optional)<input class="in" id="st-weight" type="number" inputmode="decimal" step="0.1"></label>
-       ${s.cook?'':`<label class="f">Cook name<input class="in" id="st-title" placeholder="Sunday brisket" maxlength="120"></label><label class="f">When do you want to eat? (optional)<input class="in" id="st-eat" type="datetime-local"></label>`}
+       ${s.cook?'':`<label class="f">Cook name<input class="in" id="st-title" placeholder="Sunday brisket" maxlength="120"></label><label class="f"><span>When do you want to eat? (optional)${ii('eatTime')}</span><input class="in" id="st-eat" type="datetime-local"></label>`}
        <p class="err" id="st-err" hidden></p><div class="btns"><button class="btn" data-cut="">Back</button><button class="btn pri" data-startgo>${s.cook?'Add it':'Start cook'}</button></div>`;}
   }
   if(sh==='note'){const now=new Date(clock());const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-    b=head('Add a note')+`<div class="fchips">${['Opened the lid','Spritzed','Added pellets','Stirred pellets','Flipped','Moved a probe','Rotated the meat'].map(t=>`<button data-quick="${t}">${t}</button>`).join('')}</div>
+    b=head('Add a note','notes')+`<div class="fchips">${['Opened the lid','Spritzed','Added pellets','Stirred pellets','Flipped','Moved a probe','Rotated the meat'].map(t=>`<button data-quick="${t}">${t}</button>`).join('')}</div>
      <label class="f">What happened<input class="in" id="nt-text" placeholder="Checked the bark, looks set" maxlength="500"></label>
-     <span class="note">About (decides which graph it shows on)</span><div class="fchips" id="nt-about">${(()=>{const cur=U.view==='grill'?'grill':U.view?.startsWith('piece:')?U.view.slice(6):'';return [['','Whole cook'],['grill','Grill'],...pieces().map(p=>[String(p.id),p.name])].map(o=>`<button class="${o[0]===cur?'on':''}" data-about="${esc(o[0])}">${esc(o[1])}</button>`).join('')})()}</div>
+     <span class="note">About (decides which graph it shows on)${ii('noteAbout')}</span><div class="fchips" id="nt-about">${(()=>{const cur=U.view==='grill'?'grill':U.view?.startsWith('piece:')?U.view.slice(6):'';return [['','Whole cook'],['grill','Grill'],...pieces().map(p=>[String(p.id),p.name])].map(o=>`<button class="${o[0]===cur?'on':''}" data-about="${esc(o[0])}">${esc(o[1])}</button>`).join('')})()}</div>
      <label class="f">When (it lands on the graph at this time)<input class="in" id="nt-time" type="time" value="${hhmm}"></label>
      <button class="btn pri" data-notego>Save note</button>
      <details data-d="rn"><summary>Recent notes (${cookNotes().length})</summary><ul>${cookNotes().slice(-12).reverse().map(n=>`<li>${esc(fmtT(n.t))} · ${esc(n.text)}</li>`).join('')||'<li>Nothing yet</li>'}</ul></details>`;}
   if(sh==='wrapped'||sh==='pulled'){const ps=pieces();
-    b=head(sh==='wrapped'?'Which piece did you wrap?':'Which piece did you pull?')+(ps.length?`<div class="list">${ps.map(p=>`<button class="rowi" data-${sh==='wrapped'?'wrap':'pull'}="${p.id}"><span class="mid"><b>${esc(p.name)}</b><span>${deg(pieceTemp(p))} now${p.wrapped_at&&sh==='wrapped'?' · already wrapped '+esc(fmtT(p.wrapped_at)):''}</span></span><span class="end">${sh==='wrapped'?'Wrapped now':'Pulled now'}</span></button>`).join('')}</div><p class="note">It is logged with the time and the temperature.</p>`:'<p class="note">No pieces are on the smoker. Start a cook or add a piece first.</p>');}
+    b=head(sh==='wrapped'?'Which piece did you wrap?':'Which piece did you pull?',sh)+(ps.length?`<div class="list">${ps.map(p=>`<button class="rowi" data-${sh==='wrapped'?'wrap':'pull'}="${p.id}"><span class="mid"><b>${esc(p.name)}</b><span>${deg(pieceTemp(p))} now${p.wrapped_at&&sh==='wrapped'?' · already wrapped '+esc(fmtT(p.wrapped_at)):''}</span></span><span class="end">${sh==='wrapped'?'Wrapped now':'Pulled now'}</span></button>`).join('')}</div><p class="note">It is logged with the time and the temperature.</p>`:'<p class="note">No pieces are on the smoker. Start a cook or add a piece first.</p>');}
   if(sh==='alarms'){const a=Object.entries(s.alarms||{}),w=Object.values(s.warn||{}),off=alarmsOff();
     const ev=(s.events||[]).filter(e=>/alarm|over |under |signal|fire|silenc/i.test(e.text)).slice(-8).reverse();
-    b=head('Alarms')+`${a.length?`<div class="list">${a.map(([,m])=>`<div class="banner alarm" style="cursor:default">${esc(m)}</div>`).join('')}</div><button class="btn" data-do="silence">Silence for 10 minutes</button>`:'<p class="note">No alarms are ringing.</p>'}
+    b=head('Alarms','alarmSwitch')+`${a.length?`<div class="list">${a.map(([,m])=>`<div class="banner alarm" style="cursor:default">${esc(m)}</div>`).join('')}</div><button class="btn" data-do="silence">Silence for 10 minutes</button>`:'<p class="note">No alarms are ringing.</p>'}
      ${w.map(m=>`<div class="banner" style="cursor:default">${esc(m)}</div>`).join('')}
      ${off?`<div class="banner gold" style="cursor:default">All alarms are off ${off.until?'until '+esc(fmtT(off.until)):'until you turn them back on'}.</div><button class="btn pri" data-alarmoff="on">Turn alarms back on</button>`:
       `<span class="note">Turn every alarm off:</span><div class="fchips">${[['30','30 min'],['60','1 hour'],['120','2 hours'],['480','8 hours'],['forever','Until I turn them on']].map(o=>`<button data-alarmoff="${o[0]}">${o[1]}</button>`).join('')}</div>`}
      ${pieces().length?`<span class="note">Per piece:</span><div class="list">${pieces().map(p=>`<button class="rowi" data-piecebell="${p.id}"><span class="mid"><b>${esc(p.name)}</b><span>Start probing ${p.probe_tender_start}° · target ${p.target}°</span></span><span class="end">${s.pieceAlarmsOff?.[p.id]?'Off':'On'}</span></button>`).join('')}</div>`:''}
      <details data-d="aev"><summary>Recent alarm history</summary><ul>${ev.map(e=>`<li>${esc(fmtT(e.t))} · ${esc(e.text)}</li>`).join('')||'<li>Nothing yet</li>'}</ul></details>`;}
-  if(sh==='questions'){b=head('What happened here?')+`<div class="list">${(s.questions||[]).map(q=>`<div class="dev"><p style="margin:0 0 10px;font-weight:600">${esc(q.question||q.detail?.question||'Something changed at '+fmtT(q.ts))}</p><div class="fchips">${(q.options||[]).map(o=>`<button data-answer="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}<button data-answer="${q.id}" data-a="Not sure">Not sure</button><button data-dismiss="${q.id}">Dismiss</button></div></div>`).join('')||'<p class="note">No open questions.</p>'}</div><p class="note">Your answer becomes a note at that moment on the graph.</p>`;}
+  if(sh==='questions'){b=head('What happened here?','questions')+`<div class="list">${(s.questions||[]).map(q=>`<div class="dev"><p style="margin:0 0 10px;font-weight:600">${esc(q.question||q.detail?.question||'Something changed at '+fmtT(q.ts))}</p><div class="fchips">${(q.options||[]).map(o=>`<button data-answer="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}<button data-answer="${q.id}" data-a="Not sure">Not sure</button><button data-dismiss="${q.id}">Dismiss</button></div></div>`).join('')||'<p class="note">No open questions.</p>'}</div><p class="note">Your answer becomes a note at that moment on the graph.</p>`;}
   if(sh==='cook'){const c=s.cook;const loc=t=>{if(!t)return '';const d=new Date(t-new Date(t).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
-    b=c?head('This cook')+`<label class="f">Name<input class="in" id="ck-title" value="${esc(c.title)}" maxlength="120"></label><label class="f">When do you want to eat?<input class="in" id="ck-eat" type="datetime-local" value="${loc(c.eat_at)}"></label>
+    b=c?head('This cook')+`<label class="f">Name<input class="in" id="ck-title" value="${esc(c.title)}" maxlength="120"></label><label class="f"><span>When do you want to eat?${ii('eatTime')}</span><input class="in" id="ck-eat" type="datetime-local" value="${loc(c.eat_at)}"></label>
      <div class="btns"><button class="btn pri full" data-cooksave>Save</button><button class="btn full" data-sheet="start">Add a piece</button><button class="btn" data-served>We are eating</button><button class="btn" data-sheet="finish">Finish this cook</button></div>`
      :head('No cook running')+`<button class="btn pri" data-sheet="start">Start a cook</button>`;
     b+=`<div class="btns"><button class="btn" data-do="edit">Rearrange home</button><button class="btn" data-do="classic">Desktop view</button></div>`;}
-  if(sh==='finish'){b=head('Finish this cook')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
+  if(sh==='finish'){b=head('Finish this cook','review')+`<span class="note">How did it turn out?</span><div class="fchips" id="fin-rate">${[1,2,3,4,5].map(n=>`<button data-rate="${n}">${'★'.repeat(n)}</button>`).join('')}</div>
      <label class="f">One line on what to change next time<input class="in" id="fin-out" placeholder="Pull 30 minutes earlier" maxlength="300"></label>
      <button class="btn pri" data-finishgo>Finish and save</button><p class="note">The cook is saved to History with its graph, notes and summary.</p>`;}
   if(sh==='season'){const p=(RP?RP.data.pieces:s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Seasoning')+'<p class="note">That piece is no longer on the smoker.</p>';else
-    b=head('Seasoning: '+esc(p.name))+`<p class="note">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>`+SEASON.map(x=>`<label class="f">${x[1]}<input class="in" data-seasonin="${x[2]}" value="${esc(p[x[0]]||'')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')+`<button class="btn pri" data-seasonsave="${p.id}">Save</button>`;}
+    b=head('Seasoning: '+esc(p.name),'seasoning')+`<p class="note">Fill in what you used. Leave the rest empty. It goes into the recipe when you build one from this cook.</p>`+SEASON.map(x=>`<label class="f">${x[1]}<input class="in" data-seasonin="${x[2]}" value="${esc(p[x[0]]||'')}" maxlength="300" placeholder="${esc(x[3])}"></label>`).join('')+`<button class="btn pri" data-seasonsave="${p.id}">Save</button>`;}
   if(sh==='piece'){const p=(s.pieces||[]).find(x=>String(x.id)===String(U.editId));if(!p)b=head('Piece')+'<p class="note">That piece is no longer on the smoker.</p>';else{
     const own=p.probes.map(q=>({dev:q.device_id,ch:q.channel,value:(s.devices||[]).find(d=>d.id===q.device_id)?.vals?.[q.channel]})),opts=[...own.map(q=>[q,true]),...freeProbes().map(q=>[q,false])];
     b=head(esc(p.name))+`<label class="f">Name<input class="in" id="pe-name" value="${esc(p.name)}" maxlength="60"></label>
-     <div class="f"><span class="note">Which probe is in it? Pick more than one if it has two.</span><div class="fchips" id="pe-probes">${opts.map(([q,on])=>`<button data-pick="${esc(q.dev)}|${q.ch}" class="${on?'on':''}">${esc(probeLabel({device_id:q.dev,channel:q.ch}))} · ${deg(q.value)}</button>`).join('')||'<span class="note">Every probe is in use on another piece.</span>'}</div></div>
-     <label class="f">Target temperature<input class="in" id="pe-target" type="number" inputmode="numeric" value="${p.target}"></label>
+     <div class="f"><span class="note">Which probe is in it? Pick more than one if it has two.${ii('piece')}</span><div class="fchips" id="pe-probes">${opts.map(([q,on])=>`<button data-pick="${esc(q.dev)}|${q.ch}" class="${on?'on':''}">${esc(probeLabel({device_id:q.dev,channel:q.ch}))} · ${deg(q.value)}</button>`).join('')||'<span class="note">Every probe is in use on another piece.</span>'}</div></div>
+     <label class="f"><span>Target temperature${ii('probing')}</span><input class="in" id="pe-target" type="number" inputmode="numeric" value="${p.target}"></label>
      <label class="f">Weight in pounds (optional)<input class="in" id="pe-weight" type="number" inputmode="decimal" step="0.1" value="${p.weight_lb??''}"></label>
      <p class="err" id="pe-err" hidden></p><button class="btn pri" data-piecesave="${p.id}">Save</button>`;}}
   if(sh==='setpoint'){b=head('Smoker setting')+`<label class="f">What is the smoker set to now?<input class="in" id="sp-temp" type="number" inputmode="numeric" placeholder="250"></label><button class="btn pri" data-setpointgo>Log it</button>`;}
   if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Grill','Pit temp and setting'],['wrapped','Wrapped','Log a wrap with the time'],['pulled','Pulled','Log a pull with the time and temp'],['addnote','Note','Add a timed note'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['cookbook','Cookbook','Your recipes, built from your cooks'],['friends','Friends','What friends shared, updated when you press Refresh'],['public','Public view','See your page the way anyone sees it'],['pellets','Pellets','Hopper level (needs a pellet sensor)'],
       ...pieces().map(p=>[pieceKey(p),p.name,'Piece on the smoker']),...allProbes().map(q=>['probe|'+q.dev+'|'+q.ch,probeName(q.dev,q.ch)+' probe',probeLabel({device_id:q.dev,channel:q.ch})+' · '+deg(q.value)])].filter(o=>!have.has(o[0]));
-    b=head('Add a tile')+`<div class="list">${opts.map(o=>`<button class="rowi" data-addtile="${esc(o[0])}"><span class="mid"><b>${esc(o[1])}</b><span>${esc(o[2])}</span></span><span class="end">＋</span></button>`).join('')||'<p class="note">Every tile is already on the home screen.</p>'}</div>`;}
+    b=head('Add a tile','tiles')+`<div class="list">${opts.map(o=>`<button class="rowi" data-addtile="${esc(o[0])}"><span class="mid"><b>${esc(o[1])}</b><span>${esc(o[2])}</span></span><span class="end">＋</span></button>`).join('')||'<p class="note">Every tile is already on the home screen.</p>'}</div>`;}
   return `<div class="sheetbg" data-bg><div class="sheet" role="dialog" aria-modal="true">${b}</div></div>`;
 }
 
@@ -725,6 +727,7 @@ document.addEventListener('click',async e=>{
   if('do' in d){
     if(d.do==='edit'){U.tab='home';U.view=null;U.sheet=null;U.edit=true;return go();}
     if(d.do==='resetlayout'){layout=defaultLayout();saveLayout(layout.tiles);U.tab='home';toast('Home screen reset');return;}
+    if(d.do==='info'){window.smokeInfo.show(window.smokeInfo.hidden());return go();}
     if(d.do==='classic'){store.set('sb_view','classic');location.href='/?classic=1';return;}
     if(d.do==='test')return act('/api/test',{},'Test alarm sent');
     if(d.do==='silence')return act('/api/silence',{},'Silenced for 10 minutes');

@@ -474,6 +474,7 @@ ${SMOKE_SHELL_CSS}
     let banner = null;
 
     function el(tag, attrs) { const e = document.createElement(tag); Object.assign(e, attrs || {}); return e; }
+    const ii = k => window.smokeInfo ? window.smokeInfo(k) : ''; // an info bubble (cloud/src/info.js). The extension has none.
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const f1 = v => (v == null ? '—' : v.toFixed(1));
     const numOrNull = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
@@ -781,7 +782,7 @@ ${SMOKE_SHELL_CSS}
         low&&p.readingCount>1?`${esc(low.spot)} is coolest${high&&p.spread?', '+esc(high.spot)+' is '+Math.round(p.spread)+'° hotter':high?', the probes agree':''}`:'',
         ...p.spots.filter(x=>x.value==null).map(x=>esc(x.spot)+' probe not reading'),
         p.stale?'Last reading '+(p.readingTs?Math.max(0,Math.floor((clock()-p.readingTs)/60000))+' min ago':'waiting for a probe')+'. Estimate paused until fresh readings arrive.':esc(p.estimate?.message||''),
-        p.estimate?.plan?esc(p.estimate.plan.line):p.estimate?.pullBy!=null?`Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°)`:'',
+        p.estimate?.plan?esc(p.estimate.plan.line)+ii('pullBy'):p.estimate?.pullBy!=null?`Pull by ${esc(tstr(p.estimate.pullBy))} to rest and hold in the cooler (keep above 140°)${ii('pullBy')}`:'',
         p.estimate?.plan?.advice?`<b>${esc(p.estimate.plan.advice)}</b>`:'',
         p.wrapped_at?`Wrapped at ${esc(tstr(p.wrapped_at))}`:'',
         p.pulled_at?`Pulled at ${esc(tstr(p.pulled_at))}${p.pulled_temp!=null?' · '+Math.round(p.pulled_temp)+'°':''}`:'',
@@ -789,8 +790,8 @@ ${SMOKE_SHELL_CSS}
       const win=!p.stale&&p.estimate?.window;
       return `<article class="bm-piece" style="--pc:${pieceColor(p)}">${pBell}
         <div class="bm-phead"><span class="bm-ring" style="--c:${C.toFixed(1)};--o:${(C*(1-pct)).toFixed(1)}" title="${v==null?'No reading yet':Math.round(pct*100)+'% of the way to '+Math.round(p.target)+'°'}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="t" cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" style="stroke:${pieceColor(p)}" transform="rotate(-90 40 40)"/></svg><b>${v==null?'—':Math.round(v)+'<i>°</i>'}</b><small>goal ${Math.round(p.target)}°</small></span>
-          <div><h2>${esc(p.name)}</h2><span class="bm-chip">${esc(p.estimate?.state || 'Waiting for readings')}</span>
-          ${win?`<p class="bm-pdone">Done ${esc(tstr(win[0]))}–${esc(tstr(win[1]))}</p>${p.estimate.best?`<p class="bm-sub">Best guess ${esc(tstr(p.estimate.best))}</p>`:''}`:''}</div></div>
+          <div><h2>${esc(p.name)}${ii('piece')}</h2><span class="bm-chip">${esc(p.estimate?.state || 'Waiting for readings')}</span>${/stall/i.test(p.estimate?.state || '') ? ii('stall') : ''}
+          ${win?`<p class="bm-pdone">Done ${esc(tstr(win[0]))}–<span style="white-space:nowrap">${esc(tstr(win[1]))}${ii('doneWindow')}</span></p>${p.estimate.best?`<p class="bm-sub">Best guess ${esc(tstr(p.estimate.best))}</p>`:''}`:''}</div></div>
         ${facts.length?`<ul class="bm-facts">${facts.map(f=>`<li>${f}</li>`).join('')}</ul>`:''}
         <p class="bm-pact">${p.wrapped_at?'':`<button data-wrapped="${p.id}">Wrapped</button>`}${p.pulled_at?'':`<button data-pulled="${p.id}">Pulled</button>`}<button class="bm-ghost" data-piece="${p.id}">Options</button></p></article>`;
     }
@@ -816,7 +817,7 @@ ${SMOKE_SHELL_CSS}
     }
     function questionsDialog(){
       const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});
-      const draw=()=>{dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>What happened here?</h2><p>Smoke Book noticed these moments. Your answer becomes a note on the graph at that time. Nothing here sends a phone alert.</p>
+      const draw=()=>{dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>What happened here?${ii('questions')}</h2><p>Smoke Book noticed these moments. Your answer becomes a note on the graph at that time. Nothing here sends a phone alert.</p>
         ${(R.questions||[]).map(q=>`<section style="border-top:1px solid #5c634f;padding:8px 0"><p><b>${esc(tstr(q.ts))}</b> · ${esc(q.question)}</p>
           <p>${q.options.map(o=>`<button type="button" data-q="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join(' ')} <button type="button" data-q="${q.id}" data-a="Not sure">Not sure</button></p>
           <p><input data-custom="${q.id}" placeholder="Something else…" aria-label="Your own answer"> <button type="button" data-save="${q.id}">Save</button> <button type="button" data-dismiss="${q.id}">Dismiss</button></p></section>`).join('')||'<p>No open questions.</p>'}
@@ -831,7 +832,7 @@ ${SMOKE_SHELL_CSS}
     function cutProfilesDialog(){
       const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'}),cuts=Object.values(R.cutProfiles||{});
       const f=(c,k,step='any')=>`<input type="number" min="0" step="${step}" name="${k}" value="${c[k]??''}" style="width:64px">`;
-      dialog.innerHTML=`<form><fieldset style="border:0;padding:0;margin:0"><h2>Cut profiles</h2><p>Starting values for new pieces. Pieces already on the smoker keep their own numbers. Stall hours assume no wrap.</p>
+      dialog.innerHTML=`<form><fieldset style="border:0;padding:0;margin:0"><h2>Cut profiles${ii('setMeat')}</h2><p>Starting values for new pieces. Pieces already on the smoker keep their own numbers. Stall hours assume no wrap.</p>
         ${cuts.map(c=>`<section data-cut="${esc(c.cut)}" style="border-top:1px solid #5c634f;padding:6px 0"><b>${esc(c.label)}</b>
           <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px"><span>Target ${f(c,'target')}°</span><span>Start probing ${f(c,'probe_tender_start')}°</span><span>Stall ${f(c,'stall_min_h')}–${f(c,'stall_max_h')} h</span><span>Rest ${f(c,'rest_min',1)} min</span></div>
           ${c.notes?`<small>${esc(c.notes)}</small>`:''}</section>`).join('')}
@@ -854,9 +855,9 @@ ${SMOKE_SHELL_CSS}
       const probes=R.devices.flatMap(d=>Object.keys(d.vals).map(n=>({device_id:d.id,channel:+n,label:d.name+' · CH '+n})));
       const pitIndex=probes.findIndex(x=>x.device_id===R.pit?.device_id && x.channel===R.pit?.channel);
       dialog.innerHTML=`<form><h2>Piece options</h2>${input('Piece name','name')}<label>Cut<select name="cut">${Object.values(R.cutProfiles||{}).map(c=>`<option value="${esc(c.cut)}" ${c.cut===p.cut?'selected':''}>${esc(c.label)}</option>`).join('')||opts(['brisket','pork butt','pork belly','ribs','chicken','other'],p.cut)}</select></label>
-        ${input('Weight (lb)','weight_lb','number')}${input('Thickness (in)','thickness_in','number')}${input('Start probing (°F)','probe_tender_start','number')}${input('Target (°F)','target','number')}
-        ${input('Planned rest (minutes)','planned_rest','number')}<label>Wrap<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Wrap at (°F, plan)','wrap_at_temp','number')}${input('Rub','rub')}${input('Injection','injection')}${input('Spritz','spritz')}${input('Pit setting','pit_setting')}${input('Notes','notes')}
-        <label>Pit probe<select name="pit">${probes.map((x,i)=>`<option value="${i}" ${i===pitIndex?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label><fieldset><legend>Probes in this piece</legend>
+        ${input('Weight (lb)','weight_lb','number')}${input('Thickness (in)','thickness_in','number')}${input('Start probing (°F)','probe_tender_start','number')}${input('Target (°F)'+ii('probing'),'target','number')}
+        ${input('Planned rest (minutes)'+ii('pullBy'),'planned_rest','number')}<label>Wrap${ii('wrapped')}<select name="wrap_plan">${opts(['none','foil boat','foil','paper'],p.wrap_plan)}</select></label>${input('Wrap at (°F, plan)','wrap_at_temp','number')}${input('Rub','rub')}${input('Injection','injection')}${input('Spritz','spritz')}${input('Pit setting','pit_setting')}${input('Notes','notes')}
+        <label>Pit probe<select name="pit">${probes.map((x,i)=>`<option value="${i}" ${i===pitIndex?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label><fieldset><legend>Probes in this piece${ii('piece')}</legend>
         ${probes.map((x,i)=>{const spot=p.probes.find(a=>a.device_id===x.device_id && a.channel===x.channel);return `<label><input type="checkbox" name="probe" value="${i}" ${spot?'checked':''}>${esc(x.label)}</label><input name="spot${i}" aria-label="Spot for ${esc(x.label)}" placeholder="Spot (flat, point…)" value="${esc(spot?.spot||'')}">`;}).join('')}</fieldset>
         <p role="alert"></p><button>Save piece</button> <button type="button">Cancel</button></form>`;
       document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
@@ -876,7 +877,7 @@ ${SMOKE_SHELL_CSS}
     function limits(n, flat) {
       const c = S.ch[n];
       const meat = c.role === 'meat';
-      return `${flat?`<div class="bm-limbox"><h3>${esc(c.name)}</h3>`:`<details data-d="lim"><summary>Alert limits for ${esc(c.name)}</summary>`}<div class="bm-lims">
+      return `${flat?`<div class="bm-limbox"><h3>${esc(c.name)}</h3>`:`<details data-d="lim"><summary>Alert limits for ${esc(c.name)}${ii('setProbe')}</summary>`}<div class="bm-lims">
           <label style="grid-column:1/-1"><input type="checkbox" data-n="${n}" data-k="on" ${c.on ? 'checked' : ''}> Alerts on</label>
           <span>Alarm right away</span><span>below <input type="number" data-n="${n}" data-k="hardLow" value="${c.hardLow ?? ''}"></span><span>above <input type="number" data-n="${n}" data-k="hardHigh" value="${c.hardHigh ?? ''}"></span>
           ${meat ? '' : `<label style="grid-column:1/-1"><input type="checkbox" data-flame="1" ${S.flameout ? 'checked' : ''}> Warn early if the fire looks like it is going out</label>`}
@@ -901,9 +902,9 @@ ${SMOKE_SHELL_CSS}
       return `${flat?'':'<details data-d="alarms"><summary>Alarms</summary>'}
         <p>Alarm if the pit stays under ${field('low')}° or over ${field('high')}° for ${duration('sustainMin')} minutes.</p>
         <p>Alarm right away if the pit drops under ${field('hardLow')}° or goes over ${field('hardHigh')}°.</p>
-        ${R?`<p>Warn if no signal arrives for ${healthField('lostWarn')} minutes.</p><p>Warn if battery is below ${healthField('battery')}% or Wi-Fi is below ${healthField('wifi')} dBm for ${healthField('weakMin')} minutes.</p><p>Alarm if the thermometer service fails ${healthField('apiFailures')} checks in a row.</p>`:''}
+        ${R?`<p>Warn if no signal arrives for ${healthField('lostWarn')} minutes.${ii('signal')}</p><p>Warn if battery is below ${healthField('battery')}% or Wi-Fi is below ${healthField('wifi')} dBm for ${healthField('weakMin')} minutes.</p><p>Alarm if the thermometer service fails ${healthField('apiFailures')} checks in a row.</p>`:''}
         <p>Alarm if there is no signal for ${duration('staleMin')} minutes.</p>
-        <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.</label>
+        <label><input type="checkbox" data-flame="1" ${S.flameout?'checked':''}> Warn if the fire appears to be going out.${ii('fireOut')}</label>
         ${(R?.pieces||[]).map(p=>`<p>Tell me when ${esc(p.name)} reaches ${p.probe_tender_start}° (start probing) and ${p.target}° (target). <button data-piece="${p.id}">Edit</button></p>`).join('')}
         ${flat?'':phoneSettings()+'</details>'}`;
     }
@@ -925,13 +926,13 @@ ${SMOKE_SHELL_CSS}
     function shellTools() {
       if (SH) return '';
       if (RP) return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note at ${esc(tstr(RP.at))}, like: opened the lid here" aria-label="Add a note at the moment showing"><button id="bmaddnote">Add note</button></div></section>`;
-      return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
-        <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>`}</span></section>`;
+      return `<section class="bm-tools"><div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button>${ii('notes')}</div>
+        <span class="bm-right">${alarmsAllOff() ? '' : `<label class="bm-alarmctl">${smokeIcon('bell','bm-ic')}<select id="bmoffpick" aria-label="Alarms are on. Turn all alarms off"><option value="">Alarms on</option><option value="forever">Off until I turn them back on</option><option value="30">Off for 30 min</option><option value="60">Off for 1 hour</option><option value="120">Off for 2 hours</option><option value="240">Off for 4 hours</option><option value="480">Off for 8 hours</option></select></label>${ii('alarmSwitch')}`}</span></section>`;
     }
     // ---------- past cook: a menu bar, then one section at a time ----------
     // Overview (one graph of everything, then the review card), Replay (the dashboard at any moment), What happened, Recipe.
     const RPTABS = [['overview', 'Overview'], ['replay', 'Replay'], ['recipe', 'Recipe']];
-    const rpTabs = () => `<div class="bm-rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k, l]) => `<button data-rptab="${k}" aria-pressed="${st.rpTab === k}">${l}</button>`).join('')}</div>`;
+    const rpTabs = () => `<div class="bm-rptabs" role="navigation" aria-label="Sections of this cook">${RPTABS.map(([k, l]) => `<button data-rptab="${k}" aria-pressed="${st.rpTab === k}">${l}</button>`).join('')}${ii('pastCook')}</div>`;
     const rpColor = l => l.kind === 'pit' ? '#C9672F' : l.kind === 'piece' ? PIECE_COLORS[l.index % PIECE_COLORS.length] : ['#7FB3D5', '#E0B84F', '#B79BDB'][l.index % 3];
     const deg = v => v == null ? '—' : Math.round(v) + '°';
     // The timeline is a slim strip: the pit line, a dot for each moment worth jumping to, and a handle.
@@ -942,7 +943,7 @@ ${SMOKE_SHELL_CSS}
       const atEnd = t >= b - 30000, marks = RP.marks();
       const word = { note: 'Note', set: 'Setting', wrap: 'Wrapped', pull: 'Pulled' };
       return `<section class="bm-replay" aria-label="Cook timeline">
-        <div class="bm-rpnow"><b>${esc(tstr(t))}</b><span>${atEnd ? 'end of the cook' : esc(dur(t - a)) + ' in'}</span></div>
+        <div class="bm-rpnow"><b>${esc(tstr(t))}</b><span>${atEnd ? 'end of the cook' : esc(dur(t - a)) + ' in'}</span>${ii('timeline')}</div>
         <div class="bm-rptrack" data-rptrack tabindex="0" role="slider" title="Drag to see any moment of the cook" aria-label="Time in the cook. Arrow keys move one minute." aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc(t))}" aria-valuetext="${esc(tstr(t))}">
           <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="bmrpclip"><rect x="0" y="0" width="${((t - a) / span * W).toFixed(1)}" height="${H}"/></clipPath></defs>
             <polyline class="bm-rpall" points="${pts}"/><polyline class="bm-rpdone" points="${pts}" clip-path="url(#bmrpclip)"/></svg>
@@ -1020,7 +1021,7 @@ ${SMOKE_SHELL_CSS}
         return `<section class="bm-acard bm-review" aria-label="${esc(SH.name)}’s review"><div class="bm-revhead"><h3>${esc(SH.name)}’s review</h3>${c.rating ? `<div class="bm-stars" aria-label="${c.rating} out of 5">${[1, 2, 3, 4, 5].map(n => `<button disabled aria-pressed="${c.rating >= n}">●</button>`).join('')}<span>${c.rating} of 5</span></div>` : ''}</div>
           ${c.outcome ? `<div class="bm-whtext"><p>${esc(c.outcome).replace(/\n/g, '<br>')}</p></div>` : ''}${c.next_time ? `<p class="bm-sub"><b>Next time:</b> ${esc(c.next_time)}</p>` : ''}</section>`; }
       const c = RP.cook, d = st.after || (st.after = { rating: c.rating || 0, outcome: c.outcome || '', next_time: c.next_time || '' });
-      return `<section class="bm-acard bm-review" aria-label="My review"><div class="bm-revhead"><h3>My review</h3>
+      return `<section class="bm-acard bm-review" aria-label="My review"><div class="bm-revhead"><h3>My review${ii('review')}</h3>
           <div class="bm-stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" aria-pressed="${d.rating >= n}" aria-label="${n} out of 5">●</button>`).join('')}<span>${d.rating ? d.rating + ' of 5' : 'Not rated yet'}</span></div></div>
         <div class="bm-revgrid"><label>How it turned out<textarea data-after="outcome" rows="3" maxlength="2000" placeholder="Bark, tenderness, smoke, what people said">${esc(d.outcome)}</textarea></label>
           <label>Next time <small>One thing to change. It shows up when you cook this again.</small><textarea data-after="next_time" rows="3" maxlength="300" placeholder="Wrap an hour sooner">${esc(d.next_time)}</textarea></label></div>
@@ -1038,7 +1039,7 @@ ${SMOKE_SHELL_CSS}
       const c = RP.cook, ask = `Review my "${c.title}" cook in Smoke Book (cook ${c.id}) and save your review to it.`;
       const paras = t => String(t).split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('');
       if (SH) return c.review || c.summary ? `<section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div>` : ''}${c.summary ? `<details data-d="summary"${c.review ? '' : ' open'}><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>` : '';
-      return `<section class="bm-acard"><h3>AI review</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
+      return `<section class="bm-acard"><h3>AI review${ii('aiReview')}</h3>${c.review ? `<div class="bm-whtext">${paras(c.review)}</div><p class="bm-sub">Saved ${esc(new Date(c.review_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}. Ask again to replace it.</p>` : '<p class="bm-sub">No review yet. Paste this into your AI chat. It reads the whole cook and writes what went well, what went wrong and what to change.</p>'}
         <p class="bm-ask"><code>${esc(ask)}</code><button data-copy="${esc(ask)}">Copy</button></p>
         ${c.summary ? `<details data-d="summary"><summary>Written summary</summary><div class="bm-whtext">${paras(c.summary)}</div></details>` : ''}</section>`;
     }
@@ -1138,12 +1139,12 @@ ${SMOKE_SHELL_CSS}
     }
     function settingsPage() {
       return `<div class="bm-setgrid">
-        <section class="bm-set"><h2>Pit alarms</h2>${alarmsPanel(true)}</section>
-        <section class="bm-set"><h2>Phone alerts</h2>${phoneSettings(true)}<div class="bm-row"><button id="bmtest">Test the alarm on this screen</button></div></section>
-        <section class="bm-set"><h2>Probe limits</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
+        <section class="bm-set"><h2>Pit alarms${ii('setPit')}</h2>${alarmsPanel(true)}</section>
+        <section class="bm-set"><h2>Phone alerts${ii('setPhone')}</h2>${phoneSettings(true)}<div class="bm-row"><button id="bmtest">Test the alarm on this screen</button></div></section>
+        <section class="bm-set"><h2>Probe limits${ii('setProbe')}</h2>${[1, 2, 3, 4].map(n => limits(n, true)).join('')}</section>
         ${smokersSection()}
-        <section class="bm-set"><h2>Meat</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
-        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div></section>
+        <section class="bm-set"><h2>Meat${ii('setMeat')}</h2><p class="bm-sub">Starting numbers for each cut: target, probing temperature, stall hours and rest.</p><div class="bm-row"><button data-cutsopen>Cut profiles</button>${R.cook ? '<button id="bmpieces">Pieces on this cook</button>' : ''}</div></section>
+        <section class="bm-set"><h2>Look</h2><div class="bm-row"><label class="bm-appearance">Colors <select data-appearance-choice><option value="system">Match this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div><div class="bm-row"><span class="bm-sub">Layout</span><nav aria-label="Layout"><button aria-pressed="true">Desktop</button><a class="bm-btn" href="/phone">Phone</a></nav></div>${window.smokeInfo ? `<div class="bm-row"><span class="bm-sub">Info bubbles</span><nav aria-label="Info bubbles"><button data-infoshow="1" aria-pressed="${!window.smokeInfo.hidden()}">Show</button><button data-infoshow="0" aria-pressed="${window.smokeInfo.hidden()}">Hide</button></nav></div>` : ''}</section>
         <section class="bm-set"><h2>Logs and devices</h2><div class="bm-row"><a class="bm-btn" href="/log">Full cook log</a><a class="bm-btn" href="/cooks">Past cooks</a><button id="bmdl">Download log</button></div><div class="bm-row"><a class="bm-btn" href="/thermometers">Thermometers</a></div></section>
       </div>`;
     }
@@ -1152,7 +1153,7 @@ ${SMOKE_SHELL_CSS}
     // Settings: pick the smoker this cook is on, and see or type how each dial setting runs on it.
     function smokersSection() {
       const sm = R.smoker; if (!sm) return '';
-      return `<section class="bm-set" data-smokers><h2>Smokers</h2>
+      return `<section class="bm-set" data-smokers><h2>Smokers${ii('setSmokers')}</h2>
         <div class="bm-row"><label>Cooking on <select data-smoker-pick aria-label="The smoker this cook is on">${sm.list.map(s => `<option value="${s.id}" ${s.id === sm.active ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><button data-smoker="rename">Rename</button><button data-smoker="add">Add a smoker</button>${sm.list.length > 1 ? '<button data-smoker="delete">Remove</button>' : ''}</div>
         ${sm.profile.length ? sm.profile.map(p => `<div class="bm-row"><span><b>Set ${p.temp}°</b> · runs ${smokerHow(p.offset)} <span class="bm-sub">(${smokerSrc(p)})</span></span><button data-smoker-offset="${p.temp}" style="margin-left:auto">Change</button></div>`).join('') : '<p class="bm-sub">Nothing learned yet. It fills in at the end of each cook.</p>'}
         <div class="bm-row"><button data-smoker-offset="">Type in a setting</button><button data-smoker="relearn">Learn from past cooks</button></div>
@@ -1167,8 +1168,8 @@ ${SMOKE_SHELL_CSS}
         return `<li><span><b>Set ${g.temp}°</b><span class="bm-chip" title="Measured from the pit probe during this cook">runs ${how} this cook</span></span><small>Average ${Math.round(s.average)}° · usually ${Math.round(s.usual_low)}–${Math.round(s.usual_high)}° · swing ±${Math.round(s.swing)}°</small>
           <details data-d="set${g.temp}"><summary>More</summary><small>Typical ${Math.round(s.typical)}° · peaks ${Math.round(s.low)}° / ${Math.round(s.high)}° · within ${R.setpointStats.band}° of the setting ${s.near_pct}% of the time · ${dur(g.minutes * 60000)} at this setting${g.typical_reach_min != null ? ' · gets there in about ' + g.typical_reach_min + ' min' : ''}</small></details></li>`; };
       const sm = R.smoker, exp = sp && sm?.profile?.find(p => p.temp === Math.round(sp.temp));
-      const usual = exp ? `<p class="bm-sub" style="margin:4px 0 0">${esc(sm.name)} usually runs ${smokerHow(exp.offset)} at ${exp.temp}° <span>(${smokerSrc(exp)})</span></p>` : '';
-      return `<details class="bm-fold" data-d="heat" data-keep="heatOpen"${st.heatOpen ? ' open' : ''}><summary><h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}</h3><b>${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b></summary><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
+      const usual = exp ? `<p class="bm-sub" style="margin:4px 0 0">${esc(sm.name)} usually runs ${smokerHow(exp.offset)} at ${exp.temp}° <span>(${smokerSrc(exp)})</span>${ii('runsHot')}</p>` : '';
+      return `<details class="bm-fold" data-d="heat" data-keep="heatOpen"${st.heatOpen ? ' open' : ''}><summary><h3>${sm ? esc(sm.name) + ' · heat setting' : 'Smoker heat setting'}${ii('heat')}</h3><b>${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b></summary><div class="bm-setnow"><b class="bm-eta">${sp ? Math.round(sp.temp) + '°' : 'Not set'}</b>${sp ? '<span>since ' + esc(tstr(sp.t)) + '</span>' : ''}<button data-setpoint>${sp ? 'Change' : 'Set it'}</button></div>
         ${usual}
         ${stats.length ? `<ul class="bm-setstats" style="padding-left:18px;margin:6px 0">${stats.map(row).join('')}</ul>` : ''}
         ${segs.length > 1 ? `<details data-d="setlog"><summary>Setting changes this cook (${segs.length})</summary><ol style="padding-left:18px">${segs.map(s => `<li>${esc(tstr(s.from))} · ${s.temp}° for ${dur(s.to - s.from)}${s.reached_after_min != null ? ', got there in ' + s.reached_after_min + ' min' : ''} <button data-setpoint-del="${s.id}" aria-label="Remove this setting change" style="min-height:0;min-width:0;padding:0 6px">×</button></li>`).join('')}</ol></details>` : ''}
@@ -1190,20 +1191,20 @@ ${SMOKE_SHELL_CSS}
         const out = s.length ? s.filter(v => v < c.low || v > c.high).length / s.length : null;
         side = `${RP ? '' : `<h3>Last hour</h3><dl>
           <dt>Now</dt><dd>${f1(st.vals[1])}°</dd>
-          <dt>10-min average</dt><dd>${f1(avg(1, 10))}°</dd>
+          <dt>10-min average${ii('pitAvg')}</dt><dd>${f1(avg(1, 10))}°</dd>
           <dt>Hour average</dt><dd>${f1(avg(1, 60))}°</dd>
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
-          <dt>In range</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>`}
+          <dt>In range${ii('inRange')}</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>`}
           ${smokerPanel()}
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
         const m = meatInfo(n);
-        side = `<h3>Finish estimate</h3>
+        side = `<h3>Finish estimate${ii('doneWindow')}</h3>
           <p class="bm-eta">${m.eta ? `${tstr(m.eta[0])} – ${tstr(m.eta[1])}` : (m.chip === 'At finish temp' ? 'Ready to probe' : 'Needs ~30 min of readings')}</p>
           <p class="bm-note">${esc(m.phase)} The estimate assumes ${STALL_MIN_H}–${STALL_MAX_H} hours in the stall and narrows once it breaks. Probe-tender is the real test, around 200–205°.</p>
           <dl><dt>Rising</dt><dd>${m.rate == null ? '—' : (m.rate >= 0 ? '+' : '') + m.rate.toFixed(1) + '°/hr'}</dd>
-          <dt>Stall</dt><dd>${(st.stall[n] || {}).start ? (st.stall[n].end ? dur(st.stall[n].end - st.stall[n].start) + ', done' : 'in it, ' + dur(now - st.stall[n].start)) : 'not yet'}</dd>
-          <dt>Probing alarm</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
+          <dt>Stall${ii('stall')}</dt><dd>${(st.stall[n] || {}).start ? (st.stall[n].end ? dur(st.stall[n].end - st.stall[n].start) + ', done' : 'in it, ' + dur(now - st.stall[n].start)) : 'not yet'}</dd>
+          <dt>Probing alarm${ii('probing')}</dt><dd>${c.hardHigh ?? '—'}°</dd></dl>
           <p class="bm-note">Unwrapped, the stall runs on the long side: nothing slows the surface evaporation, and a cold night adds time. Keep the lid shut and skip spritzing to shorten it.</p>`;
       }
       // Numbers first. The explanations fold into one "About these numbers" line.
@@ -1212,9 +1213,9 @@ ${SMOKE_SHELL_CSS}
       const piece=assignedPiece(n);
       if(piece)side=pieceCard(piece);
       return `<section class="bm-detail" aria-live="polite">
-        <div><div class="bm-dhead"><h2>${esc(c.name)}</h2><span class="bm-ch">${f1(st.vals[n])}° now${since(n) ? ' · since ' + esc(piece.name) + ' went on at ' + esc(tstr(since(n))) : ''}</span>
+        <div><div class="bm-dhead"><h2>${esc(c.name)}${c.role === 'pit' ? ii('pit') : ''}</h2><span class="bm-ch">${f1(st.vals[n])}° now${since(n) ? ' · since ' + esc(piece.name) + ' went on at ' + esc(tstr(since(n))) : ''}</span>
           <div class="bm-ranges">${['1h', '3h', '12h', 'all'].map(r => `<button data-range="${r}" aria-pressed="${st.range === r}">${r === 'all' ? 'Whole cook' : r.replace('h', ' hr')}</button>`).join('')}${R ? '<button data-unitall aria-pressed="false">All probes</button>' : ''}</div></div>
-          ${bigGraph(n)}<div class="bm-zoom"><button data-resetzoom>Fit</button>
+          ${bigGraph(n)}<div class="bm-zoom"><button data-resetzoom>Fit</button>${ii('graph')}
         <details data-d="axis"><summary>Set temperature range</summary><label>Min °F <input type="number" data-ymin></label> <label>Max °F <input type="number" data-ymax></label> <button data-apply-y>Apply</button></details></div></div>
         <div class="bm-side">${side}${piece?'':limits(n)}</div>
       </section>`;
@@ -1258,7 +1259,7 @@ ${SMOKE_SHELL_CSS}
         <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
         ${R&&st.unitAll?allGraph(true):detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
         ${R ? '' : alarmsPanel()}
-        <details class="bm-log bm-fold" data-d="log" data-keep="logOpen"${st.logOpen ? ' open' : ''} aria-label="Cook log"><summary class="bm-loghead"><h2>Cook log</h2><span class="bm-foldn">${cookLog().length || ''}</span>${R ? '<a href="/log">Open the full log</a>' : ''}</summary><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></details>
+        <details class="bm-log bm-fold" data-d="log" data-keep="logOpen"${st.logOpen ? ' open' : ''} aria-label="Cook log"><summary class="bm-loghead"><h2>Cook log${ii('cookLog')}</h2><span class="bm-foldn">${cookLog().length || ''}</span>${R ? '<a href="/log">Open the full log</a>' : ''}</summary><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></details>
         <footer>
           <span class="${age > 180 ? 'bm-bad' : ''}">Last reading ${ageTxt}</span>${R && R.statusText ? `<span class="bm-bad">${esc(R.statusText)}</span>` : ''}
           <span class="${po ? '' : 'bm-bad'}">${po ? 'Phone: Pushover (rings through silent) + ntfy' : 'Phone: ntfy only (may not ring)'}${R ? ' · alarms run in the cloud' : ''}</span>
@@ -1298,7 +1299,7 @@ ${SMOKE_SHELL_CSS}
       root.querySelectorAll('[data-piece]').forEach(b=>b.onclick=e=>{e.stopPropagation();editPiece(+b.dataset.piece);});
       const pb=root.querySelector('#bmpieces');if(pb)pb.onclick=()=>{
         const dialog=Object.assign(document.createElement('dialog'),{className:'bm-dlg'});
-        dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>Pieces</h2><p>Each piece of meat owns its probes. Its color shows on the probe cards and the graph.</p>
+        dialog.innerHTML=`<form method="dialog"><fieldset style="border:0;padding:0;margin:0"><h2>Pieces${ii('piece')}</h2><p>Each piece of meat owns its probes. Its color shows on the probe cards and the graph.</p>
           ${(R.pieces||[]).map(p=>`<p><span style="color:${pieceColor(p)}">●</span> <b>${esc(p.name)}</b> · ${esc(p.cut)} · ${p.probes.map(x=>'CH '+x.channel+(x.spot?' '+esc(x.spot):'')).join(', ')||'no probes'} <button type="button" data-edit="${p.id}">Edit</button></p>`).join('')||'<p>No pieces yet.</p>'}
           <p><button type="button" data-edit="0">Add a piece</button> <button type="button" data-cuts>Cut profiles</button> ${R.cook.served_at?'':'<button type="button" data-served>Served now</button>'} <button value="close">Done</button></p></fieldset></form>`;
         document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
@@ -1331,6 +1332,7 @@ ${SMOKE_SHELL_CSS}
       root.querySelectorAll('[data-duration]').forEach(i=>i.onchange=()=>{if(+i.value>0){S[i.dataset.duration]=+i.value;save();}i.blur();render()});
       root.querySelectorAll('[data-test-channel]').forEach(b=>b.onclick=async()=>{const res=await R.post('/api/test',{channel:b.dataset.testChannel});(b.closest('details')||b.closest('section')).querySelector('output').textContent=res.status<400?'Test sent.':(await res.json()).error;});
       { const ap = root.querySelector('[data-appearance-choice]'); if (ap) appearance.bind(ap); }
+      root.querySelectorAll('[data-infoshow]').forEach(b => b.onclick = () => { window.smokeInfo.show(b.dataset.infoshow === '1'); render(); });
       // The slider redraws just the graph while it moves (once per frame), then the whole page when let go.
       let sliderFrame=false;
       const graphHTML=()=>{const dt=devTab();if(dt==='all')return allGraph(false);const d=R?.others?.find(x=>x.id===dt),f=()=>R&&st.unitAll?allGraph(true):bigGraph(st.sel);return d?asDevice(d,f):f();};
