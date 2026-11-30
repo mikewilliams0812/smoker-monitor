@@ -73,22 +73,41 @@ You are helping someone set up **Smoke Book**, a free alarm and dashboard system
 
 ### B4. Phone alarms that ring through silent mode (Pushover, strongly recommended)
 
-The ThermoWorks app can fail to alert, and this is what fixes that.
+The ThermoWorks app can fail to alert, and this is what fixes that. Plan on 15 minutes. Everything below was learned setting up the owner's iPhone; skipping a step usually means an alarm that only vibrates or plays too quietly to wake anyone.
 
+**Create the Pushover account and app**
 1. Install **Pushover** on the phone: [App Store](https://apps.apple.com/app/pushover-notifications/id506088175) or [Google Play](https://play.google.com/store/apps/details?id=net.superblock.pushover). It costs about $5 once after a 30-day free trial.
-2. Create an account in the app.
-3. In the app's settings, turn on **Critical Alerts** on iPhone, or the equivalent "override Do Not Disturb" option on Android.
-4. On a computer, go to [pushover.net](https://pushover.net) and sign in. Copy the **User Key** shown at the top.
-5. On the same site, click **Create an Application/API Token**.
-   - Name: `Smoke Book`
-   - Check the box to agree, then click **Create Application**.
-   - Copy the **API Token/Key** it shows.
-6. In Cloudflare, go to Workers & Pages › smoker-monitor › Settings › **Variables and secrets** › **Add**, and add two **Secrets**:
+2. Create an account in the app, then open the welcome e-mail and click the verify link. Pushover will not let you create an app token until the e-mail is verified. If you ask for a new verify e-mail, only the newest link works.
+3. On a computer, go to [pushover.net](https://pushover.net) and sign in. The **User Key** is shown on the home page.
+4. Go to [Create New Application](https://pushover.net/apps/build).
+   - Name: `Smoker Monitor`
+   - Tick the box to agree to the terms, then click **Create Application**.
+   - The **API Token/Key** is shown on the next page.
+
+**Give the keys to the website**
+5. In Cloudflare, go to Workers & Pages › smoker-monitor › Settings › **Variables and secrets** › **Add variable**. Add two rows and tick **Secret** on each:
    - `PUSHOVER_USER`: the User Key
    - `PUSHOVER_TOKEN`: the API Token
-7. Click **Deploy**.
-8. On the website, click **Test alarm**. The phone should ring through silent, and it repeats every 30 seconds until they tap **Acknowledge** in Pushover.
-9. If it's too quiet (Pushover's built-in sounds are short and soft), upload a loud custom sound: on [pushover.net/sounds/build](https://pushover.net/sounds/build), give it a name such as `smoke_alarm` and upload an MP3 under 30 seconds and 500 KB (long, loud beeps work best). Then in Cloudflare add a plain-text variable `PUSHOVER_SOUND` with that name and deploy. Every alarm will ask for that sound by name. In the Pushover app, Critical Alerts volume should be all the way up.
+6. Click **Add variables and deploy**. On the website, the alarms panel should now say "Phone: Pushover (rings through silent)".
+
+**Make it loud (this is the part that matters)**
+7. Upload the loud alarm sound. Pushover's built-in sounds (even Siren) are short and quiet. Download [`sounds/smoke_alarm.mp3`](sounds/smoke_alarm.mp3) from this repo (28 seconds of loud beeps), then on [pushover.net/sounds/build](https://pushover.net/sounds/build) set Name `smoke_alarm`, any description, choose the file and upload.
+8. In Cloudflare, add a plain-text (not secret) variable `PUSHOVER_SOUND` = `smoke_alarm` and deploy. Every alarm now asks for that sound by name.
+9. On iPhone, open **Settings › Notifications › Pushover** and turn on **Allow Notifications**, **Sounds** and **Critical Alerts**. Set **Show Previews** to **Always** so the lock screen shows what is wrong, not just "Notification".
+10. In the Pushover app, open its Settings:
+    - Turn on Critical Alerts for both **high-priority** and **emergency-priority** messages.
+    - **Volume for Critical Alerts: set it near the top of the scale (the owner uses 11).** The scale is confusing: the option labeled "1 (Loud)" turned out to be the quietest.
+    - Set **Default sound** and **Default high-priority sound** to **smoke_alarm** (pull down on the list to refresh if it is missing) and turn on **Always use** for both.
+    - On Android, turn on the equivalent "override Do Not Disturb" option instead.
+
+**Test it properly**
+11. Put the phone on silent, **close the Pushover app and lock the phone** (iPhone does not pop up an alert for the app you are looking at), and stop any music playing to an AirPlay or Bluetooth speaker (that can steal or soften the sound).
+12. On the website, click **Test alarm**. It should be loud enough to wake you, show CRITICAL, and repeat every 30 seconds until you open it and tap **Acknowledge** (a test gives up after 5 minutes).
+    - Only vibrates: Critical Alerts is off (step 9 or 10).
+    - Plays but quiet: Critical Alerts volume (step 10) or the default sound is not smoke_alarm.
+    - Nothing arrives: check the keys in step 5 and that the e-mail was verified.
+
+**How alarms behave:** every smoker alarm (pit too hot or too cold, fire dying, meat probe) is sent as a Pushover *emergency* alarm: it rings through silent and Sleep focus and repeats every 30 seconds until acknowledged, for up to an hour. "Back in range" messages are normal notifications, and the hourly check-in is silent.
 
 **Free backup alerts (optional):** install the **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347) or [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)) and subscribe to a topic name they make up, for example `smoker-` plus random characters. In Cloudflare, add a plain-text variable `NTFY_TOPIC` with that same name.
 
@@ -163,7 +182,7 @@ All temperatures are °F, and all limits can be changed on the website (open a c
 |---|---|
 | Cards show "—" or "Server: ThermoWorks API 401" | The API key is wrong or revoked. Make a new one (B1) and update `TW_API_KEY`. |
 | "No new readings" alarm | The Signals lost Wi-Fi or its battery is low. Check that it shows readings at cloud.thermoworks.com. |
-| The phone doesn't ring | Set up Pushover (B4) and turn on Critical Alerts. Plain notifications can be silenced by Focus or Do Not Disturb. |
+| The phone doesn't ring, or rings quietly | Work through B4 steps 7–12: Critical Alerts on in both iPhone Settings and the Pushover app, Critical Alerts volume near the top ("1 (Loud)" is actually the quietest), defaults set to smoke_alarm, and test with the Pushover app closed and the phone locked. |
 | The website asks for a PIN | `ADMIN_PIN` is set in Cloudflare. Use that PIN. |
 | Claude says the connector failed | Check that the URL ends in `/mcp/` plus exactly the `MCP_TOKEN` value. |
 
