@@ -2345,6 +2345,7 @@ async function bridgeRoute(req, env, url, ctx) {
 //   TW_API_KEY       secret: ThermoWorks API key, starts with twk_ (required)
 //   PUSHOVER_USER    secret: Pushover user key (optional, recommended: rings through silent)
 //   PUSHOVER_TOKEN   secret: Pushover app token (optional)
+//   PUSHOVER_SOUND   variable: name of a sound for alarms, e.g. a loud custom sound uploaded at pushover.net/sounds (optional, default 'persistent')
 //   NTFY_TOPIC       variable: ntfy topic name (optional, free backup alerts)
 //   VAULT_KEY        secret: any long random text; locks the sign-in tokens saved by the Connect box (optional)
 //   ADMIN_PIN        secret: PIN needed to change settings or add notes from the website (optional)
@@ -2555,9 +2556,9 @@ async function notify(env, title, message, kind, verify=false) {
   }
   if (env.PUSHOVER_USER && env.PUSHOVER_TOKEN && kind !== 'repeat') {
     const f = new FormData(); f.append('token', env.PUSHOVER_TOKEN); f.append('user', env.PUSHOVER_USER); f.append('title', title); f.append('message', message);
-    const pr = { alarm: 2, probe: 1, test: 1, clear: 0, status: -1 }[kind] ?? 0; f.append('priority', pr);
-    if (pr === 2) { f.append('retry', '60'); f.append('expire', '3600'); f.append('sound', 'siren'); }
-    if (pr === 1) f.append('sound', 'siren');
+    // Alarms, meat-probe alarms and tests all go out as emergency: loud long sound, repeats every 30 s until acknowledged.
+    const pr = { alarm: 2, probe: 2, test: 2, clear: 0, status: -1 }[kind] ?? 0; f.append('priority', pr);
+    if (pr === 2) { f.append('retry', '30'); f.append('expire', kind === 'test' ? '300' : '3600'); f.append('sound', env.PUSHOVER_SOUND || 'persistent'); }
     try { const r = await fetch('https://api.pushover.net/1/messages.json', { method: 'POST', body: f }); const j = await r.json(); if(verify && (!r.ok||j.status!==1))throw Error(); receipt = j.receipt || null; } catch (e) {if(verify)throw e;}
   }
   return receipt;
@@ -2910,7 +2911,7 @@ export default {
           const channel=body.channel;
           if(!['ntfy','pushover'].includes(channel))return json({error:'Unknown channel'},400);
           if(channel==='ntfy'?!env.NTFY_TOPIC:!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN))return json({error:'This channel is not set up.'},400);
-          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN},'Test alarm','Smoke Book test.','test',true);}
+          try {await notify(channel==='ntfy'?{NTFY_TOPIC:env.NTFY_TOPIC}:{PUSHOVER_USER:env.PUSHOVER_USER,PUSHOVER_TOKEN:env.PUSHOVER_TOKEN,PUSHOVER_SOUND:env.PUSHOVER_SOUND},'Test alarm','Smoke Book test.','test',true);}
           catch {return json({error:'The phone service did not accept the test.'},502);}
           return json({ok:true});
         }

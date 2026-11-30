@@ -87,7 +87,8 @@ The ThermoWorks app can fail to alert, and this is what fixes that.
    - `PUSHOVER_USER`: the User Key
    - `PUSHOVER_TOKEN`: the API Token
 7. Click **Deploy**.
-8. On the website, click **Test alarm**. The phone should ring loudly even on silent.
+8. On the website, click **Test alarm**. The phone should ring through silent, and it repeats every 30 seconds until they tap **Acknowledge** in Pushover.
+9. If it's too quiet (Pushover's built-in sounds are short and soft), upload a loud custom sound: on [pushover.net/sounds/build](https://pushover.net/sounds/build), give it a name such as `smoke_alarm` and upload an MP3 under 30 seconds and 500 KB (long, loud beeps work best). Then in Cloudflare add a plain-text variable `PUSHOVER_SOUND` with that name and deploy. Every alarm will ask for that sound by name. In the Pushover app, Critical Alerts volume should be all the way up.
 
 **Free backup alerts (optional):** install the **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347) or [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)) and subscribe to a topic name they make up, for example `smoker-` plus random characters. In Cloudflare, add a plain-text variable `NTFY_TOPIC` with that same name.
 

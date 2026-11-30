@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.21 — Phone alarms that wake you up
+- **Every Pushover alarm is now an emergency alarm**, meat-probe alarms included: it repeats every 30 seconds until you tap Acknowledge (was every 60 seconds for pit alarms; meat alarms rang once). Why: during setup the owner found a one-time alert "would not wake me up".
+- **Test alarm sends the same emergency alarm** (stops repeating after 5 minutes), so the test proves what a real alarm will sound like. Why: the old test was a single high-priority push and played quietly.
+- **Choose the alarm sound with `PUSHOVER_SOUND`** (plain-text Cloudflare variable). Set it to a loud custom sound uploaded at pushover.net/sounds. Default is Pushover's long `persistent` sound. Why: Pushover's built-in Siren was too quiet on iPhone; a named sound keeps working even if the app's defaults change.
+
 ## 9.20 — Share button, a public switch for notes, and private links with a PIN
 - **Share page** (`/feed#share-cook-12`, `/feed#share-recipe-3`). One place to share a cook or a recipe three ways: with friends, with a public link, or with a private link and a PIN. Reached from a Share button on the Post page, your own posts in the feed, a recipe in the Cookbook and the top of a past cook (desktop and phone). Why: the owner asked for "a share button" and "a quick link to public, to a friends link, or someone with a pin number", so a person needs no Smoke Book of their own.
 - **Public copy of a cook: notes and the AI review are off by default, with a switch.** "Include my notes and the AI review" on the Share page (new `cook_shares.detail` column). On, the public simple page and the public full view show the timed notes, the cook's notes, the AI review and the summary. The log, alarm limits, seasoning and thermometer names still stay home. Why: asked for.
