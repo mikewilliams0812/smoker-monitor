@@ -10,5 +10,9 @@
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "jsdom": "^31.0.1"
   }
 }

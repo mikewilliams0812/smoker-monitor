@@ -21,6 +21,7 @@ const EXTRA_TOOLS=[
   ['mark_wrapped','Record that a piece was just wrapped. Adds a note with the time and temperature.',{piece_id:integerArg,method:{enum:['foil boat','foil','paper']}},['piece_id']],
   ['rename_thermometer','Rename a thermometer tab on the dashboard (for example "Smoker", "Oven"). device_id from get_status devices. An empty label goes back to the default name.',{device_id:stringArg,label:stringArg},['device_id','label']],
   ['set_smoker_temp','Record what the smoker (Traeger) is set to. Use whenever the cook says they set or changed the smoker temperature. It draws on the pit graph as the setting line and adds a pin, and feeds the per-setting stats. time is when it was changed (ISO or HH:MM AM/PM local), default now. add_note false skips the pin when a note already says it.',{temp:{type:'number'},time:stringArg,add_note:{type:'boolean',default:true}},['temp']],
+  ['change_grill_temp','Ask a connected grill (Green Mountain, PiFire) to change its own set temperature. This really changes the fire, so do it when the cook asks for it and say the new temperature back to them. There are no built-in limits: the cook uses their own judgment. It needs a grill whose helper takes changes and has reported in the last 15 minutes. The grill picks the change up within about a minute: read grill.command in get_status for done, failed, expired or unconfirmed. For a grill with a manual dial, use set_smoker_temp to record what the cook set instead.',{temp:{type:'number'}},['temp']],
   ['delete_smoker_temp','Remove a wrong smoker setting change by id (from get_smoker_stats or get_status).',{id:integerArg},['id']],
   ['get_smoker_stats','How the pit actually runs at each smoker setting: average, typical (median), usual range (10th–90th percentile), peaks, swing (standard deviation), how far off the setting it runs, how often it stays within 15° of the setting, and how long it takes to get there. The first 20 minutes after each change are left out so the climb or drop does not count. Default: the active cook. cook_id for another cook, or all_cooks true to compare across the last 20 cooks.',{cook_id:integerArg,all_cooks:{type:'boolean'}}],
   ['get_smokers','List the smokers, which one the cook is on, and how each dial setting usually runs on it: degrees hot or cool, and whether that was learned from past cooks or typed in.',{}],
@@ -78,6 +79,7 @@ async function phaseTool(env,name,a){
     case 'mark_wrapped':return markWrapped(env,cook,a.piece_id,a.method??null);
     case 'rename_thermometer':return setDeviceLabel(env,a.device_id,a.label);
     case 'set_smoker_temp':{let ts=Date.now();if(a.time){ts=parseTime(a.time);}return setSmokerTemp(env,a.temp,ts,'claude',a.add_note!==false);}
+    case 'change_grill_temp':return requestGrillTemp(env,a.temp,'claude');
     case 'delete_smoker_temp':return deleteSetpoint(env,a.id);
     case 'get_smoker_stats':{
       if(a.all_cooks)return allCookSetpointStats(env);

@@ -40,6 +40,8 @@ async function deleteSource(env, id) {
   await kvSet(env, 'deviceHealth', health);
   const grill = await kvGet(env, 'grill', null);
   if (grill?.source_id === s.id) await kvSet(env, 'grill', null);
+  const gc = await grillControlBook(env);
+  if (gc.command?.source_id === s.id) await kvSet(env, 'grillControl', { command: null });
   await logEvent(env, `Thermometer address removed: ${s.label}`);
   return { ok: true };
 }
@@ -65,7 +67,8 @@ async function ingest(env, token, body) {
   if (!s) return { status: 404, error: 'Not found' };
   if (!body || typeof body !== 'object') return { status: 400, error: 'Send JSON, for example {"probes":{"1":231.5,"2":150}}' };
   const now = Date.now();
-  if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
+  // A helper's report on a grill change is always taken, even right after its last reading, so the result is never lost.
+  if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS && !body.command_result) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
   const out = await ingestBody(env, s, body, now);
   if (out.status === 200) await env.DB.prepare('UPDATE sources SET last_seen=?, readings=readings+1 WHERE id=?').bind(now, s.id).run();
   return out;
@@ -102,8 +105,11 @@ async function ingestBody(env, s, body, now) {
     const grill = { source_id: s.id, label: s.label, at: ts,
       setpoint: Number.isFinite(sp) && sp >= 100 && sp <= 700 ? Math.round(sp) : null,
       mode: typeof g.mode === 'string' ? g.mode.trim().slice(0, 24) : null,
-      pellets: Number.isFinite(pellets) && pellets >= 0 && pellets <= 100 ? Math.round(pellets) : null };
+      pellets: Number.isFinite(pellets) && pellets >= 0 && pellets <= 100 ? Math.round(pellets) : null,
+      // The helper says whether it takes changes at all.
+      can_set: g.can_set === true };
     await kvSet(env, 'grill', grill);
+    await grillCommandTurn(env, s, body, grill, out, now);
     // A set temperature reported by the grill itself is logged like one the cook typed, once per change.
     if (grill.setpoint && grill.setpoint !== prev?.setpoint) {
       const last = (await listSetpoints(env, Date.now())).at(-1);
@@ -121,7 +127,68 @@ async function withPushedDevices(env, devices) {
 }
 async function grillState(env) {
   const g = await kvGet(env, 'grill', null);
-  return g && Date.now() - g.at < 15 * 60000 ? { ...g, minutes_old: Math.round((Date.now() - g.at) / 60000) } : null;
+  if (!g || Date.now() - g.at >= 15 * 60000) return null;
+  const out = { ...g, minutes_old: Math.round((Date.now() - g.at) / 60000) };
+  if (g.can_set) {
+    const gc = await grillControlBook(env);
+    if (gc.command?.source_id === g.source_id) out.command = gc.command;
+  }
+  return out;
+}
+
+// ---- Changing the grill's set temperature ----
+// Smoke Book cannot reach into a house, so a change waits here until the grill's helper checks in (its next reading),
+// rides back on the answer to that reading, and the helper reports the result with its following reading.
+// No limits are imposed here beyond a sane number: the cook decides what to set and when. What this does do is keep
+// a record (who asked, what happened) and drop a change the helper did not pick up in 5 minutes, so nothing lands late.
+const GRILL_CMD_TTL_MS = 5 * 60000;
+const BY_WORDS = { web: 'on the site', claude: 'by Claude' };
+async function grillControlBook(env) {
+  const b = await kvGet(env, 'grillControl', null);
+  return { command: b?.command || null };
+}
+async function requestGrillTemp(env, temp, by = 'web') {
+  const g = await grillState(env), now = Date.now();
+  if (!g) throw Error('No grill has reported in the last 15 minutes, so there is nothing to send a change to.');
+  if (!g.can_set) throw Error('The helper for this grill only reads. To change settings it needs the newer script with ALLOW_CHANGES turned on.');
+  const t = Math.round(+temp);
+  if (!Number.isFinite(t) || t < 100 || t > 700) throw Error('Enter a temperature in °F.');
+  const book = await grillControlBook(env), last = book.command;
+  if (last?.status === 'sent' && now - last.sent_at < GRILL_CMD_TTL_MS) throw Error(`A change to ${last.setpoint}° is being applied right now. Try again in a minute.`);
+  book.command = { id: now, source_id: g.source_id, setpoint: t, from: g.setpoint, asked_at: now, by: BY_WORDS[by] ? by : 'web', status: 'waiting' };
+  await kvSet(env, 'grillControl', book);
+  await logEvent(env, `Asked ${g.label} to go from ${g.setpoint ?? '?'}° to ${t}° (${BY_WORDS[book.command.by]})`);
+  return { ok: true, ...book.command, grill_mode: g.mode, grill_minutes_old: g.minutes_old,
+    note: 'The grill picks this up the next time its helper checks in, usually within a minute. Check grill.command in get_status for the result.' };
+}
+// One reading from the helper: take its report on the last change, then hand over a waiting one.
+async function grillCommandTurn(env, s, body, grill, out, now) {
+  const res = body.command_result && typeof body.command_result === 'object' ? body.command_result : null;
+  const book = await grillControlBook(env), cmd = book.command;
+  if (!cmd || cmd.source_id !== s.id) return;
+  let changed = false;
+  if (res && Number(res.id) === cmd.id && cmd.status === 'sent') {
+    cmd.status = res.ok === true ? 'done' : 'failed'; cmd.done_at = now; changed = true;
+    if (cmd.status === 'done') {
+      // The helper may add a short fact about what else changed (PiFire switches to Hold mode, for example).
+      const note = typeof res.note === 'string' ? res.note.trim().slice(0, 80) : '';
+      if (note) cmd.note = note;
+      // Written before the setting itself is logged, so the cook log carries one line that says who asked.
+      await env.DB.prepare('INSERT INTO notes(ts,text,source) VALUES(?,?,?)').bind(now, `Grill: set to ${cmd.setpoint}° from Smoke Book (${BY_WORDS[cmd.by]})${note ? '. ' + note : ''}`, 'setpoint').run();
+    } else {
+      cmd.error = String(res.error || 'The grill did not take the change.').slice(0, 160);
+      await logEvent(env, `${s.label} did not change to ${cmd.setpoint}°: ${cmd.error}`);
+    }
+  } else if (cmd.status === 'sent' && now - cmd.sent_at > GRILL_CMD_TTL_MS) {
+    cmd.status = 'unconfirmed'; cmd.done_at = now; changed = true;
+    await logEvent(env, `${s.label} never confirmed the change to ${cmd.setpoint}°. Check the grill.`);
+  } else if (cmd.status === 'waiting') {
+    changed = true;
+    if (now - cmd.asked_at > GRILL_CMD_TTL_MS) { cmd.status = 'expired'; cmd.done_at = now; await logEvent(env, `The change to ${cmd.setpoint}° was dropped: ${s.label} did not check in within 5 minutes.`); }
+    else if (!grill.can_set) { cmd.status = 'failed'; cmd.done_at = now; cmd.error = 'The helper stopped taking changes.'; }
+    else { cmd.status = 'sent'; cmd.sent_at = now; out.command = { id: cmd.id, setpoint: cmd.setpoint, units: 'F' }; }
+  }
+  if (changed) await kvSet(env, 'grillControl', book);
 }
 // Everything the Thermometers page needs. Never includes a token.
 async function thermometerOverview(env) {

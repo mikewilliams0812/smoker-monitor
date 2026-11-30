@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.22 — Change the grill's set temp from Smoke Book
+- **New:** when a helper says it can change its grill (`grill.can_set`), the set temp can be changed from the Thermometers page, from a phone tile of its own ("Set grill temp"), or by Claude (`change_grill_temp`). Why: the owner asked to change grill settings from Smoke Book, and a PiFire build is next.
+- **How it travels:** the site never reaches into a home network. The change waits on the site and goes back in the answer to the helper's next send (about a minute). The helper sets the grill, reads it back, and reports. The page says waiting, sent, done or not done in plain words.
+- **No limits, on purpose.** No allowed range, no "fire must be running", no per-grill permission on the site. Why: the owner's words, "Please don't add in hard rules. We will use our own judgment." What is left is not a rule about cooking: the number must be a temperature, a change the helper never picked up is dropped after 5 minutes so it cannot land late, and the helper script has one switch, `ALLOW_CHANGES`, off until its owner turns it on.
+- Every change that lands is written in the cook log with who asked (on the site, or by Claude).
+- Set temp only. Turning a grill on or off is not built.
+- `gmg_push.py` in `THERMOMETERS.md` can now apply a change (`UT###!`, checked against the source project's code on 2026-11-30). **Not yet tried on a real grill.** Reading is tested; writing is not.
+- The PiFire script takes changes too, through PiFire's own `/api/set/psp/<temp>` (checked against PiFire's source). It converts to °C when PiFire runs in °C. **Not yet tried on a real PiFire.** In PiFire, setting a temp also switches the grill to Hold mode, from any mode, including Monitor and Stop; the guide says so plainly and the cook-log line says when the mode changed. No limit was added for it: the cook decides. Why: the owner's PiFire build is next.
+- The PiFire script now sends PiFire's units, so a PiFire set to °C no longer shows °C numbers as °F.
+- A helper's report on a change is taken even if it comes less than 5 seconds after its last reading, so a quick confirmation is never thrown away.
+- An info bubble explains the control (Thermometers page and the phone sheet). The phone tile is hidden in a past-cook replay and a shared cook.
+- Cheap to read: one small row (`kv` key `grillControl`), no extra database reads on refresh.
+- New test: `node cloud/grillcontrol.test.mjs`.
 ## 9.21 — Phone alarms that wake you up
 - **Every Pushover alarm is now an emergency alarm**, meat-probe alarms included: it repeats every 30 seconds until you tap Acknowledge (was every 60 seconds for pit alarms; meat alarms rang once). Why: during setup the owner found a one-time alert "would not wake me up".
 - **Test alarm sends the same emergency alarm** (stops repeating after 5 minutes), so the test proves what a real alarm will sound like. Why: the old test was a single high-priority push and played quietly.

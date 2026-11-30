@@ -519,6 +519,7 @@ export default {
         if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/smokers') { try { return json(await updateSmokers(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/grill/set') { try { return json(await requestGrillTemp(env,body.temp,'web')); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/connections') { try { return json(await createConnection(env,body.brand,body.label,body.email,body.password)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/device-label') { try { return json(await setDeviceLabel(env,body.id,body.label)); } catch(e) { return json({error:e.message},400); } }

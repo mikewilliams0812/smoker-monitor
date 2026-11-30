@@ -218,10 +218,11 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 2. For a thermometer that sends its own readings: open the brand, type a name, tap **Create address**, and copy the address. It is shown once. Treat it like a password. The owner copies it into the device or helper themselves; do not ask them to paste it into chat.
 3. Follow the brand's steps in `THERMOMETERS.md` (PiFire script, Home Assistant automation, or a plain web request).
 4. The thermometer shows under Connected within a minute and gets its own tab on the dashboard. Assign its probes under **Pieces** like any other.
+5. PiFire only: the script can also take set-temp changes from Smoke Book, off until the owner sets `ALLOW_CHANGES = True`. Tell them first that in PiFire a new set temp also switches the grill to Hold mode (see "Changing the set temp (PiFire)" in `THERMOMETERS.md`). Do not turn it on for them without being asked.
 
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 
-The grill itself can be the thermometer: grill temp, its food probe and the set temp. Reading is tested on one 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) through a full fire, and matched the Green Mountain app to the degree. Other models and firmware are not tested here, so do the test first. Smoke Book only reads the grill. It does not change the setting.
+The grill itself can be the thermometer: grill temp, its food probe and the set temp. Reading is tested on one 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) through a full fire, and matched the Green Mountain app to the degree. Other models and firmware are not tested here, so do the test first. Out of the box Smoke Book only reads the grill. Changing the set temp from Smoke Book is built but **not yet tried on a real grill**, and stays off until the owner sets `ALLOW_CHANGES = True` in the script (see "Changing the set temp" in `THERMOMETERS.md`). Do not turn it on for them without being asked.
 
 1. Ask what the green label on the grill says (for example `DBWF`, and the date) and what firmware the Green Mountain app shows.
 2. In the Green Mountain app, the grill has to be in **WiFi mode** on the home network, not **Server mode** and not only on its own `GMG_…` network. To move it: join the grill's network, then app Settings, **WiFi Mode**. If the app has no WiFi Mode button, update the grill first: Settings, **Grill Update Software**, with the grill within about 20 feet of the router.
