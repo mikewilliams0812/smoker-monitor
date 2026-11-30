@@ -10,7 +10,7 @@ Open **Thermometers** on the site (the button next to Cook history, or `/thermom
 | ThermoWorks, one computer | Chrome extension in `extension/` | **Tested** | Backup. Reads the ThermoWorks web page. That computer must stay awake. |
 | ThermoWorks Smoke, RFX, Node | Same cloud key, if the device shows in ThermoWorks Cloud | Ready | Smoke needs the Smoke Gateway. |
 | Green Mountain Grills (Wi-Fi models) | A small helper on the home Wi-Fi asks the grill and sends to a Smoke Book address | Needs a helper. Reading **tested** on one grill (2017 Daniel Boone Wi-Fi) | Grill temp, food probe, set temp, on/off. See [Green Mountain Grills](#green-mountain-grills). |
-| PiFire | Sends to a Smoke Book address | Ready | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
+| PiFire | The link in `pi/` sends to a Smoke Book address | Built, tested against a pretend PiFire, not yet on a real grill | Grill temp, probes, set temp, mode, pellet level, and Smoker control. See [PiFire](#pifire). |
 | Bluetooth: Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER | A Bluetooth-to-Wi-Fi helper at home sends to a Smoke Book address | Needs a helper | See [Bluetooth thermometers](#bluetooth-thermometers). |
 | Anything else | Sends to a Smoke Book address | Ready | See [The address](#the-address). |
 | FireBoard | Sign in on the Thermometers page (the Connect box) | Ready | Every FireBoard on the account, with channel names. See [FireBoard](#fireboard). |
@@ -58,48 +58,17 @@ curl -X POST YOUR-ADDRESS -H "content-type: application/json" -d '{"probes":{"1"
 
 ## PiFire
 
-[PiFire](https://docs.pifire.io/) is an open-source pellet grill controller on a Raspberry Pi. It runs on the home network and has no login, so it should not be opened to the internet. Instead, the Pi sends its readings out.
+[PiFire](https://github.com/nebhead/PiFire) is an open-source pellet grill controller on a Raspberry Pi. It has no login, so never open it to the internet. Instead, a small program on the Pi (the link, in [`pi/`](pi/README.md)) sends readings out and brings changes back.
 
-**Not yet tested on a real PiFire.** The script follows the PiFire API as documented at https://docs.pifire.io/advanced. Check the field names against your PiFire version the first time.
+| | |
+|---|---|
+| You get | Grill probe and food probes as a thermometer. Mode, set temperature and pellet level. Changes made at the grill, in the cook log. |
+| Smoker control | Start, set temperature, Smoke, relight, prime, shut down: from the dashboard, the phone, or Claude. |
+| Tested | Against a pretend PiFire built from PiFire v1.10.10 source. **Not yet on a real grill.** |
 
-Save as `/home/pi/smokebook_push.py`, put your address in, and run it with `python3 smokebook_push.py` (or as a service):
+Setup: [`pi/README.md`](pi/README.md). In short: create a PiFire address on the Thermometers page, then on the Pi run `bash smoker-monitor/pi/install.sh` and paste the address.
 
-```python
-#!/usr/bin/env python3
-# Sends PiFire readings to Smoke Book once a minute. Uses only the Python standard library.
-import json, time, urllib.request
-
-ADDRESS = "PASTE-YOUR-SMOKE-BOOK-ADDRESS-HERE"
-PIFIRE = "http://localhost"   # PiFire's own web address on the Pi
-
-def get(path):
-    with urllib.request.urlopen(PIFIRE + path, timeout=10) as r:
-        return json.load(r)
-
-while True:
-    try:
-        d = get("/api/get/current")
-        cur = d.get("data", d)          # newer versions wrap the answer in "data"
-        cur = cur.get("current", cur)
-        probes = [{"channel": 1, "name": name, "value": temp} for name, temp in cur.get("P", {}).items()][:1]
-        for i, (name, temp) in enumerate(cur.get("F", {}).items()):
-            probes.append({"channel": i + 2, "name": name, "value": temp})
-        grill = {"setpoint": cur.get("PSP") or None}
-        try: grill["mode"] = get("/api/get/mode")["data"]["mode"]
-        except Exception: pass
-        try: grill["pellets"] = get("/api/get/hopper")["data"]["hopper"]
-        except Exception: pass
-        body = json.dumps({"name": "PiFire", "probes": probes, "grill": grill}).encode()
-        req = urllib.request.Request(ADDRESS, data=body, headers={"content-type": "application/json", "user-agent": "smokebook-pifire"})
-        urllib.request.urlopen(req, timeout=15).read()
-    except Exception as e:
-        print("Smoke Book push failed:", e)
-    time.sleep(60)
-```
-
-What you get: the grill probe and food probes as a thermometer, the set temperature logged on its own every time it changes, the mode, and the pellet level (PiFire supports a VL53L0X sensor in the hopper).
-
-Not built yet: controlling the grill from Smoke Book or Claude. The plan is for this same script to pick up commands on its once-a-minute call, limited to safe settings and logged in the cook.
+Read only: set `ALLOW_CONTROL=no` on the Pi.
 
 Hardware notes: PiFire drops into older pellet grills with AC parts (auger, fan, igniter) and a PT1000 grill probe. Newer Wi-Fi grills with DC parts need part swaps. See https://docs.pifire.io/hardware.
 

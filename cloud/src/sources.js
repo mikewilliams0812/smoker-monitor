@@ -40,6 +40,9 @@ async function deleteSource(env, id) {
   await kvSet(env, 'deviceHealth', health);
   const grill = await kvGet(env, 'grill', null);
   if (grill?.source_id === s.id) await kvSet(env, 'grill', null);
+  // Changes waiting for this grill go with it.
+  const book = await grillControlBook(env);
+  if (book.commands.some(c => c.source_id === s.id)) { book.commands = book.commands.filter(c => c.source_id !== s.id); await kvSet(env, 'grillControl', book); }
   await logEvent(env, `Thermometer address removed: ${s.label}`);
   return { ok: true };
 }
@@ -65,13 +68,30 @@ async function ingest(env, token, body) {
   if (!s) return { status: 404, error: 'Not found' };
   if (!body || typeof body !== 'object') return { status: 400, error: 'Send JSON, for example {"probes":{"1":231.5,"2":150}}' };
   const now = Date.now();
-  if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
-  const out = await ingestBody(env, s, body, now);
+  // A grill controller's report on changes it was handed (grillcontrol.js) is taken first and never skipped as "too soon":
+  // the link sends it right after acting, and the cook log must say what happened at the grill.
+  const results = Array.isArray(body.command_results) ? body.command_results : body.command_result && typeof body.command_result === 'object' ? [body.command_result] : [];
+  const landed = await grillResults(env, s, results, now);
+  const told = results.length > 0;
+  if (!told && s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
+  const out = await ingestBody(env, s, body, now, landed);
   if (out.status === 200) await env.DB.prepare('UPDATE sources SET last_seen=?, readings=readings+1 WHERE id=?').bind(now, s.id).run();
+  if (told) out.results_ok = true;
+  // Anything waiting for this grill rides back on the answer.
+  if (out.status === 200 && body.grill?.can_control === true) out.commands = await grillPickup(env, s, now);
+  // A set-temperature-only helper gets the one waiting change in the older, simpler shape.
+  else if (out.status === 200 && body.grill?.can_set === true) { const c = (await grillPickup(env, s, now)).find(x => x.action === 'set_temp'); if (c) out.command = { id: c.id, setpoint: c.temp, units: 'F' }; }
   return out;
 }
+// "Anything for me?" from a grill controller's link, between readings. Two small reads; it writes only when it hands something over.
+async function ingestCommands(env, token) {
+  if (!/^[0-9a-f]{48}$/.test(token || '')) return { status: 404, error: 'Not found' };
+  const s = await env.DB.prepare('SELECT id,label FROM sources WHERE token_hash=?').bind(await tokenHash(token)).first();
+  if (!s) return { status: 404, error: 'Not found' };
+  return { status: 200, ok: true, commands: await grillPickup(env, s) };
+}
 // One set of readings for a source that is already known: from its address, or from a connected account.
-async function ingestBody(env, s, body, now) {
+async function ingestBody(env, s, body, now, landed = false) {
   let ts = body.time == null ? now : typeof body.time === 'number' ? body.time : Date.parse(body.time);
   if (!Number.isFinite(ts) || ts > now + 60000 || ts < now - 10 * 60000) ts = now;
   const { vals, names, toF } = pushProbes(body);
@@ -102,7 +122,11 @@ async function ingestBody(env, s, body, now) {
     const grill = { source_id: s.id, label: s.label, at: ts,
       setpoint: Number.isFinite(sp) && sp >= 100 && sp <= 700 ? Math.round(sp) : null,
       mode: typeof g.mode === 'string' ? g.mode.trim().slice(0, 24) : null,
-      pellets: Number.isFinite(pellets) && pellets >= 0 && pellets <= 100 ? Math.round(pellets) : null };
+      pellets: Number.isFinite(pellets) && pellets >= 0 && pellets <= 100 ? Math.round(pellets) : null,
+      // A PiFire link says more: whether it takes changes, Smoke Plus, P-mode, outputs, an error (grillcontrol.js).
+      ...cleanGrillStatus(g, toF) };
+    // What changed at the grill itself goes in the cook log; a PiFire Error rings the phone.
+    if (grill.controller === 'pifire') { try { await grillWatch(env, prev?.source_id === s.id ? prev : null, grill, landed, now); } catch (e) { console.log('Grill watch failed', e); } }
     await kvSet(env, 'grill', grill);
     // A set temperature reported by the grill itself is logged like one the cook typed, once per change.
     if (grill.setpoint && grill.setpoint !== prev?.setpoint) {
@@ -119,9 +143,15 @@ async function withPushedDevices(env, devices) {
   if (!pushed.length) return devices.filter(d => !d.pushed);
   return [...devices.filter(d => !d.pushed), ...pushed];
 }
+// A read-only sender's grill is hidden after 15 minutes of silence. A controller's stays for a day, marked as not
+// reachable, because "the Pi went quiet, the grill is holding 225°" is exactly what the cook needs to see.
 async function grillState(env) {
   const g = await kvGet(env, 'grill', null);
-  return g && Date.now() - g.at < 15 * 60000 ? { ...g, minutes_old: Math.round((Date.now() - g.at) / 60000) } : null;
+  if (!g) return null;
+  const age = Date.now() - g.at;
+  if (age >= (g.can_control ? 864e5 : 15 * 60000)) return null;
+  const { hot_alarm_at, ...rest } = g;
+  return { ...rest, minutes_old: Math.round(age / 60000), control: await grillControlView(env, g) };
 }
 // Everything the Thermometers page needs. Never includes a token.
 async function thermometerOverview(env) {
