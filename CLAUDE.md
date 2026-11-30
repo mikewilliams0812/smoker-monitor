@@ -1,6 +1,7 @@
 # Notes for Claude working in this repo
 
-- Read ARCHITECTURE.md first. It maps every piece and where it lives.
+- Read HANDBOOK.md first (how and why it all works, deploys, rules), then ARCHITECTURE.md (the map of every piece and where it lives).
+- HANDBOOK RULE: every change to the app updates HANDBOOK.md, ARCHITECTURE.md and the in-code "why" notes in the same PR. A PR without them is not done.
 - `worker.js` is generated. Edit `cloud/src/*` or `shared/monitor.js`, then run `node cloud/build.mjs`.
 - Keep `extension/monitor.js` identical to `shared/monitor.js` (copy after every change).
 - Test offline before pushing: `cd cloud && npm i better-sqlite3 jsdom && node test.mjs`, then `node cloud/backdate.test.mjs`, `node cloud/phase2.test.mjs` `node cloud/setpoints.test.mjs` `node cloud/devices.test.mjs` `node cloud/alarms.test.mjs` `node cloud/sources.test.mjs` `node cloud/phone.test.mjs` `node cloud/reads.test.mjs` `node cloud/smokers.test.mjs` `node cloud/replay.test.mjs` `node cloud/connect.test.mjs` `node cloud/recipes.test.mjs` `node cloud/access.test.mjs` `node cloud/info.test.mjs` and `node cloud/bridge.test.mjs` (separate processes).

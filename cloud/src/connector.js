@@ -1,3 +1,6 @@
+// Connector tools for cooks, pieces, questions, smokers and reports (the base live tools are TOOLS in server.js).
+// Each entry is [name, description, properties, required]. The description is what Claude reads to pick a tool,
+// so say when to use it, not only what it does. query_db is read-only on purpose: reports must never touch settings or secrets.
 const objectSchema=properties=>({type:'object',properties});
 const stringArg={type:'string'}, integerArg={type:'integer'};
 const EXTRA_TOOLS=[

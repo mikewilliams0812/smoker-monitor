@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.22 — Handbook for AIs
+- **New `HANDBOOK.md`**: how Smoke Book works and why, written for the next AI. Ground rules, the minute job step by step, alarms and Pushover, every table and `kv` key, the connector tools, the locks (PIN, public page, private links), the bridge, replay, info bubbles, how deploys and rollbacks are really done, PiFire as planned (not built), and common traps. Why: any AI should be able to maintain the app without re-learning it from the code.
+- **The handbook rule**: every app change updates HANDBOOK.md, ARCHITECTURE.md and the in-code "why" notes in the same PR. Added to CLAUDE.md and ARCHITECTURE.md.
+- **"Why" notes in code** where they were missing: the tops of `connector.js`, `cooks.js`, `estimate.js`, `pieces.js`, `health.js` and `build.mjs`, and beside `tick`, `evaluate`, `pinOk` and the connector in `server.js`. Comments only; nothing the app does changed.
+
 ## 9.21 — Phone alarms that wake you up
 - **Every Pushover alarm is now an emergency alarm**, meat-probe alarms included: it repeats every 30 seconds until you tap Acknowledge (was every 60 seconds for pit alarms; meat alarms rang once). Why: during setup the owner found a one-time alert "would not wake me up".
 - **Test alarm sends the same emergency alarm** (stops repeating after 5 minutes), so the test proves what a real alarm will sound like. Why: the old test was a single high-priority push and played quietly.
