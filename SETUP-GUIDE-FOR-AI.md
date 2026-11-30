@@ -107,6 +107,12 @@ The ThermoWorks app can fail to alert, and this is what fixes that. Plan on 15 m
     - Plays but quiet: Critical Alerts volume (step 10) or the default sound is not smoke_alarm.
     - Nothing arrives: check the keys in step 5 and that the e-mail was verified.
 
+**Silencing alarms from the phone (no Smoke Book needed):**
+- **Stop one alarm:** open the Pushover alert and tap **Acknowledge**. It stops repeating right away.
+- **Let alarms follow the silent switch for a while:** in the Pushover app, open **Settings** and turn off **Critical Alerts** (for high-priority and emergency-priority). Alarms still arrive, they just don't ring through silent. Turn it back on before the next cook.
+- **Stop all Pushover alerts:** iPhone **Settings** › **Notifications** › **Pushover** › turn off **Allow Notifications**.
+- To mute alarms for a whole cook at the source, use **Turn off alarms** in Smoke Book instead.
+
 **How alarms behave:** every smoker alarm (pit too hot or too cold, fire dying, meat probe) is sent as a Pushover *emergency* alarm: it rings through silent and Sleep focus and repeats every 30 seconds until acknowledged, for up to an hour. "Back in range" messages are normal notifications, and the hourly check-in is silent.
 
 **Free backup alerts (optional):** install the **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347) or [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)) and subscribe to a topic name they make up, for example `smoker-` plus random characters. In Cloudflare, add a plain-text variable `NTFY_TOPIC` with that same name.

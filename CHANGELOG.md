@@ -1,5 +1,8 @@
 # Changelog
 
+## 9.22 — Setup guide: how to silence alarms from the phone
+- B4 now says how to stop one alarm (Acknowledge), how to let alarms follow the silent switch (turn off Critical Alerts in the Pushover app) and how to stop all Pushover alerts. Why: the owner asked for it to be in the guide for family.
+
 ## 9.21 — Phone alarms that wake you up
 - **Every Pushover alarm is now an emergency alarm**, meat-probe alarms included: it repeats every 30 seconds until you tap Acknowledge (was every 60 seconds for pit alarms; meat alarms rang once). Why: during setup the owner found a one-time alert "would not wake me up".
 - **Test alarm sends the same emergency alarm** (stops repeating after 5 minutes), so the test proves what a real alarm will sound like. Why: the old test was a single high-priority push and played quietly.
