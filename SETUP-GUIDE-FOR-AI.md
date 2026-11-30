@@ -101,7 +101,7 @@ The ThermoWorks app can fail to alert, and this is what fixes that. Plan on 15 m
     - On Android, turn on the equivalent "override Do Not Disturb" option instead.
 
 **Test it properly**
-11. Put the phone on silent, **close the Pushover app and lock the phone** (iPhone does not pop up an alert for the app you are looking at), and stop any music playing to an AirPlay or Bluetooth speaker (that can steal or soften the sound).
+11. Put the phone on silent, **close the Pushover app and lock the phone** (iPhone does not pop up an alert for the app you are looking at), and run it once with music playing too. On the owner's iPhone the alarm came through loud over music (tested 2026-11-29). If music is going to an AirPlay or Bluetooth speaker and the alarm sounds soft, test again with that stopped.
 12. On the website, click **Test alarm**. It should be loud enough to wake you, show CRITICAL, and repeat every 30 seconds until you open it and tap **Acknowledge** (a test gives up after 5 minutes).
     - Only vibrates: Critical Alerts is off (step 9 or 10).
     - Plays but quiet: Critical Alerts volume (step 10) or the default sound is not smoke_alarm.
