@@ -13,8 +13,8 @@ Open **Thermometers** on the site (the button next to Cook history, or `/thermom
 | PiFire | Sends to a Smoke Book address | Ready | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
 | Bluetooth: Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER | A Bluetooth-to-Wi-Fi helper at home sends to a Smoke Book address | Needs a helper | See [Bluetooth thermometers](#bluetooth-thermometers). |
 | Anything else | Sends to a Smoke Book address | Ready | See [The address](#the-address). |
-| FireBoard | FireBoard Cloud API | Not built yet | See [FireBoard](#fireboard). |
-| MEATER (cloud) | MEATER Cloud REST API | Not built yet | See [MEATER](#meater). |
+| FireBoard | Sign in on the Thermometers page (the Connect box) | Ready | Every FireBoard on the account, with channel names. See [FireBoard](#fireboard). |
+| MEATER (cloud) | Sign in on the Thermometers page (the Connect box) | Ready | Works while the MEATER app or Block is online. See [MEATER](#meater). |
 | Traeger WiFIRE | Unofficial Traeger cloud route | Not built yet | See [Traeger WiFIRE](#traeger-wifire). |
 | Inkbird IBBQ-4T (Wi-Fi) | Tuya cloud, community workaround only | Hard | No official route. |
 | Typhur Sync | None | Not possible | Typhur said in January 2026 it has no plans to open device data and had a community reader taken down. |
@@ -357,13 +357,37 @@ automation:
       - service: rest_command.smoke_book_push
 ```
 
+## The Connect box
+
+Brands with their own cloud account are connected on the Thermometers page: open the brand, type a name, the account email and password, and tap **Connect**. No trip to Cloudflare and no Claude.
+
+- **One-time setup.** In Cloudflare, add a secret named `VAULT_KEY` to the Worker (any random phrase, 16 characters or more). It is the lock for saved sign-ins. Until it is set, the page shows these steps instead of the form.
+- **What is kept.** The password is used for one sign-in and thrown away. The sign-in token the brand hands back is stored encrypted (AES-GCM, key from `VAULT_KEY`) in the `connections` table. It is never sent to a browser, the log or Claude. The email is not stored.
+- **Changing `VAULT_KEY`** makes saved sign-ins unreadable. Remove each account and connect again.
+- **Reading.** Once a minute. After any failure a connection rests for five minutes. The account shows under **Accounts** with when it was last checked, or what went wrong in plain words.
+- **Removing** an account deletes its token and its thermometers. A thermometer used by a piece in the running cook must be moved first.
+- Up to 4 accounts. Each carries up to 4 devices.
+- If `ADMIN_PIN` is set, connecting and removing ask for the PIN, like every other change.
+
 ## FireBoard
 
-Documented cloud API: https://docs.fireboard.io/app/api.html. Sign-in returns a token; `devices/<UUID>/temps.json` gives live temperatures and sessions give chart data, including fan drive. Limit: 17 calls per 5 minutes per IP address, and every call needs a `User-Agent`. A direct connection (like ThermoWorks, with a `FIREBOARD_TOKEN` secret) is a small job. It is not built because there is no FireBoard here to test with.
+Documented cloud API: https://docs.fireboard.io/app/api.html. Connected through [the Connect box](#the-connect-box). **Not yet tested on a real FireBoard.**
+
+- Sign-in: `POST https://fireboard.io/api/rest-auth/login/` returns a token. Reading: `GET https://fireboard.io/api/v1/devices.json` once a minute.
+- Each FireBoard is its own thermometer. Channel numbers and labels come across. Channels set to Celsius are converted.
+- FireBoard only lists readings under a minute old, so a FireBoard that is off simply goes Idle.
+- Limit: 17 calls per 5 minutes per IP address, and every call needs a `User-Agent`. One call a minute stays under it. Cloudflare shares addresses between sites, so if FireBoard ever blocks a shared address the account will show "asked Smoke Book to slow down"; it tries again on its own.
+- The field names inside `latest_temps` (`channel`, `temp`, `degreetype`) are not written down in FireBoard's guide. They follow what the API returns in community projects. Check them on the first real connection.
+- Not read yet: fan drive, sessions.
 
 ## MEATER
 
-Beta cloud API: https://github.com/apption-labs/meater-cloud-public-rest-api. Email and password return a token; `GET /devices` gives internal and ambient temperature (Celsius), target, and time remaining. Recommended 2 calls a minute, maximum 60. The MEATER app or Block must be online and connected to MEATER Cloud. MEATER does not support the API. A direct connection is a small job, not built because there is no MEATER here to test with.
+Beta cloud API: https://github.com/apption-labs/meater-cloud-public-rest-api. Connected through [the Connect box](#the-connect-box). **Not yet tested on a real MEATER.** MEATER does not support the API.
+
+- Sign-in: `POST https://public-api.cloud.meater.com/v1/login` returns a token that does not expire but can be reset. Reading: `GET /v1/devices` once a minute (MEATER recommends at most 2 a minute).
+- Each probe is its own thermometer: channel 1 is ambient, channel 2 is the meat. Celsius is converted. A probe is named after its MEATER cook when one is set up.
+- A probe only reports while the MEATER app or a MEATER Block is connected to it and to MEATER Cloud, and only after it has finished one cook on MEATER Cloud. A probe not updated in 5 minutes is left out, so it goes Idle here instead of showing an old number.
+- Not read yet: MEATER's own target and time remaining.
 
 ## Traeger WiFIRE
 

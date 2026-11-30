@@ -39,7 +39,7 @@ ThermoWorks Cloud (cloud.thermoworks.com)
 | Website + alarms | Cloudflare › Workers & Pages › `smoker-monitor` | URL: `smoker-monitor.<subdomain>.workers.dev` |
 | Database | Cloudflare › D1 › `smoker-db`, bound to the Worker as `DB` | Tables are created by the code on first run |
 | Schedule | Worker › Settings › Trigger events › cron, every minute | This is what makes it run with no browser open |
-| Secrets | Worker › Settings › Variables and secrets | `TW_API_KEY`, `MCP_TOKEN`, `PUSHOVER_USER`, `PUSHOVER_TOKEN`, optional `ADMIN_PIN` |
+| Secrets | Worker › Settings › Variables and secrets | `TW_API_KEY`, `MCP_TOKEN`, `PUSHOVER_USER`, `PUSHOVER_TOKEN`, optional `ADMIN_PIN`, optional `VAULT_KEY` (locks sign-ins saved by the Connect box) |
 | Plain settings | Same page | `NTFY_TOPIC`, `TIMEZONE` (default America/Chicago), optional `DEVICE_ID` (preferred legacy dashboard device) |
 | ThermoWorks API key | cloud.thermoworks.com › Account Settings › Integrations | Read-only access to each selected thermometer |
 | Chrome extension | `extension/` (loaded unpacked in `chrome://extensions`) | Backup. Needs the computer awake |
@@ -124,7 +124,7 @@ The minute job fetches the device list once. Each channel has a telemetry timest
 
 **Estimates.** At each new sample, use the lowest assigned probe. The 30-minute rate must stay below 3°F/hr in the 145–180°F band for thirty minutes to enter a stall. A rate above 6°F/hr for twenty minutes ends it. Fresh history is required after a data gap. Outside the stall, use the greater of the 30-minute and two-hour rates and a ±20% window. During the stall, subtract elapsed time from the cut’s typical range, then add post-stall time. There is no single best guess during a stall. Fresh, working probes supply the piece temperature. The estimate pauses when every assigned probe is missing or stale. A pull-by time is the planned eating time minus the piece’s planned rest.
 
-**Dashboard.** The root route serves Simple and Advanced views. Appearance can follow the system or use a saved light/dark choice. The full log at `/log` shares filter preferences with the dashboard. `/cooks` lists cooks and opens historical device/channel traces with their notes and events.
+**Dashboard.** The root route serves one dashboard view (Simple and Advanced were removed in 9.8). The cook log and the smoker heat setting are dropdowns (`details[data-keep]`, state `st.logOpen` / `st.heatOpen`). Appearance can follow the system or use a saved light/dark choice. The full log at `/log` shares filter preferences with the dashboard. `/cooks` lists cooks and opens historical device/channel traces with their notes and events.
 
 **Connector.** The existing tools remain available. The added tools are `list_cooks`, `get_cook`, `start_cook`, `end_cook`, `set_pieces`, `get_settings`, `get_estimates` and `query_db`. The report tool accepts a restricted read-only subset of SELECT/WITH, allows common reporting functions, excludes internal settings and returns at most 2,000 rows. The settings tool returns phone-channel availability. Both cook-detail entry points accept `every_minutes`. The connector defaults to five minutes and the HTTP endpoint to one minute. Each interval keeps the first reading and the first sample for each device/channel. The shared 3,000-row budget includes the cook, pieces, probe assignments, stalls, notes, events and telemetry. Metadata and log entries take priority, followed by chronological telemetry. A truncated response includes `capped: true` and a message.
 
@@ -194,6 +194,17 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Not built yet: direct FireBoard and MEATER connections, set-temp changes in the PiFire script, turning a grill on or off, probe names from senders on the dashboard, channels 5 to 8 on the dashboard.
 - Tests: `node cloud/sources.test.mjs` (separate process).
 
+## The Connect box (brand accounts)
+
+`cloud/src/connect.js`. A brand with its own cloud (MEATER, FireBoard) is signed in to from the Thermometers page.
+
+- `POST /api/connections {brand,label,email,password}` signs in once (`connectLogin`), makes a `sources` row for the account, and stores the token in `connections.secret`, encrypted with AES-GCM under a key made from the `VAULT_KEY` secret. The password and email are not stored.
+- `pollConnections` runs at the top of the every-minute `tick`. `connectRead` turns the brand's answer into the same body a pushed thermometer sends, and `ingestBody` (in `sources.js`) does the rest. So probes, tabs, pieces and alarms need no brand code.
+- A failure is written to `connections.last_error` in plain words and the connection rests five minutes. It never stops the rest of the tick.
+- Removing the source (`/api/sources/delete`) removes the connection row.
+- To add a brand: one entry in `CONNECT_BRANDS` and `SOURCE_KINDS`, a branch in `connectLogin` and `connectRead`, a catalog entry in `thermometers.html`, a section in THERMOMETERS.md, and a case in `cloud/connect.test.mjs`.
+- Never return `connections.secret` from any route or tool.
+
 ## Phone view
 
 - `cloud/src/phone.html` is a second, self-contained page at `/phone`. It reads the same `/api/state` and posts to the same `/api/*` routes as the dashboard. It does not use `shared/monitor.js`, so the desktop dashboard is untouched.
@@ -212,6 +223,16 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - Tests: `node cloud/phone.test.mjs`.
 
 
+## Database reads (the free daily limit)
+
+Cloudflare's free database allows 5 million rows read and 100,000 rows written a day. Three things keep a cook day far under that:
+
+- **Graph history** goes through `liveRows` (`cloud/src/server.js`): a worker remembers what it read and asks only for the newest few minutes.
+- **Notes and alarm history** go through `revRows`: triggers bump `rev/notes` and `rev/events` in `kv` on every insert, update and delete, and a refresh reuses its list while the number is unchanged. Write to those tables any way you like; the triggers catch it.
+- **A fresh worker reads everything once.** The live site starts a fresh worker about 26 times an hour, so "read once" still happens often. Keep full reads bounded by the cook or a time window.
+
+`node cloud/reads.sim.mjs` estimates a whole cook day by cause (`TOP=10` lists the biggest queries; `HOURS`, `DEVICES`, `SCREENS`, `EVENTS`, `COLD` change the day). Run it after changing anything that runs on every refresh or every minute.
+
 ## Smokers
 
 `cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
@@ -222,12 +243,76 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
 - The phone view does not show this yet. When it does, it gets its own tile.
 
+## Past cook replay
+
+A finished cook is shown by the same code that shows a live one. Nothing has a separate "report" layout.
+
+- **Addresses.** Desktop `/?cook=ID`. Phone `/phone?cook=ID`, or tap a cook in Past cooks. The narrow-screen redirect keeps `cook=`.
+- **One fetch.** `GET /api/replay/:id` (`replayData` in `cloud/src/cooks.js`) returns the whole cook: readings thinned to `REPLAY_MAX` (4,000), pieces and their probes (current and past), notes, events, setpoints, settings, device labels, the smoker and cut profiles. After that, scrubbing reads nothing from the database.
+- **The engine.** `cloud/src/replay.js` is `window.SmokeReplay`. `load(id)` fetches the cook, `seek(t)` moves the clock, and `state()` returns an object shaped like `/api/state` as it would have been at that time, plus `replay:{at,start,end,id}`. `marks()` lists the timeline markers and `jump(±1)` moves between them.
+- **One copy of the math.** `cloud/build.mjs` cuts the pure functions out of `estimate.js` (up to `// End pure estimate.`), `phase2.js` (plan back, up to `// End plan back.`) and `setpoints.js`, and pastes them into the engine at `/* REPLAY_PURE */`. Keep those functions free of `env` and the database, and keep the markers.
+- **The clock.** In `shared/monitor.js` and `cloud/src/phone.html`, `clock()` returns the replay time in a replay and `Date.now()` otherwise. Anything that draws "now" must use `clock()`.
+- **Read only, with five saves.** In a replay the readings and the cook itself never change. Only these go to the server: `POST /api/notes` (with `t`, the moment shown), `POST /api/cooks/after`, `POST /api/pieces/seasoning` (the Seasoning card on Overview), and `POST /api/recipes/from-cook` and `/api/recipes/link` (the Recipe section's Build and Update buttons, which then open the cookbook). None are offered on a shared cook (`SH`).
+- **Swapped probes.** A piece's line and estimate use every probe it had (`probes` and `past_probes`). An earlier probe counts until its replacement first reads, or until another piece that holds that channel now went on (`pastEnd` in `replay.js`). There is no polling, no siren, no saved stall state and no saved graph range. Live-only controls (alarms, setpoint, wrap, pull, rename) are hidden.
+- **After the cook.** `cooks.next_time`, `cooks.review`, `cooks.review_at`. `saveAfterCook` saves stars, outcome and next time. The `save_cook_review` connector tool saves the review, shown as "AI review".
+- **Three sections.** A past cook has a back arrow to `/cooks` and a menu bar (`rpTabs`, state `st.rpTab` on the desktop and `U.rpTab` on the phone): **Overview** (`overviewPage` / `rpOverview`: the key numbers from `SmokeReplay.facts()`, one graph of the pit and every piece from `SmokeReplay.lines()` with key moments folded under it, then My review and the AI review), **Replay** (the live dashboard or tiles at the moment on the slim timeline) and **Recipe** (`recipePage` / `rpRecipe`; the buttons wait on the cookbook). Only Replay runs the live drawing code. The desktop Overview graph reads its lines under the pointer by editing the page in place (`wireOver`), never by a full redraw, and labels the closest line at the point. On the phone these are sections of the past cook, not home tiles.
+- **Tests.** `node cloud/replay.test.mjs`.
+
+### Somebody else's cook in the same view
+The replay engine can load a cook from three places (`SmokeReplay.load`): this site's log (`/api/replay/12`), a friend's site (`f<friend>-<uid>`, through `/api/feed/replay`, which makes one signed call to `/bridge/v1/replay/<uid>` on the owner's site) and this site's public copy (`p-<uid>`, `/api/public/replay/<uid>`). The last two come back with a `shared` object (`{kind, name, back, home}`), and the dashboard and phone read it as `SH`: no note bar, no saves, the owner's review shown read only, and for `kind: 'public'` no app menu. `sharedReplay` in `cloud/src/bridge.js` builds the body (format 2): ids renumbered, device ids replaced, settings cut down; the public copy also drops notes, the log and the AI review. `cleanReplay` rebuilds whatever another site sent before a page draws it. The Friends page opens full by default and remembers "Simple view" per device (`sb_cookview`); the public page opens the short summary first.
+
+### Sharing one cook or recipe
+The Share page lives in `cloud/src/feed.html` (`sharePage`, `#share-cook-<id>` / `#share-recipe-<id>`), fed by `GET /api/share` (`shareState` in `cloud/src/bridge.js`). Three ways out: Friends (the existing visibility), a public link (`/public#c-<uid>` or `#r-<uid>`; for cooks `cook_shares.detail` switches notes and the AI review on for the public copy) and a private link with a PIN (`share_links`: `createShareLink`, `removeShareLink`, `openShareLink`). A visitor's page reads a private link only through `POST /api/public/share` with the token and PIN; `view: 'replay'` returns the whole cook for the Past Cook view (`s-<token>` in `SmokeReplay.load`). The gate lets `/?cook=s-<token>` through the same way as `p-<uid>`.
+
+## Cookbook
+
+`cloud/src/recipes.js` and the page `cloud/src/cookbook.html` (`/cookbook`, with `#recipe-ID`, `#recipe-ID-vN`, `#edit-ID`, `#new`).
+
+- **Cook, recipe, version.** A cook is what happened and is never changed by the cookbook. A recipe is how to do it again. A version is the recipe after a change, with a line on what changed.
+- **Tables.** `recipes` (one row each: title, who can see it, current version, a small `card` JSON the list shows, a random `uid`), `recipe_versions` (the full body per version), `recipe_tags` (kind + tag, rebuilt on every save), `recipe_cooks` (cook → recipe and version), `recipe_photos` (one shrunk photo as base64).
+- **The body** is one JSON object, `format: 1` (`cleanRecipe()` is the only way in). It is also what sharing between sites will send, so it never holds a device, a key or a dial setting. Step temperatures are real cooking temperatures.
+- **Dial hints** are worked out when a recipe is read (`dialFor()` on the smoker in use), never stored.
+- **Tags** come from the body (`recipeCard()`, `recipeTagRows()`): method, protein, cut, cooker, length, plus the cook's own.
+- **Drafting** (`draftFromCook()`) is plain math on the cook record. No AI calls.
+- **Routes.** `GET /api/recipes`, `GET /api/recipes/ID[?version=N]`, `GET /recipe-photo/UID`; `POST /api/recipes` (create or new version), `/api/recipes/from-cook`, `/link`, `/visibility`, `/photo`, `/cook`, `/delete`, `/profile`. Connector tools: `list_recipes`, `get_recipe`, `recipe_from_cook`, `save_recipe`, `cook_recipe`.
+- **Reads.** The list is one row per recipe plus one grouped count. Photos are read only when the picture is asked for, and are cached by the browser.
+- Tests: `node cloud/recipes.test.mjs`.
+
+### Seasoning
+A recipe body has `seasoning`: `{rub, binder, brine, injection, spritz, sauce, when, notes}`, all optional text. A piece carries the same things in its own columns (`rub`, `binder`, `brine`, `injection`, `spritz`, `sauce`, `seasoned_when`); `PIECE_SEASONING` in `recipes.js` maps between them. `POST /api/pieces/seasoning {id, seasoning}` writes them on any cook, running or finished. `draftFromCook` copies piece seasoning into the recipe and `cookRecipe` copies it back onto a new cook.
+
+## Public page and the device lock
+
+`cloud/src/access.js` and the page `cloud/src/public.html` (`/public`; it borrows the cookbook's styles at build time).
+
+- **Switch.** `kv` key `access` = `{public: bool}`. Off by default. `POST /api/access {public}` (PIN needed). It refuses to turn on without `ADMIN_PIN`.
+- **Gate.** `accessGate()` runs first on every request. With the switch on, a request with no remembered device and no `x-pin` header gets: the public page at `/`, a redirect to `/` for app pages (`ACCESS_PAGES`), and `401 {locked:true}` for everything else. Always open: `/public`, `/api/public*`, `/api/unlock`, `/api/lock`, `/recipe-photo/<uid>`, the icons and manifest, `/ingest/<token>`, `/mcp/<token>`.
+- **Remembered device.** `POST /api/unlock {pin}` sets cookie `sb_dev` = random id + HMAC-SHA-256 of it. The key is a random secret (`kv` `deviceSecret`) joined with the PIN, so a new PIN signs everyone out. `deviceOk()` also stands in for the PIN header on POSTs. `POST /api/lock` forgets this device.
+- **Wrong tries.** `kv` `unlockTries` = `{n, level, until}`. Five wrong in a row start a wait from `UNLOCK_WAITS`.
+- **What a visitor can read.** `GET /api/public` (public recipe cards, by `uid`, no ids) and `GET /api/public/recipes/<uid>` (the recipe body, cook titles and dates, and a thinned temperature graph). No dial settings, devices or notes.
+- **Reads.** The switch and secret are cached per database for a minute, so the gate adds no reads to most requests.
+- Tests: `node cloud/access.test.mjs`.
+
+## Friends and the bridge
+Separate Smoke Book sites share through `cloud/src/bridge.js`. There is no hub.
+- **Tables:** `friends` (pairing id, name, address, shared key, status, badge, plus the friend's photo id and profile as of the last Refresh), `feed_items` (friends' posts as of the last Refresh, each with its thread as last seen), `likes` and `comments` (smoke rings and comments on this site's own posts; `friend_id` 0 is the owner), `cook_shares` (which cooks are shared, and the small card graph `spark`), `ideas`, `profile_photo` (one row).
+- **Connecting:** `POST /api/friends/invite` makes a code: `sb1.` plus the site address, the owner's name, a pairing id and a fresh key. The other site's `POST /api/friends/accept` calls `/bridge/v1/accept` on the first site, signed with that key. Codes work once, for 7 days.
+- **Signed requests:** headers `x-sb-pair`, `x-sb-time`, `x-sb-sign` (HMAC-SHA-256 of method, path, time and body). More than 5 minutes old is refused.
+- **What a friend's site may ask** (`/bridge/v1/...`): `feed` (the profile and everything marked Friends or Public, each post with its thread as that friend sees it), `recipe/<uid>`, `cook/<uid>`, `like`, `comment`, `comment/delete`, `ping`. Nothing else, and never anything private.
+- **Where a thread lives:** on the site that owns the post, and nowhere else. A friend's smoke ring or comment is one signed call to that site, which answers with the whole thread. So two friends of the owner see each other's comments there without being connected: they get a name and a photo address, never the other site's address or key. Replies are one level deep (`commentParent`). The owner can delete any comment on their post; a friend only their own.
+- **When this site calls out:** Refresh (`/api/feed/refresh`, one call per friend), opening an item (`/api/feed/item`), a smoke ring (`/api/feed/like`), a comment, reply or delete (`/api/feed/comment`, `/api/feed/comment/delete`), saving a recipe (`/api/feed/save`), one `ping` per friend when something is first shared, and one `ping` to the other people in a thread when a comment lands on it (`pingThread`). A ping only lights a badge.
+- **Profile:** name, bio, place and cooker live in the `cookbook` setting (`saveProfile`, `myProfile`, `/api/profile`). The photo is cropped and shrunk in the browser, stored in `profile_photo`, and served at `/profile-photo/<uid>` to anyone with the address (that is how a friend's page shows it). The stats board (`profileStats`) is counted from `cooks`, `pieces` and `recipes`; nothing is typed in. Friends get it with Refresh. The public page shows it only while "Show my numbers on my public page" is on.
+- **The page:** `cloud/src/feed.html` at `/feed`, three tabs: Feed (posts from friends and your own, newest first), You (`#you`, profile, stats board, share a cook, ideas, your posts; `#edit` to change it) and People (`#people`, leaderboard, friends, invites; `#person-<id>` for one friend). It reads `/api/feed`, which only reads this site's own database. Taps are handled by one listener each for click, submit and change. `#post` is where a cook gets its Private / Friends / Public switch and ideas are written. Default faces are `guySvg` (three guys, `avatar` 1 to 3, sent with the profile and with every ring and comment). A cook that ends is shared with friends by `autoShareCook` unless the profile's `share_cooks` is `private`.
+- **The badge:** `friendsBadge` in `/api/state`, remembered in memory for five minutes.
+- **Format:** bodies are format 1 (the recipe body in `recipes.js`, the cook in `sharedCook`). Other people's copies may run older code, so add fields rather than change them, and bump the number for anything that breaks.
+- **Same Cloudflare account:** two Workers on one account cannot call each other over workers.dev. Each person's site is on their own account, so this only matters for testing.
+
 ## Desktop layout
 
 The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) it draws inside a frame:
 
 - **Left menu**: `smokeShellNav()` and `SMOKE_SHELL_CSS` sit in the "Appearance" block at the top of `shared/monitor.js`. `cloud/build.mjs` copies that block into the cook log, history and thermometers pages, and each calls `mountSmokeShell('<name>')`. One menu, every page. Phones skip it.
-- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch, Simple or Advanced).
+- **Top bar and tools row**: `shellTop()` (cook name, Questions, Pieces, Edit cook, End cook) and `shellTools()` (note box, alarm switch).
 - **Settings page**: `settingsPage()`, shown when the address ends in `#settings`. It reuses `alarmsPanel(true)`, `phoneSettings(true)` and `limits(n, true)`, the same functions the old fold-out panels used.
 - **Styles**: everything for the frame is scoped to `#bm[data-shell]`, so the extension overlay keeps its plain look.
 - **Motion**: `animNext` is true only for the first draw after the page loads. `render()` sets `data-anim` for that one draw. Clicks and the timed refresh never set it. Hover effects stay.
@@ -237,3 +322,15 @@ The desktop dashboard is still `shared/monitor.js`. On the website (cloud mode) 
 - **Icons**: `SMOKE_ICONS` are line icons drawn to match Lucide (24 grid, round ends). Standard icons should come from Lucide; custom ones (meats, wrap, grill) are being drawn to match.
 
 Rule: the desktop has no tiles. New features go in the menu, the Settings page or the side panel.
+
+## Info bubbles
+
+`cloud/src/info.js`. The small "i" beside a heading, and the bubble it opens.
+
+- **One list.** `INFO` maps a key to `[title, text]`. Keep a text to two to four short sentences (the test allows 60 to 260 characters), in plain words, and say why it matters for the cook, not only what the button does.
+- **Drawing one.** `smokeInfo('key')` returns the button's HTML, or nothing for an unknown key. The dashboard and the phone use the short form `ii('key')`, which also returns nothing in the Chrome extension (the extension has no bubbles).
+- **In every page.** `cloud/build.mjs` pastes the file after the appearance block (`/* APPEARANCE */`) and at `/* INFO */` in the phone and public pages, and adds it as its own script on the dashboard page.
+- **One listener.** The file listens on `window` in the capture phase, so a tap on an "i" opens the bubble and goes no further. That is what lets an "i" sit inside a probe card, a `summary`, a `label` or a phone sheet. The bubble is one element at the end of `body` (inside the `dialog` when the "i" is in one), placed next to the button and kept on screen.
+- **Hiding them.** `smokeInfo.show(false)` sets `localStorage sb_info` to `off` and puts `sb-noinfo` on `<html>`. The switches are in the desktop Settings page (Look) and the phone Settings list.
+- **Where they go.** Section headings, sheet titles and a few labels. Not on home tiles or probe cards. A new feature gets one bubble at its heading, with the words added to `INFO`.
+- Tests: `node cloud/info.test.mjs` (every key used has words, every bubble is used, every page carries the code, a tap opens one bubble and does not reach the card or fold around it).

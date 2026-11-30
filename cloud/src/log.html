@@ -40,6 +40,7 @@ ol{border-radius:18px;overflow:hidden}li{transition:background .12s}li:hover{bac
 /* APPEARANCE */
 smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
 mountSmokeShell('log');
+document.querySelector('h1').insertAdjacentHTML('beforeend',smokeInfo('cookLog'));
 /* SHARED_LOG_FILTERS */
 let data = null, match=()=>true;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

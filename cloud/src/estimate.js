@@ -41,6 +41,7 @@ function finishEstimate(p,cook,s,history,now){
   }
   return result;
 }
+// End pure estimate. (Everything above also runs in the browser, to replay a past cook.)
 async function updateEstimates(env,cook,devices){
   if(!cook)return;
   const profiles=await cutProfiles(env);

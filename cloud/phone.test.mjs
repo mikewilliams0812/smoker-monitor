@@ -28,7 +28,7 @@ for(let i=0;i<3;i++){now+=60000;await tick();}
 const page=await (await call('/phone')).text();
 assert.match(page,/Press and hold a tile to rearrange/);
 const classic=await (await call('/')).text();
-assert.match(classic,/location\.replace\('\/phone'\)/);assert.match(classic,/sb_view/);assert.match(classic,/Phone view/);
+assert.match(classic,/location\.replace\('\/phone'/);assert.match(classic,/sb_view/);assert.match(classic,/Phone view/);
 
 // No layout yet.
 let s=await (await call('/api/state?since=0')).json();
