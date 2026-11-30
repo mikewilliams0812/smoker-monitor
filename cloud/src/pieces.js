@@ -1,5 +1,8 @@
 // Cut names (the cut_profiles table holds the editable defaults; these are the fallback rest times).
 const REST = {brisket:120,'pork butt':60,'pork belly':30,'beef ribs':60,ribs:15,'baby back ribs':15,chicken:15,'chicken thighs':10,'turkey breast':20,'chuck roast':60,'round roast':20,'tri-tip':15,other:null};
+// Pieces: each piece of meat in a cook and the probes in it. A probe can sit in only one piece at a time,
+// and a pulled piece's probes can move to another piece (on_at / pulled_at bound what each piece reads).
+// (Keep the two lines at the top of this file first: cloud/recipes.test.mjs reads them.)
 const PIECE_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS pieces(id INTEGER PRIMARY KEY,cook_id INTEGER NOT NULL,name TEXT NOT NULL,cut TEXT NOT NULL,weight_lb REAL,thickness_in REAL,target REAL NOT NULL DEFAULT 203,probe_tender_start REAL NOT NULL DEFAULT 195,wrap_plan TEXT,notes TEXT,planned_rest INTEGER)',
   'CREATE TABLE IF NOT EXISTS piece_probes(piece_id INTEGER NOT NULL,device_id TEXT NOT NULL,channel INTEGER NOT NULL,spot TEXT,PRIMARY KEY(piece_id,device_id,channel))',

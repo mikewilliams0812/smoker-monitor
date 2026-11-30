@@ -1,3 +1,6 @@
+// Finish estimates and stall detection per piece. Everything above the "End pure estimate" marker must stay pure
+// (no env, no database): the build pastes it into the browser replay so a past moment shows the same numbers it showed live.
+// A piece goes by its lowest fresh probe, because the cooler spot is the thickest part and finishes last.
 const STALL_HOURS={brisket:[2,6],'pork butt':[2,5],'pork belly':[0,2],ribs:[0,1],chicken:[0,0]};
 function trend(history,minutes){
   const last=history.at(-1); if(!last)return null;

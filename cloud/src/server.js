@@ -149,6 +149,8 @@ function flameOut(rows, c) {
   if (drop >= 30 && falling && v < (c.low ?? 225) + 15) return `Pit dropped ${drop.toFixed(0)}° in 10 min and is still falling (now ${v.toFixed(0)}°). The fire may be going out: check the firepot and pellets.`;
   return null;
 }
+// Alarm keys are compared with the last tick (kv alarmState): only a new key pushes, and a cleared key cancels its
+// Pushover receipt. That keeps a long alarm to one ringing, not one per minute. See HANDBOOK.md "Alarms and phone alerts".
 async function evaluate(env, S) {
   const now = Date.now(); const st = await kvGet(env, 'alarmState', { since: {}, hard: {}, alarms: {}, warn: {} });
   const rows = await recent(env, 15); const last = rows[rows.length - 1];
@@ -270,6 +272,8 @@ async function alarmSwitch(env){
 }
 
 // ---------- the minute job ----------
+// Order matters: read thermometers, save, then cooks and estimates, then alarms. Brand polling and questions are
+// wrapped in try/catch so a failure in a nice-to-have can never stop the alarm check. See HANDBOOK.md "The minute job".
 async function tick(env) {
   await ensureSchema(env);
   const S = await getSettings(env);
@@ -339,6 +343,8 @@ function dbLimit(e, now = Date.now()) {
   return { error: `The database is at its daily limit. It resets at ${tstr(resetAt)}. Until then nothing new is recorded and alarms are paused. Saved cooks are safe.`, limit: true, resetAt };
 }
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+// Every website POST needs the PIN (or a remembered device). With no ADMIN_PIN set, anyone with the address can post,
+// which is why the public page refuses to turn on without one.
 function pinOk(req, env) { return !env.ADMIN_PIN || req.headers.get('x-pin') === env.ADMIN_PIN; }
 function cleanSettings(body, S) {
   [1, 2, 3, 4].forEach(n => { const c = body && body.ch && body.ch[n]; if (!c) return; const o = S.ch[n];
@@ -356,6 +362,8 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
+// The token in the path (/mcp/<MCP_TOKEN>) is the only credential, so a wrong one is a plain 404.
+// The Worker never calls an AI: Claude reaches the app only through these tools, so there are no API costs.
 const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },

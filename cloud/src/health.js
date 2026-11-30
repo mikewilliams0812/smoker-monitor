@@ -1,4 +1,6 @@
-// Reading time comes from telemetry. A successful HTTP check alone never advances it.
+// Thermometer health: which devices are fresh, weak, low on battery or lost, and API failures.
+// Reading time comes from telemetry. A successful HTTP check alone never advances it,
+// because ThermoWorks keeps answering with old values when a thermometer goes offline.
 function deviceSnapshot(d) {
   const vals = {}, times = {};
   for (const [i, c] of (d.channels || []).entries()) {

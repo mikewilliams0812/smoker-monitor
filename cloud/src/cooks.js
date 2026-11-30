@@ -1,3 +1,6 @@
+// Cook records. A cook is a time window: readings, notes and events belong to it by timestamp, not by a column,
+// so nothing is lost if a cook is started late (start_cook can backdate) or ended late.
+// Cooks start on their own after 10 hot minutes, but only a person ends one: an automatic end could cut a long stall short.
 const activeCook = env => env.DB.prepare('SELECT * FROM cooks WHERE ended_at IS NULL').first();
 async function startCook(env,title,eat,automatic=false,startedAt=null) {
   let now=Date.now();

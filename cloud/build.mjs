@@ -1,5 +1,7 @@
 // Builds ../worker.js (the single file Cloudflare runs) from cloud/src and shared/monitor.js.
 // Run from the repo root:  node cloud/build.mjs
+// Cloudflare runs one file, and the owner deploys by pasting it into the Cloudflare editor (see HANDBOOK.md "Deploy").
+// So every module and page is stitched in here. Commit worker.js with the sources.
 import fs from 'fs';
 const r = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const shared = r('../shared/monitor.js');

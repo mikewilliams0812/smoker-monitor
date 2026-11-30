@@ -1,6 +1,6 @@
 # How Smoke Book is built
 
-This is the map of the pieces, how they connect, and where each one lives. Read this before changing anything.
+This is the map of the pieces, how they connect, and where each one lives. Read HANDBOOK.md first: it holds the rules, the flows, the database, deploys and the reasons. Every change updates both files in the same PR.
 
 ## The pieces
 
@@ -69,6 +69,7 @@ smoker-monitor/
 ├── README.md               ← what it is and quick setup
 ├── SETUP-GUIDE-FOR-AI.md   ← step-by-step setup for someone else's AI (the "READ ME FIRST")
 ├── THERMOMETERS.md         ← every thermometer brand: what works, what is tested, how to connect
+├── HANDBOOK.md             ← the manual for AIs: rules, flows, data, deploys and why
 ├── ARCHITECTURE.md         ← this file
 └── CHANGELOG.md            ← what changed and why
 ```
