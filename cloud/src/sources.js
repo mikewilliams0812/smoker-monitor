@@ -67,7 +67,8 @@ async function ingest(env, token, body) {
   if (!s) return { status: 404, error: 'Not found' };
   if (!body || typeof body !== 'object') return { status: 400, error: 'Send JSON, for example {"probes":{"1":231.5,"2":150}}' };
   const now = Date.now();
-  if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
+  // A helper's report on a grill change is always taken, even right after its last reading, so the result is never lost.
+  if (s.last_seen && now - s.last_seen < PUSH_MIN_GAP_MS && !body.command_result) return { status: 200, ok: true, skipped: 'Too soon after the last one. Send at most every 5 seconds; every 30 to 60 is plenty.' };
   const out = await ingestBody(env, s, body, now);
   if (out.status === 200) await env.DB.prepare('UPDATE sources SET last_seen=?, readings=readings+1 WHERE id=?').bind(now, s.id).run();
   return out;
@@ -169,8 +170,11 @@ async function grillCommandTurn(env, s, body, grill, out, now) {
   if (res && Number(res.id) === cmd.id && cmd.status === 'sent') {
     cmd.status = res.ok === true ? 'done' : 'failed'; cmd.done_at = now; changed = true;
     if (cmd.status === 'done') {
+      // The helper may add a short fact about what else changed (PiFire switches to Hold mode, for example).
+      const note = typeof res.note === 'string' ? res.note.trim().slice(0, 80) : '';
+      if (note) cmd.note = note;
       // Written before the setting itself is logged, so the cook log carries one line that says who asked.
-      await env.DB.prepare('INSERT INTO notes(ts,text,source) VALUES(?,?,?)').bind(now, `Grill: set to ${cmd.setpoint}° from Smoke Book (${BY_WORDS[cmd.by]})`, 'setpoint').run();
+      await env.DB.prepare('INSERT INTO notes(ts,text,source) VALUES(?,?,?)').bind(now, `Grill: set to ${cmd.setpoint}° from Smoke Book (${BY_WORDS[cmd.by]})${note ? '. ' + note : ''}`, 'setpoint').run();
     } else {
       cmd.error = String(res.error || 'The grill did not take the change.').slice(0, 160);
       await logEvent(env, `${s.label} did not change to ${cmd.setpoint}°: ${cmd.error}`);

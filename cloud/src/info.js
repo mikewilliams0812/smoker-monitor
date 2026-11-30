@@ -7,6 +7,7 @@
     pit: ['Pit temperature', 'The air temperature at the grate, next to the meat. That is what cooks the food. It is often different from the number on the smoker\'s own display or dial.'],
     pitAvg: ['10-minute average', 'A pellet grill swings up and down all the time. The meat follows the average, not each swing, so this is the number to judge the fire by.'],
     inRange: ['In the safe zone', 'How much of the time the pit stayed between your low and high pit limits. Short trips outside are normal. A low number means the fire is struggling, or the setting is wrong for the day.'],
+    grillSet: ['Change the grill\'s set temp', 'Sends a new set temperature to a grill whose helper takes changes. The helper picks it up with its next reading, usually within a minute, and reports back. One it never picks up is dropped after 5 minutes. There are no limits: you decide.'],
     heat: ['Smoker heat setting', 'What the dial is set to. Log every change. Smoke Book compares the setting with what the pit probe really reads, so you learn how your smoker runs at each setting.'],
     runsHot: ['Runs hot or runs cool', 'The gap between the dial setting and the real pit temperature, measured by the pit probe. The first 20 minutes after a change are left out, so the climb or drop does not count.'],
     piece: ['Pieces and probes', 'A piece is one piece of meat and the probes in it. With two probes in the same piece, Smoke Book goes by the cooler one. That is the thickest part, and it finishes last.'],

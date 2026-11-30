@@ -6,7 +6,11 @@
 - **No limits, on purpose.** No allowed range, no "fire must be running", no per-grill permission on the site. Why: the owner's words, "Please don't add in hard rules. We will use our own judgment." What is left is not a rule about cooking: the number must be a temperature, a change the helper never picked up is dropped after 5 minutes so it cannot land late, and the helper script has one switch, `ALLOW_CHANGES`, off until its owner turns it on.
 - Every change that lands is written in the cook log with who asked (on the site, or by Claude).
 - Set temp only. Turning a grill on or off is not built.
-- `gmg_push.py` in `THERMOMETERS.md` can now apply a change (`UT###!`). **Not yet tried on a real grill.** Reading is tested; writing is not. The PiFire script does not take changes yet.
+- `gmg_push.py` in `THERMOMETERS.md` can now apply a change (`UT###!`, checked against the source project's code on 2026-11-30). **Not yet tried on a real grill.** Reading is tested; writing is not.
+- The PiFire script takes changes too, through PiFire's own `/api/set/psp/<temp>` (checked against PiFire's source). It converts to °C when PiFire runs in °C. **Not yet tried on a real PiFire.** In PiFire, setting a temp also switches the grill to Hold mode, from any mode, including Monitor and Stop; the guide says so plainly and the cook-log line says when the mode changed. No limit was added for it: the cook decides. Why: the owner's PiFire build is next.
+- The PiFire script now sends PiFire's units, so a PiFire set to °C no longer shows °C numbers as °F.
+- A helper's report on a change is taken even if it comes less than 5 seconds after its last reading, so a quick confirmation is never thrown away.
+- An info bubble explains the control (Thermometers page and the phone sheet). The phone tile is hidden in a past-cook replay and a shared cook.
 - Cheap to read: one small row (`kv` key `grillControl`), no extra database reads on refresh.
 - New test: `node cloud/grillcontrol.test.mjs`.
 ## 9.21 — Phone alarms that wake you up

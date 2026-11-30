@@ -218,6 +218,7 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 2. For a thermometer that sends its own readings: open the brand, type a name, tap **Create address**, and copy the address. It is shown once. Treat it like a password. The owner copies it into the device or helper themselves; do not ask them to paste it into chat.
 3. Follow the brand's steps in `THERMOMETERS.md` (PiFire script, Home Assistant automation, or a plain web request).
 4. The thermometer shows under Connected within a minute and gets its own tab on the dashboard. Assign its probes under **Pieces** like any other.
+5. PiFire only: the script can also take set-temp changes from Smoke Book, off until the owner sets `ALLOW_CHANGES = True`. Tell them first that in PiFire a new set temp also switches the grill to Hold mode (see "Changing the set temp (PiFire)" in `THERMOMETERS.md`). Do not turn it on for them without being asked.
 
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 

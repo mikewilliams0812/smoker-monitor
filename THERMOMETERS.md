@@ -10,7 +10,7 @@ Open **Thermometers** on the site (the button next to Cook history, or `/thermom
 | ThermoWorks, one computer | Chrome extension in `extension/` | **Tested** | Backup. Reads the ThermoWorks web page. That computer must stay awake. |
 | ThermoWorks Smoke, RFX, Node | Same cloud key, if the device shows in ThermoWorks Cloud | Ready | Smoke needs the Smoke Gateway. |
 | Green Mountain Grills (Wi-Fi models) | A small helper on the home Wi-Fi asks the grill and sends to a Smoke Book address | Needs a helper. Reading **tested** on one grill (2017 Daniel Boone Wi-Fi) | Grill temp, food probe, set temp, on/off. See [Green Mountain Grills](#green-mountain-grills). |
-| PiFire | Sends to a Smoke Book address | Ready | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
+| PiFire | Sends to a Smoke Book address | Ready. Changing the set temp built, not tried | Grill temp, probes, set temp, mode, pellet level. See [PiFire](#pifire). |
 | Bluetooth: Combustion, Inkbird IBT-2X/4XS/6XS, ThermoPro TempSpike, MEATER | A Bluetooth-to-Wi-Fi helper at home sends to a Smoke Book address | Needs a helper | See [Bluetooth thermometers](#bluetooth-thermometers). |
 | Anything else | Sends to a Smoke Book address | Ready | See [The address](#the-address). |
 | FireBoard | Sign in on the Thermometers page (the Connect box) | Ready | Every FireBoard on the account, with channel names. See [FireBoard](#fireboard). |
@@ -67,31 +67,75 @@ Save as `/home/pi/smokebook_push.py`, put your address in, and run it with `pyth
 ```python
 #!/usr/bin/env python3
 # Sends PiFire readings to Smoke Book once a minute. Uses only the Python standard library.
+# It only reads unless ALLOW_CHANGES is True; then it also applies a new set temp asked for in Smoke Book.
 import json, time, urllib.request
 
 ADDRESS = "PASTE-YOUR-SMOKE-BOOK-ADDRESS-HERE"
 PIFIRE = "http://localhost"   # PiFire's own web address on the Pi
+ALLOW_CHANGES = False         # True lets Smoke Book (and Claude) change PiFire's set temp. Read "Changing the set temp" first.
 
 def get(path):
     with urllib.request.urlopen(PIFIRE + path, timeout=10) as r:
         return json.load(r)
 
+def send(body):
+    req = urllib.request.Request(ADDRESS, data=json.dumps(body).encode(),
+          headers={"content-type": "application/json", "user-agent": "smokebook-pifire"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        try: return json.load(r)
+        except Exception: return {}
+
+def reading():
+    d = get("/api/get/current")
+    cur = d.get("data", d)          # newer versions wrap the answer in "data"
+    cur = cur.get("current", cur)
+    probes = [{"channel": 1, "name": name, "value": temp} for name, temp in cur.get("P", {}).items()][:1]
+    for i, (name, temp) in enumerate(cur.get("F", {}).items()):
+        probes.append({"channel": i + 2, "name": name, "value": temp})
+    grill = {"setpoint": cur.get("PSP") or None, "can_set": ALLOW_CHANGES}
+    try: grill["mode"] = get("/api/get/mode")["data"]["mode"]
+    except Exception: pass
+    try: grill["pellets"] = get("/api/get/hopper")["data"]["hopper"]
+    except Exception: pass
+    units = "F"
+    try: units = get("/api/get/status")["data"].get("units") or "F"   # a PiFire set to °C sends °C
+    except Exception: pass
+    return {"name": "PiFire", "units": units, "probes": probes, "grill": grill}
+
+def change(command):
+    # Asks PiFire for the new set temp, reads it back, and reports what happened.
+    result = {"id": command["id"], "ok": False}
+    try:
+        status = get("/api/get/status")["data"]
+        before = status.get("mode")
+        want = command["setpoint"]                 # Smoke Book sends °F
+        if status.get("units") == "C":
+            want = round((want - 32) * 5 / 9, 1)
+        answer = get("/api/set/psp/%s" % want)    # PiFire also switches to Hold mode (see below)
+        if answer.get("result") != "OK":
+            result["error"] = "PiFire said: %s" % answer.get("message", "no reason given")
+        else:
+            time.sleep(6)
+            body = reading()
+            got, mode = body["grill"]["setpoint"], body["grill"].get("mode")
+            result["ok"] = got is not None and abs(float(got) - float(want)) < 1
+            if not result["ok"]:
+                result["error"] = "PiFire still says %s." % got
+            elif before and mode and before != mode:
+                result["note"] = "PiFire went from %s to %s mode" % (before, mode)  # added to the cook-log line
+    except Exception as e:
+        result["error"] = "No answer from PiFire after the change: %s" % e
+    print(time.strftime("%H:%M:%S"), "CHANGE to", command["setpoint"], "->", "confirmed" if result["ok"] else result.get("error"))
+    try: body = reading()
+    except Exception: body = {"name": "PiFire", "grill": {"can_set": ALLOW_CHANGES}}
+    body["command_result"] = result
+    send(body)
+
 while True:
     try:
-        d = get("/api/get/current")
-        cur = d.get("data", d)          # newer versions wrap the answer in "data"
-        cur = cur.get("current", cur)
-        probes = [{"channel": 1, "name": name, "value": temp} for name, temp in cur.get("P", {}).items()][:1]
-        for i, (name, temp) in enumerate(cur.get("F", {}).items()):
-            probes.append({"channel": i + 2, "name": name, "value": temp})
-        grill = {"setpoint": cur.get("PSP") or None}
-        try: grill["mode"] = get("/api/get/mode")["data"]["mode"]
-        except Exception: pass
-        try: grill["pellets"] = get("/api/get/hopper")["data"]["hopper"]
-        except Exception: pass
-        body = json.dumps({"name": "PiFire", "probes": probes, "grill": grill}).encode()
-        req = urllib.request.Request(ADDRESS, data=body, headers={"content-type": "application/json", "user-agent": "smokebook-pifire"})
-        urllib.request.urlopen(req, timeout=15).read()
+        answer = send(reading())
+        if ALLOW_CHANGES and answer.get("command"):
+            change(answer["command"])
     except Exception as e:
         print("Smoke Book push failed:", e)
     time.sleep(60)
@@ -99,7 +143,11 @@ while True:
 
 What you get: the grill probe and food probes as a thermometer, the set temperature logged on its own every time it changes, the mode, and the pellet level (PiFire supports a VL53L0X sensor in the hopper).
 
-Not built yet: controlling the grill from Smoke Book or Claude. The plan is for this same script to pick up commands on its once-a-minute call, limited to safe settings and logged in the cook.
+### Changing the set temp (PiFire)
+
+With `ALLOW_CHANGES = True`, the set temp can be changed from Smoke Book the same way as a Green Mountain grill: the **Change it** box on the Thermometers page, the **Change grill temp** tile on the phone, or by asking Claude. **Not yet tried on a real PiFire.** It uses PiFire's own `/api/set/psp/<temp>` (checked against PiFire's source, `common/common.py`, on 2026-11-30).
+
+Know this before turning it on: in PiFire, setting a temp **also puts the grill in Hold mode**, whatever mode it was in. From Smoke, Startup or Monitor it goes straight to Hold. From Stop it goes to Hold without a startup. So in Monitor mode (the original controller still runs the fire), leave `ALLOW_CHANGES = False`. Smoke Book adds no limits of its own: the cook decides. When the mode changed, the result says so in the cook log.
 
 Hardware notes: PiFire drops into older pellet grills with AC parts (auger, fan, igniter) and a PT1000 grill probe. Newer Wi-Fi grills with DC parts need part swaps. See https://docs.pifire.io/hardware.
 

@@ -110,7 +110,7 @@ const CATALOG=[
   </ol>
   <p class="muted">A backup. It reads the numbers off the ThermoWorks page, so that computer must stay awake with the tab open. Alarms come from that computer only.</p>`},
  {id:'pifire',name:'PiFire grill controller',sub:'Grill temp, probes, set temp, pellet level',badge:'ready',body:()=>`
-  <p class="muted">PiFire stays on your home network. A small script on the Pi sends its readings out to this address about once a minute. Not yet tested on a real PiFire.</p>
+  <p class="muted">PiFire stays on your home network. A small script on the Pi sends its readings out to this address about once a minute. With <code>ALLOW_CHANGES = True</code> in the script, the set temp can be changed from here too (in PiFire that also switches to Hold mode). Not yet tested on a real PiFire.</p>
   <ol class="steps">
    <li>Name it and tap Create address. Copy the address that appears.</li>
    <li>On the Pi, save the script from <a href="${DOC}#pifire" target="_blank" rel="noopener">the PiFire section of the guide</a> and paste the address into it.</li>
@@ -154,7 +154,7 @@ function connected(o){
    ${d.probes.map(p=>`<div class="probe"><i>${p.channel}</i><div>${esc(p.name||'Probe '+p.channel)}<small>${esc(ago(p.minutes_old))}</small></div><b>${p.value==null?'—':Math.round(p.value)+'°'}</b></div>`).join('')}</section>`);
   if(o.grill)cards.push(`<section class="card"><header><div><b>Grill</b><span class="sub">From ${esc(o.grill.label)} · ${esc(ago(o.grill.minutes_old))}</span></div><span class="badge b-live">Live</span></header>
    ${o.grill.setpoint!=null?`<div class="probe"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.mode?`<div class="probe"><i>M</i><div>Mode</div><b style="font-size:19px">${esc(o.grill.mode)}</b></div>`:''}${o.grill.pellets!=null?`<div class="probe"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}
-   ${o.grill.can_set?`<div class="row" style="margin-top:10px"><input type="number" inputmode="numeric" id="grill-temp" placeholder="New set temp" aria-label="New set temperature" style="max-width:150px" value="${esc(document.getElementById('grill-temp')?.value||'')}"><button class="pri" data-grillset>Change it</button></div><div id="grillmsg" class="muted">${esc(cmdWords(o.grill.command))}</div>`:''}</section>`);
+   ${o.grill.can_set?`<div class="row" style="margin-top:10px"><input type="number" inputmode="numeric" id="grill-temp" placeholder="New set temp" aria-label="New set temperature" style="max-width:150px" value="${esc(document.getElementById('grill-temp')?.value||'')}"><button class="pri" data-grillset>Change it</button>${smokeInfo('grillSet')}</div><div id="grillmsg" class="muted">${esc(cmdWords(o.grill.command))}</div>`:''}</section>`);
   const accounts=o.connections||[], linked=new Set(accounts.map(c=>c.source_id)), addresses=o.sources.filter(s=>!linked.has(s.id));
   const waiting=addresses.filter(s=>!o.devices.some(d=>d.source_id===s.id));
   const acc=accounts.length?`<section class="card"><header><div><b>Accounts</b><span class="sub">Brands Smoke Book signs in to for you</span></div></header>

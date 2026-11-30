@@ -48,7 +48,8 @@ assert.equal(kv('grillControl').command.status,'sent');
 // While it is being applied, a second change is held off, and the command is not handed out twice.
 assert.match((await post('/api/grill/set',{temp:260})).error,/being applied/);
 // The helper reports back with the grill's new setting: done, one note that says who asked, the setting logged once.
-now+=7000;r=await post(made.path,reading(250,{command_result:{id,ok:true}}));
+now+=3000;r=await post(made.path,reading(250,{command_result:{id,ok:true}})); // inside the 5-second gap: still taken
+assert.equal(r.skipped,undefined);
 assert.equal(r.command,undefined);
 assert.equal(kv('grillControl').command.status,'done');
 let notes=db.prepare("SELECT text FROM notes WHERE text LIKE '%250%'").all();
@@ -75,6 +76,14 @@ let c=kv('grillControl').command;
 assert.equal(c.status,'failed');assert.equal(c.error,'The grill still says 250.');
 assert.equal(db.prepare("SELECT COUNT(*) n FROM events WHERE text LIKE '%did not change to 200%'").get().n,1);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM events WHERE text LIKE '%to 200° (by Claude)%'").get().n,1);
+
+// A helper can add a short fact to the cook-log line (PiFire switches to Hold mode when its set temp changes).
+await step(reading(250));
+r=await post('/api/grill/set',{temp:265});
+r=await step(reading(250));const id2=r.command.id;
+now+=7000;await post(made.path,reading(265,{command_result:{id:id2,ok:true,note:'PiFire went from Smoke to Hold mode'}}));
+assert.equal(db.prepare("SELECT text FROM notes WHERE text LIKE 'Grill: set to 265%'").get().text,'Grill: set to 265° from Smoke Book (on the site). PiFire went from Smoke to Hold mode');
+await step(reading(250));
 
 // A change the helper does not pick up within 5 minutes is dropped, not applied late.
 await step(reading(250));
