@@ -10,6 +10,7 @@
 - **Phone:** new tiles Smokers and Cross-check; Devices page has Add to / Take out of this cook.
 - **Claude:** tools `cook_thermometers`, `cross_check`, `get_smoker_page`; `update_smoker` gains thermometer, notes, log, maintained, maint_every; `get_status.thermometers[].in_cook`; `calibration_check.cross_check`.
 - **Cost:** `reads.sim` total 449,757 rows read a day (was 449,374). The smoker row is memoized for 2 seconds per worker.
+- A Signals beside a PiFire smoker is labelled "Signals", not "Oven" ("Oven" stays for a second Signals beside a Signals smoker). The cross-check says "Matches within 1°" instead of offering a near-zero offset.
 - Tests: `node cloud/smokerfirst.test.mjs` (new). `devices`, `sources` and `reads` tests now add the extra thermometers first. **Not yet tried on the real grill.**
 
 ## 9.24 — Pellets: pounds per cook, cost, and when the hopper runs out

@@ -150,7 +150,7 @@ function crossCard(){
       ${past.length?`<div class="muted" style="font-size:13px">${past.map(c=>`${esc(day(c.at))}: ${c.diff>0?'+':''}${c.diff}° (${c.minutes} min)`).join(' · ')}</div>`:''}</div>
       <div class="v" title="PiFire minus Signals">${n?.enough?(n.diff>0?'+':'')+n.diff+'°':'…'}</div>
       <div class="row" style="font-size:14px"><span class="muted">${n?.enough?`This cook: PiFire reads ${Math.abs(n.diff)}° ${n.diff<0?'low':'high'} (${n.minutes} steady minutes, usually ${n.diff_low}° to ${n.diff_high}°).`:n?'This cook: '+n.n+' steady minutes so far, needs 20.':'Starts counting on the next cook.'}</span>
-      ${past.length||n?.enough?`<button data-xc-apply="${p.id}">Apply this offset</button>`:''}<button class="quiet" data-xc-unpair="${p.id}">Stop</button></div></div>`;};
+      ${n?.enough&&Math.abs(n.diff)<=1?'<span class="pill ok">Matches within 1°. Nothing to change.</span>':past.length||n?.enough?`<button data-xc-apply="${p.id}">Apply this offset</button>`:''}<button class="quiet" data-xc-unpair="${p.id}">Stop</button></div></div>`;};
   return `<section class="card"><h2>Signals cross-check${smokeInfo('crossCheck')}</h2>
     ${x.pairs.length?x.pairs.map(pair).join(''):'<p class="muted">For the first few cooks on PiFire: clip a Signals probe within an inch of the grill probe at grate height, and put one in the meat beside a PiFire probe at the same depth. Pair them here.</p>'}
     ${refs.length?`<details${x.pairs.length?'':' open'}><summary>Pair a probe</summary><div class="row" style="margin:8px 0">

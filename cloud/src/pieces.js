@@ -151,7 +151,8 @@ async function setDeviceLabel(env,id,label){
 function defaultLabel(d,list,primary,primaryId){
   if(d.id===primaryId)return 'Smoker';
   const sig=list.filter(x=>x.signals&&x.id!==primaryId);
-  if(d.signals&&sig.length===1&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name)))return 'Oven';
+  // "Oven" only for a second Signals beside a Signals smoker. With PiFire as the smoker, a Signals is just "Signals".
+  if(primary?.signals&&d.signals&&sig.length===1&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name)))return 'Oven';
   return d.name||'Thermometer';
 }
 // Only thermometers added to the cook show (see addedDevices), plus any a piece of this cook still uses.
