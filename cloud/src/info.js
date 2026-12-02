@@ -24,6 +24,12 @@
     questions: ['What happened here?', 'Smoke Book saw a sudden change, like a lid opening or a spike, with no note near it. Your answer becomes a note at that moment. Skipping one is fine.'],
     cookLog: ['Cook log', 'Everything in time order: notes, alarms, setting changes and events. The cook summary and the AI review are written from this record.'],
     tiles: ['Home tiles', 'Each tile is one thing: the grill, a piece, a probe, an action. Press and hold a tile to move it, resize it or remove it. The layout is saved for every phone that opens this Smoke Book.'],
+    addThermo: ['Adding a thermometer', 'The smoker\'s own probes are always here. Add Signals or another thermometer when you want more spots. It stays in this cook until the cook ends, and its earlier readings show too, because they are always saved.'],
+    smokersPage: ['Your smokers', 'Everything about each smoker that lasts beyond one cook: how it really runs at each setting, its probes and calibration, pellets, upkeep, the build and its history.'],
+    smokerThermo: ['The smoker\'s thermometer', 'The thermometer that reads this smoker\'s pit and runs the dashboard. PiFire on a PiFire grill, Signals on one without. Other thermometers can still be added to any cook.'],
+    crossCheck: ['Signals cross-check', 'A trusted Signals probe beside a PiFire probe, for the first few cooks. Only steady stretches count: no lid opens, nothing in the first 20 minutes after a change. Once three cooks agree within 5°, the offset can be applied.'],
+    upkeep: ['Upkeep', 'Counted in hours the smoker cooked since the job was last done. The hours are a starting point you can change. Tap Done when you do it.'],
+    drift: ['How it runs, cook by cook', 'Each dot is one cook at that setting: how far the real pit ran from the dial. A line that creeps up or down usually means a dirty grill probe, a full firepot or a new pellet brand.'],
     // ---- settings ----
     setPit: ['Pit alarms', 'A pellet grill swings 30° or more on its own, and the meat follows the average. So this alarm waits before it rings. The "right away" limits are for a fire that is out or running away.'],
     control: ['Smoker control', 'Run the grill from here: start it, change the temperature, shut it down. Each change takes about 15 seconds to reach the grill and is written in the cook log. If the grill loses Wi-Fi it keeps its last setting.'],

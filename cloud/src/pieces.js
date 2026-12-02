@@ -68,8 +68,19 @@ async function savePieces(env,cook,input,pit){
 }
 // The smoker's thermometer. Pinned the first time it is seen, so a second Signals on the account
 // (for example one in the oven) can never take its place.
+//
+// The smoker in use can name its own thermometer (Smokers page, `thermometer`): PiFire on a PiFire grill, Signals on
+// one without. That choice wins over the saved pick, so the dashboard follows the smoker, not whichever thermometer
+// happened to be seen first. A smoker with no thermometer named keeps the old automatic behavior (Dad's site).
+async function smokerThermometer(env,devices){
+  const a=activeSmoker(await smokerBook(env));
+  if(!a.device_id)return null;
+  const d=devices.find(x=>x.id===a.device_id);
+  return d?{device:d,pit_channel:a.pit_channel||1}:null;
+}
 async function primaryDevice(env,devices){
   if(env.DEVICE_ID){const d=devices.find(x=>x.id===env.DEVICE_ID);if(d)return d;}
+  const sm=await smokerThermometer(env,devices);if(sm)return sm.device;
   const saved=await kvGet(env,'primaryDevice',null), d=saved&&devices.find(x=>x.id===saved);
   if(d)return d;
   const pick=devices.find(x=>x.signals)||devices[0];
@@ -78,8 +89,50 @@ async function primaryDevice(env,devices){
 }
 async function pitProbe(env,devices){
   const set=await kvGet(env,'pitProbe',null);
+  // A smoker with its own thermometer reads its pit from that thermometer. A pit probe picked earlier on another
+  // thermometer (Signals) no longer applies once the smoker names PiFire.
+  const sm=await smokerThermometer(env,devices);
+  if(sm)return set&&set.device_id===sm.device.id?set:{device_id:sm.device.id,channel:sm.pit_channel};
   const d=await primaryDevice(env,devices);
   return set || (d?{device_id:d.id,channel:1}:null);
+}
+// ---------- thermometers added to a cook ----------
+// Why (owner, 2026-12-02): most cooks are the smoker's own thermometer (PiFire's pit and two probes). Signals and the
+// rest join a cook only when he adds them, instead of always showing as tabs. Readings are still saved for every
+// thermometer all the time, so one added halfway through a cook shows its whole history.
+// kv addedDevices = {cook_id, ids}. Added with no cook running (cook_id null) carries into the next cook. At the end of a
+// cook the list is kept on the cook (cooks.extra_devices) for "Cook again" and the record, and the live list empties.
+async function addedDevices(env,cook){
+  const a=await kvGet(env,'addedDevices',null);
+  if(!a||!Array.isArray(a.ids))return [];
+  if(a.cook_id==null||(cook&&a.cook_id===cook.id))return a.ids;
+  return [];
+}
+async function setAddedDevices(env,cook,ids){
+  await kvSet(env,'addedDevices',{cook_id:cook?.id??null,ids:[...new Set(ids)].slice(0,8)});
+}
+async function cookThermometers(env,a={}){
+  const cook=await activeCook(env), devices=(await kvGet(env,'deviceHealth',{devices:[]})).devices;
+  const primaryId=(await primaryDevice(env,devices))?.id, labels=await deviceLabels(env);
+  let ids=await addedDevices(env,cook);
+  const label=d=>labels[d.id]||defaultLabel(d,devices.filter(x=>x.id!==primaryId),devices.find(x=>x.id===primaryId),primaryId);
+  if(a.action==='add'||a.action==='remove'){
+    const d=devices.find(x=>x.id===a.device_id);
+    if(a.action==='add'){if(!d)throw Error('That thermometer is not reporting. Pick one from the list.');if(d.id===primaryId)throw Error('That one is already the smoker\'s own thermometer.');if(!ids.includes(d.id)){ids=[...ids,d.id];if(cook)await logEvent(env,label(d)+' added to this cook');}}
+    else{if(cook){const used=(await getPieces(env,cook.id)).some(p=>p.probes.some(x=>x.device_id===a.device_id));if(used)throw Error('A piece still uses a probe on that thermometer. Move it in Pieces first.');}
+      if(ids.includes(a.device_id)){ids=ids.filter(x=>x!==a.device_id);if(cook&&d)await logEvent(env,label(d)+' taken out of this cook');}}
+    await setAddedDevices(env,cook,ids);
+  }else if(a.action&&a.action!=='list')throw Error('action is list, add or remove.');
+  const now=Date.now();
+  return {smoker_thermometer:primaryId?{id:primaryId,label:labels[primaryId]||'Smoker'}:null,
+    in_cook:ids.map(id=>{const d=devices.find(x=>x.id===id);return {id,label:d?label(d):id,reporting:!!d&&now-d.ts<600000};}),
+    available:devices.filter(d=>d.id!==primaryId&&!ids.includes(d.id)&&d.ts>now-3600e3).map(d=>({id:d.id,label:label(d),probes:Object.keys(d.vals||{}).length,minutes_old:Math.round((now-d.ts)/60000)}))};
+}
+// At the end of a cook: keep the list on the cook, empty the live one.
+async function closeAddedDevices(env,cook){
+  const ids=await addedDevices(env,cook);
+  if(ids.length)await env.DB.prepare('UPDATE cooks SET extra_devices=? WHERE id=?').bind(JSON.stringify(ids),cook.id).run().catch(()=>{});
+  await kvSet(env,'addedDevices',{cook_id:null,ids:[]});
 }
 // Every other thermometer that reported in the last day. Multi-probe ones (a second Signals) get their own tab,
 // with 12 hours of readings; single spot-check ones (BlueDOT, which only reaches the cloud through the phone app)
@@ -101,9 +154,12 @@ function defaultLabel(d,list,primary,primaryId){
   if(d.signals&&sig.length===1&&(!d.name||d.name===primary?.name||/^signals$/i.test(d.name)))return 'Oven';
   return d.name||'Thermometer';
 }
-async function otherDevices(env,devices,primaryId){
+// Only thermometers added to the cook show (see addedDevices), plus any a piece of this cook still uses.
+async function otherDevices(env,devices,primaryId,cook){
   const primary=devices.find(d=>d.id===primaryId), now=Date.now(), labels=await deviceLabels(env);
-  const list=devices.filter(d=>d.id!==primaryId&&d.ts>now-864e5);
+  const want=new Set(await addedDevices(env,cook));
+  if(cook)for(const p of await getPieces(env,cook.id))for(const x of p.probes)want.add(x.device_id);
+  const list=devices.filter(d=>d.id!==primaryId&&d.ts>now-864e5&&want.has(d.id));
   const tabs=[],spot=[];
   for(const d of list){
     const label=labels[d.id]||defaultLabel(d,list,primary,primaryId);

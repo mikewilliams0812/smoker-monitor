@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.25 — Smoker first: the smoker runs the dashboard, a Smokers page, and Signals as an add-in
+- **The smoker's own thermometer is the main one.** Each smoker names its thermometer (Smokers page, or `update_smoker action thermometer`). `primaryDevice` and `pitProbe` follow it. Why: with PiFire on the grill, most cooks are the grill probe plus PiFire's two meat probes, and the owner wants the dashboard built around that.
+- **Other thermometers join a cook only when added** ("+ Add a thermometer" under the smoker strip, the phone Devices page, or `cook_thermometers`). They last for that cook; "Cook again" brings them back (`cooks.extra_devices`). Why (owner): "I don't want this to get chaotic... simplify it and be able to add Signals back in when I want." Nothing is lost: tabs, pieces on any thermometer, estimates, alarms and the oven move all work as before once added. A thermometer a piece uses always shows.
+- **New: Smokers page** (`/smokers`). Per smoker: pit now, how it runs at each setting with a drift chart across cooks, probes with ice/boil calibration and cross-checks, pellets (PiFire), upkeep counters by burn hours (firepot, grease, RTD, deep clean), hardware notes, and a history log. Why: the owner wanted one place for everything about the smoker, nicer than PiFire's own pages, which he never opens.
+- **New: cross-check** (`cloud/src/crosscheck.js`, tool `cross_check`). A Signals probe beside the PiFire grill probe (and one beside a PiFire meat probe) for the first cooks. Smoke Book compares them only in steady stretches and, once 3 cooks agree within 5°, offers to apply the offset. Why: ice and boil can't reach the grill probe in the barrel.
+- **The grill probe offset now steers the fire.** With a grill-probe calibration, Smoke Book sends PiFire the number that makes the real pit land on the setting asked for, and says so in the cook note. Before, the correction was display only. A knob change at the grill can't be adjusted.
+- **PiFire Startup starts the cook** when the active smoker's thermometer is that PiFire. Signals-only cooks keep the 10-minutes-over-150° rule.
+- **Phone:** new tiles Smokers and Cross-check; Devices page has Add to / Take out of this cook.
+- **Claude:** tools `cook_thermometers`, `cross_check`, `get_smoker_page`; `update_smoker` gains thermometer, notes, log, maintained, maint_every; `get_status.thermometers[].in_cook`; `calibration_check.cross_check`.
+- **Cost:** `reads.sim` total 449,757 rows read a day (was 449,374). The smoker row is memoized for 2 seconds per worker.
+- Tests: `node cloud/smokerfirst.test.mjs` (new). `devices`, `sources` and `reads` tests now add the extra thermometers first. **Not yet tried on the real grill.**
+
 ## 9.24 — Pellets: pounds per cook, cost, and when the hopper runs out
 - **New: pellet tracking** (`cloud/src/pellets.js`). Why: the owner wants to know, on overnight cooks, when to set an alarm to get up and refill, learned from his own cooks by set temperature, outside temperature and wind. Also pounds and cost per cook.
 - **Pounds come from the auger.** The PiFire link now counts the seconds the auger motor is on (`AugerClock` in `pi/smokebook_pifire.py`, about once a second at slightly random times so it can't fall in step with PiFire's auger cycle) and sends a running total (`grill.auger_s`, `auger_boot`, and PiFire's own `auger_gps`). Seconds x grams per second = pounds. Why not the level sensor: it reads one spot on a lumpy pile. The sensor is used for pounds left and to spot refills (a jump of 15 points).

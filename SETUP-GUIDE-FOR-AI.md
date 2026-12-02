@@ -208,9 +208,21 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 
 ### Adding another thermometer
 
+The dashboard is built around the smoker's own thermometer. Other thermometers show only in a cook they are added to.
+
 1. Confirm the second device and its readings are visible in the ThermoWorks Cloud account. A Bluetooth-only device needs a supported route into that account.
 2. Under the account’s **Integrations**, grant the read-only API key access to both devices. If the service requires a replacement key, the owner enters it directly into the existing Worker secret.
-3. Open **Piece options** after the next scheduled reading. Select the device and channel together. The same channel number on another thermometer is a separate probe.
+3. Open **Smokers** (left menu, or the Smokers tile on a phone) and pick which thermometer belongs to the smoker, and which channel is the pit.
+4. To use another thermometer in a cook: tap **+ Add a thermometer** under the smoker strip (on a phone: Devices, **Add to this cook**). It gets its own tab. It stays for that cook only; **Cook again** brings it back.
+5. Select its probes in **Piece options** like any other. The same channel number on another thermometer is a separate probe.
+
+### Checking PiFire's probes against a Signals (first few PiFire cooks)
+
+1. Check the Signals probes first in ice water and boiling water (ThermoWorks does this in its own app).
+2. Clip one Signals probe beside the PiFire grill probe, tip at the same height, not touching metal. Put another in the meat right beside a PiFire meat probe.
+3. Open **Smokers → Probes → Cross-check** and pair each PiFire probe with its Signals probe, or tell Claude ("cross-check the grill probe against Signals channel 1"). Pairing adds the Signals to the cook.
+4. Cook as usual. Smoke Book compares only steady stretches (not the first 20 minutes, not after a setting change or lid open).
+5. After 3 cooks that agree within 5°, Smoke Book offers to apply the offset. Say yes on the page or to Claude. From then on, a grill-probe offset also changes the number Smoke Book sends PiFire, so the real pit holds the setting.
 
 ### Thermometers that are not ThermoWorks (PiFire, Combustion, Inkbird, ThermoPro, MEATER, anything else)
 

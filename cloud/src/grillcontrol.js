@@ -42,7 +42,9 @@ function commandNote(c) {
     smoke_plus: `Smoke Plus ${c.on ? 'on' : 'off'} ${who}`,
     p_mode: `P-mode ${c.value} ${who}`,
   }[c.action];
-  return `Grill: ${what}${why}`;
+  // A calibrated grill probe: the number PiFire was given differs from the one asked for (probecal.js grillCal).
+  const sent = c.send != null && t != null && Math.round(c.send) !== t ? `. Sent ${Math.round(c.send)}° to PiFire, because its grill probe reads ${Math.abs(t - Math.round(c.send))}° ${c.send < t ? 'low' : 'high'}` : '';
+  return `Grill: ${what}${why}${sent}`;
 }
 // What changed at the grill between two reports that no command from here explains.
 // Returns [{kind:'note'|'event'|'alarm', text}]. `explained` is true when a change from here just landed that
@@ -50,7 +52,7 @@ function commandNote(c) {
 function grillExplains(c, g, now) {
   if (c.status !== 'done' || now - c.done_at > 2 * 60000) return false;
   const m = g.mode;
-  return { set_temp: m === 'Hold' && g.setpoint === c.temp, start: ['Startup', 'Prime'].includes(m), smoke: m === 'Smoke', shutdown: ['Shutdown', 'Stop'].includes(m),
+  return { set_temp: m === 'Hold' && g.setpoint != null && Math.abs(g.setpoint - c.temp) <= 1, start: ['Startup', 'Prime'].includes(m), smoke: m === 'Smoke', shutdown: ['Shutdown', 'Stop'].includes(m),
     stop: m === 'Stop', relight: m === 'Reignite', prime: m === 'Prime' }[c.action] || false;
 }
 function grillChanges(prev, g, explained) {
@@ -140,6 +142,8 @@ async function requestGrill(env, a = {}, by = 'web') {
     // Rule 2: lighting a fire from away takes one yes from the cook.
     if (a.confirmed !== true) return { ok: false, needs_confirmation: true, error: `Starting the grill lights a fire with nobody standing there. Ask the cook once: "Start the grill${c.temp ? ' at ' + c.temp + '°' : ''}? Pellets in, lid closed, nothing on or against it?" Then send this again with confirmed: true.` };
   }
+  // The grill probe reads off by a known amount: send PiFire the raw number that reads as what was asked.
+  if (c.temp != null && g.controller === 'pifire') { const pts = await grillCal(env, g.source_id); if (pts) { const raw = Math.round(calInverse(pts, c.temp)); if (raw !== c.temp && raw >= 100 && raw <= 600) c.send = raw; } }
   if (action === 'prime') { c.grams = Math.round(+a.grams); if (!Number.isFinite(c.grams) || c.grams < 1 || c.grams > 500) throw Error('Give the prime amount in grams, 1 to 500.'); }
   if (action === 'smoke_plus') { if (typeof a.on !== 'boolean') throw Error('Say on: true or on: false.'); c.on = a.on; }
   if (action === 'p_mode') { c.value = Math.round(+a.value); if (!Number.isInteger(c.value) || c.value < 0 || c.value > 9) throw Error('P-mode is a number from 0 to 9.'); }
@@ -171,7 +175,7 @@ async function grillPickup(env, s, now = Date.now()) {
   const out = [];
   for (const c of book.commands) if (c.status === 'waiting' && c.source_id === s.id) {
     c.status = 'sent'; c.sent_at = now; changed = true;
-    out.push({ id: c.id, action: c.action, ...(c.temp != null ? { temp: c.temp } : {}), ...(c.grams != null ? { grams: c.grams } : {}), ...(c.on != null ? { on: c.on } : {}), ...(c.value != null ? { value: c.value } : {}) });
+    out.push({ id: c.id, action: c.action, ...(c.temp != null ? { temp: c.send ?? c.temp } : {}), ...(c.grams != null ? { grams: c.grams } : {}), ...(c.on != null ? { on: c.on } : {}), ...(c.value != null ? { value: c.value } : {}) });
   }
   if (changed) { grillTrim(book); await kvSet(env, 'grillControl', book); }
   return out;

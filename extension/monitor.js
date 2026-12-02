@@ -61,11 +61,12 @@ function smokeDownText(r){
 // The left menu every desktop page shares (dashboard, cook log, history, thermometers, settings).
 const SMOKE_ICONS={dash:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',log:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',eye:'<path d="M2.5 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="2.800"/>',friends:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.300 3-5 6-5s5.400 1.700 6 5"/><path d="M16 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.800c2 .6 3.200 2.200 3.600 4.700"/>',book:'<path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/><path d="M9 8.5h5.5"/>',therm:'<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
   fold:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  smokers:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',belloff:'<path d="M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l1.5 2h-13"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>'};
 const smokeIcon=(k,cls)=>'<svg class="sb-ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+SMOKE_ICONS[k]+'</svg>';
 function smokeShellNav(active,foot){
   // The live cook log sits on the dashboard, so it has no menu line of its own.
-  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['book','/cookbook','Cookbook'],['friends','/feed','Friends'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
+  const items=[['dash','/','Dashboard'],['history','/cooks','Past cooks'],['book','/cookbook','Cookbook'],['friends','/feed','Friends'],['smokers','/smokers','Smokers'],['therm','/thermometers','Thermometers'],['settings','/#settings','Settings']];
   return '<a class="sb-brand" href="/"><img src="/logo.svg" alt="Smoke Book" width="112" height="81"></a><nav class="sb-nav" aria-label="Main menu">'
     +items.map(([k,href,label])=>'<a class="sb-link" href="'+href+'" title="'+label+'"'+(k===active?' aria-current="page"':'')+'>'+smokeIcon(k)+'<span>'+label+'</span>'+(k==='friends'&&typeof window!=='undefined'&&window.__sbFriends?'<i class="sb-new" aria-label="Something new from friends"></i>':'')+'</a>').join('')
     +'</nav><div class="sb-foot">'+(foot||'')+'</div><a class="sb-link sb-quiet" href="/phone" title="Phone view">'+smokeIcon('phone')+'<span>Phone view</span></a>'
@@ -335,6 +336,7 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] nav:not(.sb-nav) [aria-pressed=true]{background:var(--text);color:var(--bg);box-shadow:none}
 #bm[data-shell] .bm-alarmctl{gap:8px;color:var(--brass)}#bm[data-shell] .bm-alarmctl select{border-radius:999px;padding:8px 12px;min-height:40px;color:var(--text)}
 #bm[data-shell] select{border-radius:10px;padding:8px 10px}
+#bm .bm-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 18px}#bm .bm-stripname{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;margin-right:auto}#bm .bm-stripname:hover b{text-decoration:underline;text-underline-offset:3px}#bm .bm-stripname .bm-ic{width:26px;height:26px;color:var(--ember,#C9672F)}#bm .bm-stripname span,#bm .bm-stripbit{display:flex;flex-direction:column;line-height:1.2}#bm .bm-stripname b{font-size:18px}#bm .bm-strip small{color:var(--muted);font-size:12px}#bm .bm-stripbit b{font-size:17px}#bm .bm-addthermo{position:relative}#bm .bm-addthermo summary{cursor:pointer;color:var(--muted);font-size:14px;list-style:none;padding:4px 8px}#bm .bm-addthermo summary::-webkit-details-marker{display:none}#bm .bm-addthermo[open] summary{color:var(--text)}#bm .bm-addthermo>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#bm .bm-addthermo small{color:var(--muted);font-weight:400}
 #bm[data-shell] .bm-devrow{gap:8px 14px}#bm[data-shell] .bm-rename{border:0;padding:4px 8px;min-height:30px;min-width:0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:500}
 #bm[data-shell] .bm-devhead{font-size:13px}
 #bm[data-shell] .bm-card{border-radius:18px;padding:16px 18px 14px;transition:border-color .15s,background .15s,transform .18s ease,box-shadow .18s}
@@ -766,6 +768,41 @@ ${SMOKE_SHELL_CSS}
         <div class="bm-hasslider">${ySlider()}<svg class="bm-allsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="All probes"><defs><clipPath id="bmallclip"><rect x="${L}" y="${T}" width="${iw}" height="${ih}"/></clipPath></defs>${g}<g clip-path="url(#bmallclip)">${paths}</g></svg></div><div class="bm-zoom"><button data-fitall>Fit</button></div>
         <p class="bm-legend">${ls.map(l=>`<span><span style="color:${l.color}">${l.dash?'┅':'●'}</span> ${esc(l.name)} <b>${f1(l.pts.at(-1)[1])}°</b></span>`).join('')}</p></div></section>`;
     }
+    // ---------- the smoker strip (PiFire-first, 2026-12-02) ----------
+    // The smoker this cook is on, in one line at the top: what it is doing, the pit, pellets, and the way into its page.
+    // Why: the dashboard was built around Signals. Most cooks are now the smoker's own thermometer (PiFire's pit and two
+    // probes), so the smoker comes first. Hidden on a past cook and a shared one.
+    function smokerStrip(){
+      if(!R||RP||SH||!R.smoker)return '';
+      const sm=R.smoker, g=R.grill, ctl=g&&(g.controller==='pifire'||g.can_control), sp=smokerSetting(), a=avg(1,10), pel=R.pellets, xc=R.crossCheck;
+      const mode=ctl?(GRILL_MODE[g.mode]||g.mode||'')+(g.mode==='Hold'&&g.setpoint?' '+g.setpoint+'°':''):sp?'Set '+Math.round(sp.temp)+'°':'';
+      const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      const bits=[
+        ['Pit',st.vals[1]!=null?f1(st.vals[1])+'°':'—',a!=null?'10-min avg '+a.toFixed(0)+'°':''],
+        mode?[ctl?'Grill':'Set',mode,ctl&&g.control&&!g.control.online?'Pi not reachable':'']:null,
+        pel?.tracking&&pel.lb_left!=null?['Pellets',pel.lb_left+' lb',pel.refill_by?'refill by '+tm(pel.refill_by):pel.empty_at?'empty ~'+tm(pel.empty_at):'']:null,
+        xc?.pairs?.length?['Cross-check',xc.pairs.map(p=>p.this_cook?.enough?(p.this_cook.diff>0?'+':'')+p.this_cook.diff+'°':'…').join(' / '),xc.pairs.map(p=>p.label).join(' / ')]:null,
+      ].filter(Boolean);
+      return `<section class="bm-strip" aria-label="Smoker"><a class="bm-stripname" href="/smokers#${sm.active}" title="Everything about this smoker">${smokeIcon('smokers','bm-ic')}<span><b>${esc(sm.name)}</b><small>${esc(R.primaryLabel&&R.primaryLabel!=='Smoker'?R.primaryLabel:(R.devices?.find(d=>d.id===R.primaryId)?.name||'Thermometer'))}</small></span></a>
+        ${bits.map(([k,v,sub])=>`<div class="bm-stripbit"><small>${esc(k)}</small><b>${esc(v)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div>`).join('')}
+        ${ctl&&!RP?'<button class="bm-stripctl" data-strip-ctl>Control</button>':''}</section>`;
+    }
+    // Other thermometers join a cook only when added. The row shows their tabs, and the way to add or take one out.
+    function thermoRow(){
+      if(!R)return '';
+      const others=R.others||[], add=RP||SH?[]:(R.addable||[]), cur=devTab();
+      const tabs=others.length?`<nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${cur===id}">${esc(l)}</button>`).join('')}</nav>${cur!=='all'?`<button class="bm-rename" data-rename="${esc(cur==='smoker'?R.primaryId:cur)}">Rename tab</button>`:''}`:'';
+      const out=!RP&&!SH&&cur!=='smoker'&&cur!=='all'&&!R.pieces?.some(p=>p.probes.some(x=>x.device_id===cur))?`<button class="bm-rename" data-thermo-out="${esc(cur)}">Take out of this cook</button>`:'';
+      const picker=add.length?`<details class="bm-addthermo" data-d="addthermo"><summary>+ Add a thermometer${ii('addThermo')}</summary><div>${add.map(d=>`<button data-thermo-add="${esc(d.id)}">${esc(d.name)}${d.probes?` <small>${d.probes} probe${d.probes===1?'':'s'}</small>`:''}</button>`).join('')}</div></details>`:'';
+      return tabs||picker?`<div class="bm-devrow">${tabs}${out}${picker}</div>`:'';
+    }
+    // Which channel cards to draw. Signals always has 4. A thermometer that sends its own readings (PiFire) shows the
+    // channels it has: the pit and the probes plugged in, plus any a piece still uses.
+    function chanList(){
+      const d=R?.devices?.find(x=>x.id===R.primaryId);
+      if(!d||d.signals||VIEW)return [1,2,3,4];
+      return [1,2,3,4].filter(n=>n===1||d.vals?.[n]!=null||st.vals[n]!=null||assignedPiece(n));
+    }
     function spotChecks(){
       const list=R?.spotChecks||[]; if(!list.length)return '';
       return `<section class="bm-finished" aria-label="Spot-check thermometers"><b>Spot checks</b> ${list.map(d=>{const n=Object.keys(d.vals)[0],t=d.times[n];
@@ -1157,7 +1194,7 @@ ${SMOKE_SHELL_CSS}
         <div class="bm-row"><label>Cooking on <select data-smoker-pick aria-label="The smoker this cook is on">${sm.list.map(s => `<option value="${s.id}" ${s.id === sm.active ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><button data-smoker="rename">Rename</button><button data-smoker="add">Add a smoker</button>${sm.list.length > 1 ? '<button data-smoker="delete">Remove</button>' : ''}</div>
         ${sm.profile.length ? sm.profile.map(p => `<div class="bm-row"><span><b>Set ${p.temp}°</b> · runs ${smokerHow(p.offset)} <span class="bm-sub">(${smokerSrc(p)})</span></span><button data-smoker-offset="${p.temp}" style="margin-left:auto">Change</button></div>`).join('') : '<p class="bm-sub">Nothing learned yet. It fills in at the end of each cook.</p>'}
         <div class="bm-row"><button data-smoker-offset="">Type in a setting</button><button data-smoker="relearn">Learn from past cooks</button></div>
-        <p class="bm-sub">Each cook teaches this smoker how it really runs at each dial setting. A number you type in is used until there are enough readings.</p></section>`;
+        <p class="bm-sub">Each cook teaches this smoker how it really runs at each dial setting. A number you type in is used until there are enough readings. Its thermometer, probes, calibration, pellets and upkeep are on <a href="/smokers#${sm.active}">the Smokers page</a>.</p></section>`;
     }
     function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
     // Smoker control: a PiFire grill run from here (cloud/src/grillcontrol.js). Shown only when a controller is linked
@@ -1269,7 +1306,7 @@ ${SMOKE_SHELL_CSS}
       root.innerHTML = `${R ? `<aside class="sb-side">${RP ? rpSide() : smokeShellNav('dash', sideFoot(ageTxt, age > 180, po))}</aside>` : ''}<div class="bm-wrap">
         ${R ? `${shellTop()}${RP ? rpTabs() + replayBar() : alarmsOffBar}
         ${R.staleDevices?.map(d => `<aside role="status" style="background:#4b4d48;color:white;padding:12px 16px;border-radius:14px">No signal from ${esc(d.name)} since ${esc(tstr(d.since))}</aside>`).join('') || ''}
-        ${shellTools()}` : `<header><h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
+        ${shellTools()}${smokerStrip()}` : `<header><h1>Smoke Book</h1><span class="bm-clock" id="bmclock"></span>
           <div class="bm-notebar"><input class="bm-notein" id="bmnote" placeholder="Add a note, like: stirred pellets" aria-label="Cook note"><button id="bmaddnote">Add note</button></div>
           <div class="bm-actions"><button id="bmtest">Test alarm</button><button id="bmdl">Download log</button><button id="bmhide">Hide monitor</button></div></header>
         <label class="bm-appearance">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>`}
@@ -1277,9 +1314,9 @@ ${SMOKE_SHELL_CSS}
         ${R?.cook?`<div class="bm-pieces">${R.pieces.map(pieceCard).join('')}</div>`:''}
         ${R?Object.entries(R.warn||{}).filter(([k])=>k.includes('/')).map(([,m])=>`<p role="status">${esc(m)}</p>`).join(''):''}
         ${spotChecks()}
-        ${R?.others?.length?`<div class="bm-devrow"><nav class="bm-devtabs" aria-label="Thermometer">${[['smoker',R.primaryLabel||'Smoker'],...R.others.map(d=>[d.id,d.label]),['all','All probes']].map(([id,l])=>`<button data-devtab="${esc(id)}" aria-pressed="${devTab()===id}">${esc(l)}</button>`).join('')}</nav>${devTab()!=='all'?`<button class="bm-rename" data-rename="${esc(devTab()==='smoker'?R.primaryId:devTab())}">Rename tab</button>`:''}</div>`:''}
+        ${thermoRow()}
         ${devTab()==='all'?allGraph(false):(()=>{const main=()=>`${R?devHead():''}
-        <div class="bm-cards">${[1, 2, 3, 4].map(card).join('')}</div>
+        <div class="bm-cards">${(VIEW?[1,2,3,4]:chanList()).map(card).join('')}</div>
         ${R&&st.unitAll?allGraph(true):detail(st.sel)}`;const d=R?.others?.find(x=>x.id===devTab());return d?asDevice(d,main):main();})()}
         ${R ? '' : alarmsPanel()}
         <details class="bm-log bm-fold" data-d="log" data-keep="logOpen"${st.logOpen ? ' open' : ''} aria-label="Cook log"><summary class="bm-loghead"><h2>Cook log${ii('cookLog')}</h2><span class="bm-foldn">${cookLog().length || ''}</span>${R ? '<a href="/log">Open the full log</a>' : ''}</summary><div id="bmfilters"></div><ol>${cookLog().map(e => `<li class="k-row-${e.kind}"><time>${esc(tstr(e.t))}</time><span class="bm-kind k-${e.kind}">${e.kind === 'Note' ? 'Note ' + e.num : e.kind}</span><span>${esc(e.text)}</span></li>`).join('') || '<li><span></span><span></span><span>Nothing logged yet. Add a note above.</span></li>'}</ol></details>
@@ -1385,6 +1422,10 @@ ${SMOKE_SHELL_CSS}
         const cur=id===R.primaryId?(R.primaryLabel||'Smoker'):([...(R.others||[]),...(R.spotChecks||[])].find(x=>x.id===id)?.label||d?.name||'');
         const name=prompt('Name for this thermometer (for example Smoker or Oven). Leave blank for the default.',cur);if(name===null)return;
         const res=await R.post('/api/device-label',{id,label:name});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      root.querySelectorAll('[data-thermo-add],[data-thermo-out]').forEach(b=>b.onclick=async()=>{const add=b.dataset.thermoAdd,id=add||b.dataset.thermoOut;
+        const res=await R.post('/api/cook/thermometers',{action:add?'add':'remove',device_id:id});if(res.status>=400){alert((await res.json()).error);return;}
+        if(add)st.devTab=id;else st.devTab='smoker';await pollRemote();});
+      root.querySelectorAll('[data-strip-ctl]').forEach(b=>b.onclick=()=>{st.devTab='smoker';st.sel=1;st.ctlOpen=true;render();root.querySelector('[data-d="ctl"]')?.scrollIntoView({behavior:'smooth',block:'center'});});
       root.querySelectorAll('[data-devtab]').forEach(b=>b.onclick=()=>{st.devTab=b.dataset.devtab;try{localStorage.setItem('device_tab',st.devTab)}catch{}render();});
       const filterHost=root.querySelector('#bmfilters'),entries=cookLog();
       if(filterHost)mountLogFilters(filterHost,[...Object.values(S.ch).map(c=>c.name),...(R?.pieces||[]).flatMap(p=>[p.name,...p.probes.map(x=>x.spot)])],match=>{

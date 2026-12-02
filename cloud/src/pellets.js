@@ -410,6 +410,7 @@ async function calibrationCheck(env) {
     smoker: smokerView(await smokerBook(env)),
     probes: (await calibrateProbe(env, { step: 'list' })).probes.map(p => ({ probe: p.name || p.device + ' ' + p.channel, raw: p.raw, shown: p.shown, calibrated: p.calibration ? p.calibration.points.length + ' point(s), ' + new Date(p.calibration.at).toISOString().slice(0, 10) : 'not calibrated' })),
     weather: { location_set: b.cfg.lat != null, place: b.cfg.place || null, last: (await kvGet(env, 'weatherNow', null))?.at || null },
+    cross_check: await (async () => { try { const v = await crossCheckView(env); return v.pairs.length ? v.pairs.map(p => ({ label: p.label, this_cook: p.this_cook?.enough ? p.this_cook.diff : null, last_cooks: p.past.map(x => x.diff), settled: p.settled })) : 'No Signals cross-check set. For the first PiFire cooks, suggest one (cross_check pair).'; } catch (e) { return null; } })(),
     to_do: todo,
     how_to_use: 'Tell the cook in plain words what changed since last time, what the misses mean, and the to_do items. Use update_smoker for dial offsets and pellet_settings for pellet numbers only after the cook agrees. A miss that is the same sign cook after cook is a calibration problem; a one-off miss usually has a reason in the cook log (lid, wind, a new bag).',
   };

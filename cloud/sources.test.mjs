@@ -61,6 +61,9 @@ assert.equal(o.devices.find(d=>d.main).id,'7c:9e:smoker','the Signals stays the 
 // The grill's set temperature is logged like a typed one, once.
 let st=await (await call('/api/state')).json();
 assert.equal(st.setpoints.at(-1).temp,225);assert.equal(st.setpoints.at(-1).source,'device');assert.equal(st.grill.pellets,62);
+assert.ok(!st.others.some(d=>d.id==='push:1')&&st.addable.some(d=>d.id==='push:1'),'it is offered, not shown, until added');
+await call('/api/cook/thermometers',{action:'add',device_id:'push:1'});
+st=await (await call('/api/state')).json();
 assert.ok(st.others.some(d=>d.id==='push:1'),'it gets its own tab');
 now+=60000;await call(made.path,{probes:{1:232,2:141},grill:{setpoint:225,mode:'Hold',pellets:61}});await tick();
 st=await (await call('/api/state')).json();

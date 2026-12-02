@@ -179,12 +179,26 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 
 ## More than one thermometer
 
+**Smoker first (9.25).** Most cooks are the smoker's own probes (PiFire: grill probe + 2 meat probes). Every other thermometer joins a cook only when the cook adds it. Why (owner, 2026-12-02): "I don't want this to get chaotic... simplify it and be able to add Signals back in when I want."
+
 - `readDevices` makes one `/devices` call a minute for every device the API key allows, so extra thermometers cost no extra API calls. A key created with Devices left empty covers every device on the account, including ones added later.
-- `primaryDevice` (cloud/src/pieces.js) is the smoker's thermometer: `DEVICE_ID`, else the id saved in KV `primaryDevice`, else the first Signals (then saved). It feeds `readings` (pit + CH 2–4) and the Smoker tab.
-- `otherDevices` adds `others` to /api/state: each other device seen in the last day, with `label` ("Oven" for a second Signals with a duplicate name), current values and 12 hours of `samples` (up to ~360 points per probe).
+- `primaryDevice` (cloud/src/pieces.js) is the main thermometer: `DEVICE_ID`, else **the active smoker's thermometer** (`smokers.list[].device_id`, set on the Smokers page or `update_smoker action thermometer`), else the id saved in KV `primaryDevice`, else the first Signals (then saved). It feeds `readings` (pit + CH 2–4) and the main tab. `pitProbe` follows the smoker's `pit_channel` when the smoker names a device. Why the smoker owns it: `readings` has no device column, so the cook must know which thermometer is "the smoker" or old cooks mislabel.
+- **Add-in thermometers.** KV `addedDevices` `{cook_id, ids}`. `cookThermometers(env, {action: list|add|remove, device_id})` (route `POST /api/cook/thermometers`, tool `cook_thermometers`). Remove is refused while a piece uses that thermometer. At `endCook`, `closeAddedDevices` saves the list on the cook (`cooks.extra_devices`) and empties it; `cookAgain` brings it back. A thermometer used by a piece's probe shows even if never added.
+- `otherDevices(env, devices, primaryId, cook)` adds `others` to /api/state: only added (or piece-used) devices seen in the last day, with `label` ("Oven" for a second Signals with a duplicate name), current values and 12 hours of `samples`. `/api/state.addable` lists the rest, for the "+ Add a thermometer" picker under the smoker strip (desktop) and on the phone Devices page.
 - `others` holds multi-probe thermometers (tabs); single-probe ones (BlueDOT) go to `spotChecks`. Labels come from KV `deviceLabels` (`setDeviceLabel`, route /api/device-label, tool `rename_thermometer`); the smoker defaults to "Smoker" (`primaryLabel`).
-- The dashboard draws another thermometer's tab with the smoker's own code: `asDevice(d, fn)` in shared/monitor.js swaps that device's readings, probe names and pieces into `st`/`S.ch`/`R` while the page is drawn, then restores them. `allGraph` is the "All probes" tab. Pieces can use any device's probes (a pulled piece can move to the oven); estimates and alerts work per device.
-- Tests: `node cloud/devices.test.mjs` (separate process).
+- The dashboard draws another thermometer's tab with the smoker's own code: `asDevice(d, fn)` in shared/monitor.js swaps that device's readings, probe names and pieces into `st`/`S.ch`/`R` while the page is drawn, then restores them. `allGraph` is the "All probes" tab. Pieces can use any device's probes (a pulled piece can move to the oven); estimates and alerts work per device. Each tab has a "Take out" button (`data-thermo-out`).
+- `get_status.thermometers[].in_cook` says which ones are in this cook.
+- Tests: `node cloud/devices.test.mjs`, `node cloud/smokerfirst.test.mjs` (separate processes).
+
+### Cross-check (Signals beside PiFire)
+
+`cloud/src/crosscheck.js`. For the first cooks on PiFire, a Signals probe (already checked in ice and boiling water) is clipped beside the PiFire grill probe and another goes in the meat beside a PiFire meat probe. Why: ice and boil can't reach the grill probe (fixed in the barrel), so a trusted probe beside it at cooking temperature is how its offset is found.
+
+- KV `crossCheck` `{seq, pairs:[{id, probe:{device_id, channel}, ref:{device_id, channel}}]}`. Pairing adds the ref thermometer to the cook.
+- `crossDiffs` matches readings within 90 s, diff = probe − ref (minus = PiFire reads low). Left out: 20 minutes after cook start and after each setting change, and 5 minutes either side of a ref jump over 6° in two samples (lid, moved probe). `crossStats` gives n, median, spread.
+- `crossCheckTick` works it out every 10 minutes during a cook into KV `crossCheckNow` (one small read on refresh, shown as `/api/state.crossCheck`). `crossCheckEndCook` saves each cook's result to KV `crossCheckLog` (last 20).
+- Settled = the last 3 cooks agree within 5°. `apply` adds a `calibrate_probe` point with step `reference` (`true_f`), so the correction lives in the same `probeCal` row as ice/boil. Nothing is applied on its own: Claude proposes, the cook agrees.
+- Route `POST /api/crosscheck {action: view|pair|unpair|apply|clear}`, tool `cross_check`. Shown on the Smokers page, a phone tile (`crosscheck`, auto-added while pairs exist) and in `calibration_check.cross_check`.
 
 ## Thermometers that send their own readings
 
@@ -316,17 +330,23 @@ Open-Meteo (every 30 min while cooking) ----> weather table + kv weatherNow (wit
 
 ### Probe calibration
 
-`cloud/src/probecal.js`. One `kv` row `probeCal`: `{"<device_id>|<channel>": {points:[[raw, true]...], at}}`. `ingestBody` (sources.js) runs `calCorrect` on every pushed reading, so samples, graphs, pieces and alarms all see the corrected number; the raw one is kept in `pushDevices[id].raw`. Tool `calibrate_probe` (step ice, boil, clear, list) takes the probe's latest raw reading. Ice = 32°F. Boil = `boilingF(surface_pressure)` from Open-Meteo at the pellet location, else 212°F, or `true_f`. Why in Smoke Book and not PiFire: PiFire has no per-probe offset, only its tuner page. The grill probe can be corrected for display only; PiFire still controls on its own reading. ThermoWorks probes are not touched (ThermoWorks calibrates in its own app).
+`cloud/src/probecal.js`. One `kv` row `probeCal`: `{"<device_id>|<channel>": {points:[[raw, true]...], at}}`. `ingestBody` (sources.js) runs `calCorrect` on every pushed reading, so samples, graphs, pieces and alarms all see the corrected number; the raw one is kept in `pushDevices[id].raw`. Tool `calibrate_probe` (step ice, boil, clear, list) takes the probe's latest raw reading. Ice = 32°F. Boil = `boilingF(surface_pressure)` from Open-Meteo at the pellet location, else 212°F, or `true_f`. Why in Smoke Book and not PiFire: PiFire has no per-probe offset, only its tuner page. Step `reference` (`true_f`) adds a point from a trusted probe beside it (the cross-check). A grill-probe (CH 1) calibration also changes what is sent to PiFire, so the real pit lands on the setting (see Smokers, "Grill probe adjustment"). ThermoWorks probes are not touched (ThermoWorks calibrates in its own app).
 
 ## Smokers
 
-`cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
+`cloud/src/smokers.js`, page `cloud/src/smokers.html` (`/smokers`, menu line "Smokers"). One `kv` row, `smokers`: `{active, next, list:[{id, name, device_id, pit_channel, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}, maint:{...}}]}`. `smokerBook` memoizes it for 2 s (`smokerMemo`, cleared by `kvSet('smokers')`) because many paths read it per request.
 
 - `cooks.smoker_id` says which smoker a cook was on. It is set when the cook starts and follows the choice if the smoker is changed mid-cook.
-- `endCook()` calls `learnFromCook()`, which folds `cookSetpointStats()` into that smoker with `learnInto()` (weighted by readings; a setting needs 40 settled readings to count).
+- `endCook()` calls `learnFromCook()`, which folds `cookSetpointStats()` into that smoker with `learnInto()` (weighted by readings; a setting needs 40 settled readings to count). Each cook's result per setting is also kept in KV `smokerHist/<id>` (last 12: avg, offset, swing, minutes to reach) for the drift chart.
 - `smokerExpect()` decides what to show for a setting: measured wins once there are 120 settled readings, otherwise a typed-in number, otherwise measured.
-- The dashboard gets `state.smoker` (`smokerView()`): the smoker in use, the list, and one line per setting. Website route: `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`.
-- The phone view does not show this yet. When it does, it gets its own tile.
+- The dashboard gets `state.smoker` (`smokerView()`): the smoker in use (with `device_id`), the list, and one line per setting. The desktop draws it as the **smoker strip** (`smokerStrip()` in shared/monitor.js) above the probe cards: name, pit now vs set, how it runs, link to its page.
+- **The Smokers page** reads `GET /api/smokers/page?id=` (`smokerPage()`): hero (pit now, set, mode, cooks, burn hours), thermometer pick, how it runs per setting with the drift chart, probes with calibration (ice/boil wizard via `POST /api/probecal`) and cross-check pairs, pellets (PiFire only), upkeep, hardware notes, history log.
+- **Upkeep.** `MAINT` items with a default every-N burn hours: firepot 20, grease 30, RTD clean 30, deep clean 60. Burn hours come from cooks on that smoker since the last `maintained`. Actions `maintained`, `maint_every`.
+- **Notes and log.** KV `smokerNotes/<id>` (hardware notes, 8000 chars) and `smokerLog/<id>` (last 200: thermometer set, calibrations, maintenance, your own lines).
+- `updateSmokers` actions: add, rename, remove, active, manual, thermometer (`device_id` or null, `pit_channel`), notes, log, maintained, maint_every. Website `POST /api/smokers`. Connector tools: `get_smokers`, `update_smoker`, `get_smoker_page`.
+- **Grill probe adjustment.** When PiFire's grill probe (CH 1) has a calibration, `requestGrill` works out what PiFire must be told so the real pit lands on the asked setting (`grillCal`, `calInverse`) and sends that (`c.send`); `commandNote` says so ("Sent 238° to PiFire, because its grill probe reads 13° low"). The setpoint PiFire reports back is shown corrected (`setpoint_raw` keeps PiFire's own). A setting changed on the grill's knob can't be adjusted; it shows corrected. Why: the owner never opens PiFire's tuner page, and the fire must hold the true temperature.
+- **Cook start.** PiFire going into Startup starts a cook on its own when the active smoker's thermometer is that PiFire (`sources.js`). The old rule (10 minutes over 150°) still covers Signals-only cooks.
+- Phone: tile `smokers` (opens `/smokers#id`) and tile `crosscheck`.
 
 ## Past cook replay
 

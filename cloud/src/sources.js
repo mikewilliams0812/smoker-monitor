@@ -127,9 +127,17 @@ async function ingestBody(env, s, body, now, landed = false) {
       pellets: Number.isFinite(pellets) && pellets >= 0 && pellets <= 100 ? Math.round(pellets) : null,
       // A PiFire link says more: whether it takes changes, Smoke Plus, P-mode, outputs, an error (grillcontrol.js).
       ...cleanGrillStatus(g, toF) };
+    // PiFire's set temperature is in its own probe's terms. With the grill probe calibrated, show it corrected
+    // (probecal.js grillCal), so 217 on PiFire reads as the 225 the grill is really holding.
+    if (grill.controller === 'pifire' && grill.setpoint != null) { const pts = await grillCal(env, s.id); if (pts) { grill.setpoint_raw = grill.setpoint; grill.setpoint = Math.round(calApply(pts, grill.setpoint)); if (grill.after_start != null) grill.after_start = Math.round(calApply(pts, grill.after_start)); } }
     // What changed at the grill itself goes in the cook log; a PiFire Error rings the phone.
     if (grill.controller === 'pifire') { try { await grillWatch(env, prev?.source_id === s.id ? prev : null, grill, landed, now); } catch (e) { console.log('Grill watch failed', e); } }
     await kvSet(env, 'grill', grill);
+    // The smoker's own PiFire lighting up starts a cook straight away, instead of after 10 minutes over 150°
+    // (the temperature rule in cooks.js stays as the backup). Only for the smoker in use, and only from off.
+    if (grill.controller === 'pifire' && grill.mode === 'Startup' && prev && prev.mode !== 'Startup' && prev.mode !== 'Reignite') {
+      try { const sm = activeSmoker(await smokerBook(env)); if (sm.device_id && (sm.device_id === 'push:' + s.id || sm.device_id.startsWith('push:' + s.id + ':')) && !(await activeCook(env))) await startCook(env, 'Untitled cook', null, true); } catch (e) { console.log('Cook start from PiFire failed', e); }
+    }
     // Auger seconds and hopper level feed pellet tracking (pellets.js). It must never stop a reading being saved.
     if (grill.controller === 'pifire') { try { await pelletIngest(env, grill, g, ts); } catch (e) { console.log('Pellet tracking failed', e); } }
     // A set temperature reported by the grill itself is logged like one the cook typed, once per change.
