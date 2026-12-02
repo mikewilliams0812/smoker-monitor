@@ -104,15 +104,17 @@ async function ingestBody(env, s, body, now, landed = false) {
     const pushed = await kvGet(env, 'pushDevices', {});
     if (!pushed[id] && Object.keys(pushed).filter(k => k === 'push:' + s.id || k.startsWith('push:' + s.id + ':')).length >= 4) return { status: 400, error: 'One address can carry up to 4 devices.' };
     const prev = pushed[id] || { vals: {}, times: {}, names: {} };
+    // Ice/boil calibration (probecal.js) corrects each reading before anything sees it. The raw one is kept beside it.
+    const cal = calCorrect(await probeCalBook(env), id, vals);
     const times = { ...prev.times };
     for (const n of Object.keys(vals)) times[n] = ts;
     const num = (v, lo, hi) => Number.isFinite(+v) && v !== null && v !== '' && +v >= lo && +v <= hi ? +v : undefined;
     const snap = { id, name: String(body.name || '').trim().slice(0, 40) || s.label, signals: false, pushed: true, source_id: s.id, kind: s.kind,
-      vals: { ...prev.vals, ...vals }, times, names: { ...prev.names, ...names }, ts: Math.max(0, ...Object.values(times)),
+      vals: { ...prev.vals, ...cal.vals }, raw: { ...(prev.raw || {}), ...cal.raw }, times, names: { ...prev.names, ...names }, ts: Math.max(0, ...Object.values(times)),
       battery: num(body.battery, 0, 100) ?? prev.battery, wifi: num(body.wifi, -130, 0) ?? prev.wifi };
     pushed[id] = snap;
     await kvSet(env, 'pushDevices', pushed);
-    await saveSamples(env, [{ id, vals, times: Object.fromEntries(Object.keys(vals).map(n => [n, ts])) }]);
+    await saveSamples(env, [{ id, vals: cal.vals, times: Object.fromEntries(Object.keys(vals).map(n => [n, ts])) }]);
     out.device_id = id;
   }
   if (g) {
@@ -128,6 +130,8 @@ async function ingestBody(env, s, body, now, landed = false) {
     // What changed at the grill itself goes in the cook log; a PiFire Error rings the phone.
     if (grill.controller === 'pifire') { try { await grillWatch(env, prev?.source_id === s.id ? prev : null, grill, landed, now); } catch (e) { console.log('Grill watch failed', e); } }
     await kvSet(env, 'grill', grill);
+    // Auger seconds and hopper level feed pellet tracking (pellets.js). It must never stop a reading being saved.
+    if (grill.controller === 'pifire') { try { await pelletIngest(env, grill, g, ts); } catch (e) { console.log('Pellet tracking failed', e); } }
     // A set temperature reported by the grill itself is logged like one the cook typed, once per change.
     if (grill.setpoint && grill.setpoint !== prev?.setpoint) {
       const last = (await listSetpoints(env, Date.now())).at(-1);

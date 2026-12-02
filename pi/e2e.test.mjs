@@ -43,7 +43,7 @@ const mock=async body=>(await realFetch(M+'/mock',body?{method:'POST',body:JSON.
 await until('the pretend PiFire to answer',async()=>{try{return (await mock()).mode==='Stop';}catch{return false;}});
 await mock({startup_seconds:15,shutdown_seconds:10});   // 3 and 2 real seconds at MOCK_SPEED 5
 const link=()=>run('./smokebook_pifire.py',[],{SMOKEBOOK_ADDRESS:'http://127.0.0.1:'+sitePort+'/ingest/'+made.token,PIFIRE_URL:M,
-  LOOK_EVERY:'0.2',ASK_EVERY:'0.4',SEND_RUNNING:'6',SEND_IDLE:'6',CONFIRM_FOR:'3',DOWN_AFTER:'1',STATE_FILE:here('./.e2e-state.json')});
+  LOOK_EVERY:'0.2',ASK_EVERY:'0.4',AUGER_EVERY:'0.1',SEND_RUNNING:'6',SEND_IDLE:'6',CONFIRM_FOR:'3',DOWN_AFTER:'1',STATE_FILE:here('./.e2e-state.json')});
 let agent=link();
 
 // The link reports the idle grill, pellets and all.
@@ -77,6 +77,12 @@ await mock({press:'hold',value:275});
 await until('the local change to show',async()=>(await tool('get_grill')).setpoint===275);
 assert.equal(notes().at(-1),'Grill: set to 275° at the grill');
 assert.equal(db.prepare('SELECT temp FROM setpoints ORDER BY id DESC').get().temp,275);
+
+// Pellet tracking: the link's auger clock counts seconds the auger is on, and Smoke Book keeps a running total.
+const pel=()=>JSON.parse(db.prepare("SELECT v FROM kv WHERE k='pellets'").get()?.v||'{}');
+await until('auger seconds to reach Smoke Book',async()=>(pel().live?.total_s||0)>0.5);
+assert.equal(pel().live.pifire_gps,0.3,'PiFire\'s own grams-per-second setting comes along');
+assert.ok(db.prepare('SELECT COUNT(*) n FROM pellet_log').get().n>0,'a pellet log row is saved');
 
 // Smoke Plus and P-mode.
 r=await tool('grill_command',{action:'smoke_plus',on:true,reason:'more smoke early'});assert.equal(r.ok,true,JSON.stringify(r));assert.equal((await mock()).s_plus,true);

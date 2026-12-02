@@ -21,7 +21,10 @@ async function endCook(env,id,rating,outcome) {
   if(!changed.meta.changes)return env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
   await kvSet(env,'pitCycle',{blocked:true});
   await kvSet(env,'endPrompt',false);
-  try { await learnFromCook(env,await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first()); } catch (e) { console.log('Smoker profile was not updated',e); }
+  const ended=await env.DB.prepare('SELECT * FROM cooks WHERE id=?').bind(id).first();
+  try { await learnFromCook(env,ended); } catch (e) { console.log('Smoker profile was not updated',e); }
+  // Pounds and cost for this cook, and the pellet burn model learns from it (pellets.js).
+  try { await pelletEndCook(env,ended); } catch (e) { console.log('Pellet record was not saved',e); }
   return saveSummary(env,id);
 }
 // Start a new cook from a saved one: same name and the same pieces (cut, target, weight, wrap plan, rub). Probes are left off
