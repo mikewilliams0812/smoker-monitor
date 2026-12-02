@@ -44,7 +44,8 @@ ThermoWorks Cloud (cloud.thermoworks.com)
 | ThermoWorks API key | cloud.thermoworks.com › Account Settings › Integrations | Read-only access to each selected thermometer |
 | Chrome extension | `extension/` (loaded unpacked in `chrome://extensions`) | Backup. Needs the computer awake |
 | Mac helpers | `mac-helpers/` | Double-click apps: open the monitor tab; set up the extension |
-| Claude connector | Claude › Settings › Connectors › custom URL `…/mcp/<MCP_TOKEN>` | Status, readings, notes, log, settings, silence, cooks, pieces, estimates and read-only reports |
+| Claude connector | Claude › Settings › Connectors › custom URL `…/mcp/<MCP_TOKEN>` | Status, readings, notes, log, settings, silence, cooks, pieces, estimates and read-only reports, grill control |
+| Grill link (optional) | `pi/` on the Raspberry Pi that runs PiFire | Lets Smoke Book and Claude run a PiFire grill. See Smoker control |
 
 ## Folder layout
 
@@ -60,9 +61,11 @@ smoker-monitor/
 │   ├── src/log.html        ← the /log page
 │   ├── src/thermometers.html ← the /thermometers page (connected list + add a thermometer)
 │   ├── src/sources.js      ← thermometers that send their own readings (/ingest/<token>), grill data
+│   ├── src/grillcontrol.js ← Smoker control: changes for a PiFire grill, their log, the grill alarms
 │   ├── src/icon.svg        ← app icon
 │   ├── build.mjs           ← stitches the above + shared/monitor.js into worker.js
 │   └── test.mjs            ← offline test with a fake ThermoWorks and fake database
+├── pi/                     ← the link that runs on PiFire's Raspberry Pi, a pretend PiFire, and their test
 ├── shared/monitor.js       ← THE dashboard (cards, graph, notes, log). Used by both options.
 ├── extension/              ← Chrome extension. monitor.js here is a copy of shared/monitor.js
 ├── mac-helpers/            ← "Smoker Monitor.app" and "Install Extension.app"
@@ -97,6 +100,8 @@ smoker-monitor/
 | Fire-going-out warning | A pit dropping 30°+ in 10 minutes and still falling usually means the fire is dying or the pellets ran out (borrowed from Traeger and PiFire). |
 | Pushover emergency priority | Rings through silent mode and repeats until acknowledged. The ThermoWorks app had failed to alert. |
 | Public repo | The code has no keys or personal data, and the "Deploy to Cloudflare" button needs a public repo. |
+| The grill is never called from the internet | PiFire has no login. The Pi's link calls out to the site, so nothing at home is exposed and nothing can reach the fire except changes the owner's own site hands over. |
+| PiFire stays stock | It is the fire controller people already trust, with its own safety stops. Smoke Book only asks it; if Smoke Book is gone the grill still runs and its own buttons still work. |
 | Keys never in chat or code | Keys are pasted by the owner straight into Cloudflare. If one leaks, revoke it in ThermoWorks and make a new one. |
 
 ## Cleanup and maintenance
@@ -190,8 +195,57 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 - `readDevices` (health.js) appends `pushDevices` to the ThermoWorks device list each minute (`withPushedDevices`), so everything downstream (primary pick, tabs, pieces, estimates, health alarms) treats them alike. With no `TW_API_KEY` the ThermoWorks call is skipped; the "key is not set" message only shows when nothing else is connected.
 - KV `grill` holds the last `{setpoint, mode, pellets, at, source_id}` from a sender. A changed set temperature calls `setSmokerTemp(…, 'device')`. `grillState` hides it after 15 minutes without an update.
 - `GET /api/thermometers` feeds the page: ThermoWorks key status, devices with probes, addresses (never tokens) and the grill.
-- Not built yet: direct FireBoard and MEATER connections, PiFire commands, probe names from senders on the dashboard, channels 5 to 8 on the dashboard.
+- Not built yet: probe names from senders on the dashboard, channels 5 to 8 on the dashboard. PiFire commands are built: see Smoker control.
 - Tests: `node cloud/sources.test.mjs` (separate process).
+
+## Smoker control (PiFire)
+
+`cloud/src/grillcontrol.js` (built after `sources.js`) and the folder `pi/`. Reference for people: `pi/README.md`.
+
+```
+PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this site
+   (stock, no password)         reads PiFire every 5 s                    POST /ingest/<token>           readings + grill state
+   runs the fire                asks the site every 15 s                  GET  /ingest/<token>/commands  "anything for me?"
+```
+
+**Why this shape.** PiFire's API has no login, so it must never face the internet, and a Worker cannot reach into a house anyway. So the site never calls the grill. The link calls out, with the PiFire thermometer address as its only credential. PiFire stays stock: the owner never opens its pages, updates stay possible, and if the link, the Wi-Fi or the site stops, PiFire carries on.
+
+**The owner's rules** (2026-11-29). They are also at the top of `grillcontrol.js`. Do not add limits beyond them.
+
+| Rule | Where it lives |
+|---|---|
+| Claude changes fire settings on its own judgment, no asking. Each change is a cook note. | `grillResults` writes `commandNote` (who, and Claude's `reason`). Tool descriptions tell Claude to act, then tell the cook. |
+| A remote start takes one yes. | `requestGrill` returns `needs_confirmation` unless `confirmed: true`. The pages ask it themselves. |
+| Pi offline: the grill holds its last setting. | Nothing to do: PiFire runs alone. `GRILL_CMD_TTL_MS` drops a change not picked up in 5 minutes so it cannot land late. `grillState` keeps a controller on show for a day, marked not reachable. |
+| PiFire's 550° Error stays, plus a Smoke Book alarm. | `grillWatch`: emergency push on Error, on a probe reading at or over PiFire's max while not stopped, and on PiFire going quiet with a fire on. Sent even with alarms switched off. |
+| No other hard rules. | A temperature must be 100 to 600°F. Nothing else is checked here. |
+
+**A change, start to end.** `requestGrill` (from `POST /api/grill/command` or a connector tool) adds `{id, action, by, reason, status:'waiting'}` to `kv` `grillControl` (`{seq, commands}`; a newer ask of the same kind replaces one still waiting; the last 10 finished are kept). `grillPickup` hands waiting ones over on the link's next call and marks them `sent`. The link does it (`run_command`), reads PiFire back until it shows, and posts `command_results` with its next reading; `ingest` takes those first and never skips them as "too soon". `grillResults` marks `done` (cook note, source `setpoint`) or `failed` (event with the link's own words). `expired` = never picked up; `unconfirmed` = picked up, no answer in 5 minutes. Connector tools wait up to 25 seconds (`GRILL_WAIT_MS`) so Claude's answer says what happened.
+
+**Actions** (`GRILL_ACTIONS`) and the PiFire call the link makes:
+
+| Action | PiFire | Notes |
+|---|---|---|
+| `start` (+ `temp`) | `/api/set/mode/startup` | Only from Stop. The link remembers `temp` and sends Hold when PiFire leaves Startup. PiFire's own "after startup" setting is not touched, so a start at the grill behaves as the owner set it. |
+| `set_temp` | `/api/set/mode/hold/<t>` | Smoke or Hold only. During Startup or Reignite it is kept and applied after (result `deferred`), because switching to Hold would cut ignition short. Refused when off: Hold with no fire feeds pellets. |
+| `smoke` | `/api/set/mode/smoke` | |
+| `shutdown` | `/api/set/mode/shutdown` | Fan runs, then Stop. |
+| `stop` | `/api/set/mode/stop` | Everything off now. Also clears Error. |
+| `relight` | `/api/set/mode/reignite` | From Smoke, Hold or Error. The link puts the set temperature back after. |
+| `prime` | `/api/set/mode/prime/<grams>` | Only from Stop. |
+| `smoke_plus`, `p_mode` | `/api/set/splus/<bool>`, `/api/set/pmode/<n>` | |
+
+**What the link reports** (`grill` in the body, cleaned by `cleanGrillStatus` into `kv` `grill`): `controller:'pifire'`, `can_control`, `mode` (PiFire's: Stop, Startup, Smoke, Hold, Shutdown, Reignite, Prime, Error; or `No answer`), `setpoint` (Hold only), `pellets`, `smoke_plus`, `p_mode`, `outputs`, `grill_temp`, `max_temp`, `after_start`, `startup_left`, `error`, `version`. PiFire does not say why it went to Error, so the link words it from the last reading it saw.
+
+**At the grill.** `grillChanges` compares each report with the one before. PiFire's own steps (startup finished, shutdown finished) are events. Anything no change from here explains (`grillExplains`) is a note ending "at the grill". The set temperature itself is logged by the existing `setSmokerTemp(…, 'device')`, which skips its own note when one nearby already names the number.
+
+**Simple helpers.** A sender with `grill.can_set` (the Green Mountain script) can only take `set_temp`. It gets one `command: {id, setpoint, units}` and answers `command_result`. Same book, same notes.
+
+**Pages.** `/api/state.grill` carries `control: {online, minutes_old, commands}` (`grillControlView`). Desktop: `controlPanel()` in `shared/monitor.js`, a fold under the heat setting. Phone: tile kind `control` and sheet `control` in `phone.html`. Both hide in a replay and on a shared cook.
+
+**Reads and writes.** The 15-second ask is two row reads and no write. A reading is about six writes. A day with the link running is about 15,000 reads and 5,000 writes. A page refresh adds one `kv` read, only when a controller is linked.
+
+**Tests.** `node cloud/grillcontrol.test.mjs` (site side, pretend link). `node pi/e2e.test.mjs` (the real link, a pretend PiFire `pi/mock_pifire.py` built from PiFire v1.10.10 source, the real worker). **Not yet run against a real PiFire.** When PiFire is updated, check `blueprints/api/routes.py` and `process_command` in `common/common.py` for changes to `/api/current` and `/api/set/...`.
 
 ## The Connect box (brand accounts)
 
@@ -208,7 +262,7 @@ The Mac launcher recognizes both the current **Smoke Book** tab title and the pr
 
 - `cloud/src/phone.html` is a second, self-contained page at `/phone`. It reads the same `/api/state` and posts to the same `/api/*` routes as the dashboard. It does not use `shared/monitor.js`, so the desktop dashboard is untouched.
 - A small script in the head of the dashboard page (in `cloud/build.mjs`) sends screens 700 px wide or less to `/phone`, unless the address has `?classic` or the cook chose Classic view (`localStorage sb_view`). The dashboard has a "Phone view" button to go back.
-- Home is a 4-column grid of tiles. Sizes: Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1. Each kind of tile lists the sizes it allows in `SIZES`. Tile keys: `grill`, `piece:<name>`, `probe|<device>|<channel>`, `wrapped`, `pulled`, `addnote`, `alarms`, `notes`, `plan`, `claude`, `pellets`.
+- Home is a 4-column grid of tiles. Sizes: Small 1x1, Medium 2x2, Wide 4x2, Strip 4x1. Each kind of tile lists the sizes it allows in `SIZES`. Tile keys: `grill`, `piece:<name>`, `probe|<device>|<channel>`, `wrapped`, `pulled`, `addnote`, `alarms`, `notes`, `plan`, `claude`, `pellets`, `control`.
 - Press and hold a tile to rearrange: drag to move, tap the size chip to change size, x to remove, "Add a tile" to add. A Medium tile dropped beside a Wide one shrinks the Wide one so they sit side by side.
 - The layout is one per site, not per phone: `POST /api/layout` cleans it and saves KV `phoneLayout`; `/api/state` returns it as `phoneLayout`. A copy in `localStorage sb_layout` makes the first paint instant.
 - Pieces key by name, so a layout survives from cook to cook ("Brisket" stays where it was put).

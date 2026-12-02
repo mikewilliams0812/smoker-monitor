@@ -1,0 +1,56 @@
+# Smoke Book link for PiFire
+
+Runs on the grill's Raspberry Pi, next to [PiFire](https://github.com/nebhead/PiFire). It lets Smoke Book and Claude see and run the grill. PiFire stays stock and stays in charge of the fire.
+
+```
+PiFire (on the Pi)  <-->  smokebook_pifire.py (on the Pi)  -->  your Smoke Book site
+```
+
+The link only calls out. PiFire has no password, so never open PiFire itself to the internet.
+
+## Install
+
+1. Install PiFire and finish its setup wizard. Built and tested against PiFire **v1.10.10** (commit `ce7c6cb`, June 8, 2026). To stay on that version: `cd /usr/local/bin/pifire && sudo git fetch --depth 1 origin tag v1.10.10 && sudo git checkout v1.10.10`, then reboot.
+2. In Smoke Book: Thermometers, Add a thermometer, PiFire grill controller, Create address. Copy the address. It is a password.
+3. On the Pi:
+   ```
+   git clone --depth 1 https://github.com/mikewilliams0812/smoker-monitor
+   bash smoker-monitor/pi/install.sh
+   ```
+   Paste the address when asked. It does not show, and it is saved where only root can read it.
+4. The grill shows in Smoke Book within a minute, with a Smoker control section.
+
+Watch it: `journalctl -u smokebook-pifire -f`
+Read only: set `ALLOW_CONTROL=no` in `/etc/smokebook-pifire.env`, then `sudo systemctl restart smokebook-pifire`.
+Update: `git -C smoker-monitor pull && bash smoker-monitor/pi/install.sh` (press Enter to keep the address).
+
+## What it does
+
+| When | What |
+|---|---|
+| Every 5 seconds | Reads PiFire on the Pi. |
+| Every 15 seconds | Asks Smoke Book for changes. |
+| Every minute (fire on), every 2 minutes (off) | Sends readings, mode, set temperature, pellets. |
+| Right away | Sends a change made on the grill's own screen and buttons. |
+
+A change from Smoke Book or Claude is done on PiFire, read back to check, and reported. Each one that lands is a note in the cook log.
+
+## What it will not do
+
+- Set a temperature on a grill that is off. That would feed pellets with no fire. Start it instead.
+- Cut ignition short. A temperature asked for during startup is applied when startup finishes.
+- Act on anything late. Smoke Book drops a change the Pi did not pick up within 5 minutes.
+
+If the Pi loses Wi-Fi, or Smoke Book is down, PiFire keeps its last setting. The grill's own screen and buttons always work.
+
+## Try it with no grill
+
+```
+python3 pi/mock_pifire.py 8000                               # a pretend PiFire
+PIFIRE_URL=http://127.0.0.1:8000 python3 pi/smokebook_pifire.py   # no address: prints only
+node pi/e2e.test.mjs                                         # the whole chain, checked
+```
+
+## Not yet tried on a real grill
+
+Everything here follows PiFire's source and passes against the pretend PiFire. First time on the grill: stand at it, start it from Smoke Book, change the temperature by 10°, shut it down, and check the grill's screen against Smoke Book each time.

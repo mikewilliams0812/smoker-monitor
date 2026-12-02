@@ -50,7 +50,7 @@ In Claude, go to Settings › Connectors › Add custom connector and use this U
 https://smoker-monitor.<your-name>.workers.dev/mcp/<your MCP_TOKEN>
 ```
 
-The tools are `get_status`, `get_readings`, `add_note`, `get_log`, `edit_note`, `update_settings` and `silence_alarms`.
+The tools are `get_status`, `get_readings`, `add_note`, `get_log`, `edit_note`, `update_settings` and `silence_alarms`. With a PiFire grill linked there are four more: `get_grill`, `set_grill_temp`, `grill_command` and `start_grill` (see "Smoker control" in ARCHITECTURE.md).
 
 ## Option A: Chrome extension
 

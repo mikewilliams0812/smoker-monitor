@@ -182,7 +182,7 @@ function mountSmokeShell(active){
       notes: R ? R.notes : (() => { try { return JSON.parse(localStorage.getItem(NOTES)) || []; } catch (e) { return []; } })(),
     };
     if (![1, 2, 3, 4].includes(st.sel)) st.sel = 1;
-    st.rpTab = 'overview'; st.logOpen = !RP; st.heatOpen = !RP; // a past cook opens on its Overview, with the dropdowns shut
+    st.rpTab = 'overview'; st.logOpen = !RP; st.heatOpen = !RP; st.ctlOpen = !RP; // a past cook opens on its Overview, with the dropdowns shut
     if (RP) st.range = 'all';
     if (S.flameout == null) S.flameout = true;
     try {
@@ -1160,6 +1160,28 @@ ${SMOKE_SHELL_CSS}
         <p class="bm-sub">Each cook teaches this smoker how it really runs at each dial setting. A number you type in is used until there are enough readings.</p></section>`;
     }
     function smokerSetting() { return R?.setpoints?.length ? R.setpoints.slice().sort((a, b) => a.t - b.t).at(-1) : null; }
+    // Smoker control: a PiFire grill run from here (cloud/src/grillcontrol.js). Shown only when a controller is linked
+    // for control, and never in a replay or on a shared cook. The buttons only ask; the grill's own link does the work
+    // and reports back, so the line under the buttons says what really happened.
+    const GRILL_MODE = { Stop: 'Off', Startup: 'Lighting', Reignite: 'Relighting', Smoke: 'Smoke', Hold: 'Holding', Shutdown: 'Shutting down', Prime: 'Priming', Error: 'Error', Monitor: 'Monitor', Manual: 'Manual', Recipe: 'PiFire recipe', 'No answer': 'PiFire not answering' };
+    function controlPanel() {
+      const g = R && R.grill; if (!g || (g.controller !== 'pifire' && !g.can_control) || RP) return '';
+      const c = g.control || { online: false, minutes_old: g.minutes_old, commands: [] }, m = g.mode || '';
+      const now = (GRILL_MODE[m] || m) + (m === 'Hold' && g.setpoint ? ' ' + g.setpoint + '°' : '');
+      const on = ['Startup', 'Reignite', 'Smoke', 'Hold', 'Recipe'].includes(m), b = (act, label, extra = '') => `<button data-grill="${act}"${extra}>${label}</button>`;
+      const last = c.commands.at(-1), how = { waiting: 'waiting for the grill', sent: 'the grill is doing it', done: 'done', failed: 'did not happen', expired: 'dropped, the grill never checked in', unconfirmed: 'no answer from the grill' };
+      const buttons = !g.can_control ? '' : g.set_only ? b('set_temp', 'Set temperature') : m === 'Stop' ? b('start', 'Start the grill') + b('prime', 'Prime pellets')
+        : m === 'Error' ? b('stop', 'Clear the error') + b('relight', 'Relight')
+        : on ? b('set_temp', 'Set temperature') + b('smoke', 'Smoke') + b('smoke_plus', 'Smoke Plus: ' + (g.smoke_plus ? 'on' : 'off'), ` data-on="${g.smoke_plus ? 0 : 1}"`) + b('relight', 'Relight') + b('shutdown', 'Shut down')
+        : b('stop', 'Stop');
+      return `<details class="bm-fold" data-d="ctl" data-keep="ctlOpen"${st.ctlOpen ? ' open' : ''}><summary><h3>Smoker control${ii('control')}</h3><b>${esc(now)}</b></summary>
+        <div class="bm-setnow"><b class="bm-eta">${esc(now)}</b><span>${[g.grill_temp != null ? 'grill reads ' + g.grill_temp + '°' : '', g.after_start ? 'going to ' + g.after_start + '° after lighting' : '', g.startup_left ? 'about ' + Math.ceil(g.startup_left / 60) + ' min of lighting left' : '', g.pellets != null ? 'pellets ' + g.pellets + '%' : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+        ${g.error ? `<p class="bm-note" role="alert"><b>${esc(g.error)}</b></p>` : ''}
+        ${c.online ? '' : `<p class="bm-note" role="status"><b>The grill's Pi last checked in ${c.minutes_old} min ago.</b> The grill keeps its last setting on its own. Changes can't reach it until the Pi is back.</p>`}
+        ${c.online && buttons ? `<div class="bm-ctlrow" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">${buttons}</div>` : ''}
+        ${last ? `<p class="bm-sub" style="margin:4px 0 0">Last change: ${esc(last.words)}, ${last.by === 'claude' ? 'by Claude' : 'from here'}: <b>${how[last.status] || last.status}</b>${last.error ? '. ' + esc(last.error) : ''}</p>` : ''}
+        <p class="bm-note">${g.can_control ? 'Changes reach the grill in about 15 seconds. Each one is written in the cook log. The buttons on the grill still work, and what you do there shows here.' : 'This grill\'s link is set to read only.'}</p></details>`;
+    }
     function smokerPanel() {
       if (!R) return '';
       const sp = smokerSetting(), stats = R.setpointStats?.by_setting || [], segs = R.setpointStats?.segments || [];
@@ -1196,6 +1218,7 @@ ${SMOKE_SHELL_CSS}
           <dt>Low / high</dt><dd>${s.length ? Math.min(...s).toFixed(0) + '° / ' + Math.max(...s).toFixed(0) + '°' : '—'}</dd>
           <dt>In range${ii('inRange')}</dt><dd>${out == null ? '—' : Math.round((1 - out) * 100) + '%'}</dd></dl><p class="bm-note">In range is how much of the last hour the pit stayed between ${c.low}° and ${c.high}°.</p>`}
           ${smokerPanel()}
+          ${controlPanel()}
           <p class="bm-note">Short swings are normal on a pellet grill. A brisket follows the average over hours, so the alarm waits ${S.sustainMin} minutes before calling a pit too hot or too cool. Below ${c.hardLow}° or above ${c.hardHigh}° it alarms right away.</p>`;
       } else {
         const m = meatInfo(n);
@@ -1313,6 +1336,17 @@ ${SMOKE_SHELL_CSS}
         const cur=smokerSetting();const temp=prompt('What is the smoker set to now? (°F)',cur?Math.round(cur.temp):'225');if(temp===null||!temp.trim())return;
         const when=prompt('When did you change it? Leave blank for now, or type a time like 9:57 AM.','');if(when===null)return;
         const res=await R.post('/api/setpoint',{temp:+temp,time:when.trim()||null});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
+      // Smoker control buttons. Starting asks once (the owner's rule for lighting a fire from away); shutting down asks
+      // once so a slip of the mouse cannot end a cook. Temperature changes go straight through.
+      root.querySelectorAll('[data-grill]').forEach(b=>b.onclick=async e=>{e.stopPropagation();
+        const act=b.dataset.grill,g=R.grill||{},body={action:act};
+        if(act==='set_temp'||act==='start'){const t=prompt(act==='start'?'Start the grill. What temperature should it go to after lighting? (°F) Leave blank for Smoke.':'Set the grill to what temperature? (°F)',act==='start'?'225':g.setpoint||'225');if(t===null)return;if(t.trim())body.temp=+t;else if(act==='set_temp')return;}
+        if(act==='start'){if(!confirm('Start the grill'+(body.temp?' at '+body.temp+'°':' in Smoke')+'?\n\nPellets in, lid closed, nothing on or against it?'))return;body.confirmed=true;}
+        if(act==='prime'){const gr=prompt('Feed how many grams of pellets into the firepot?','30');if(gr===null||!gr.trim())return;body.grams=+gr;}
+        if(act==='smoke_plus')body.on=b.dataset.on==='1';
+        if(act==='shutdown'&&!confirm('Shut the grill down? The fan runs for a few minutes, then it turns off.'))return;
+        if(act==='stop'&&g.mode!=='Error'&&!confirm('Stop the grill right now? Everything turns off with no cool-down.'))return;
+        const res=await R.post('/api/grill/command',body);if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       root.querySelectorAll('[data-setpoint-del]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm('Remove this setting change?'))return;
         const res=await R.post('/api/setpoint/delete',{id:+b.dataset.setpointDel});if(res.status>=400)alert((await res.json()).error);await pollRemote();});
       const smPost = async body => { const res = await R.post('/api/smokers', body); if (res.status >= 400) alert((await res.json()).error); await pollRemote(); };

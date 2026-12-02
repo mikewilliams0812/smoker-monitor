@@ -1,5 +1,21 @@
 # Changelog
 
+## 9.23 — Smoker control: run a PiFire grill from Smoke Book and Claude
+- **New: Smoker control.** With PiFire on the grill and the new link on its Pi (`pi/`), the grill can be started, set to a temperature, put in Smoke, relit, primed and shut down from the dashboard (a "Smoker control" fold under the heat setting), from the phone (its own tile and sheet) and by Claude (`get_grill`, `set_grill_temp`, `grill_command`, `start_grill`). Why: the owner is fitting PiFire to his Traeger and never wants to open PiFire's own pages.
+- **How it travels.** PiFire has no password, so the site never calls the grill. The link on the Pi calls out: readings once a minute, "anything for me?" every 15 seconds. A change waits in one `kv` row, rides back on the next call, is done on PiFire, read back, and reported.
+- **The owner's rules, as built:**
+  - Claude changes fire settings on its own judgment. No confirmation. Every change that lands is a cook note with who and why.
+  - A remote start needs one yes (`confirmed`). The pages ask it themselves.
+  - Pi offline: the grill holds its last setting. A change not picked up in 5 minutes is dropped, so nothing lands late. The pages keep showing the last known setting, marked as not reachable.
+  - PiFire's own 550° Error stays the hard stop. Smoke Book rings the phone (emergency) when PiFire reports Error, when the grill probe reads at or over PiFire's max and PiFire has not stopped, and when PiFire stops answering with a fire on. These ring even with alarms switched off.
+  - No other limits. A temperature must be a number (100 to 600°F); that is all.
+- **The grill's own screen and buttons still work.** What is done there shows in Smoke Book within seconds and is noted "at the grill".
+- **What the link refuses** (so an ask never turns into a different action): a set temperature on a grill that is off, and cutting ignition short (a temperature asked for during startup is applied when startup finishes).
+- **Tested with no grill:** `pi/mock_pifire.py` is a pretend PiFire with the real API's shapes and behavior (from PiFire v1.10.10 source). `node pi/e2e.test.mjs` runs the real link between it and the real worker. `node cloud/grillcontrol.test.mjs` covers the site side. **Not yet tried on a real grill.**
+- **One bridge, not two.** This replaces the control path in draft PR 24. A helper that can only change the set temperature (`grill.can_set`, the Green Mountain script in that draft) still works unchanged: it gets `command` and answers `command_result`.
+- **Cheap.** About 5,000 row writes and 15,000 row reads a day with the link running. One extra small read per page refresh, only when a controller is linked.
+- Docs: `pi/README.md`, "Smoker control" in ARCHITECTURE.md, PiFire in THERMOMETERS.md, setup guide.
+
 ## 9.21 — Phone alarms that wake you up
 - **Every Pushover alarm is now an emergency alarm**, meat-probe alarms included: it repeats every 30 seconds until you tap Acknowledge (was every 60 seconds for pit alarms; meat alarms rang once). Why: during setup the owner found a one-time alert "would not wake me up".
 - **Test alarm sends the same emergency alarm** (stops repeating after 5 minutes), so the test proves what a real alarm will sound like. Why: the old test was a single high-priority push and played quietly.

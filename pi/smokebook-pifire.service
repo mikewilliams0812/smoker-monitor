@@ -1,0 +1,21 @@
+# Keeps the Smoke Book link running on the grill's Pi. Installed by pi/install.sh.
+[Unit]
+Description=Smoke Book link for PiFire
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/smokebook-pifire.env
+Environment=STATE_FILE=/var/lib/smokebook-pifire/state.json
+StateDirectory=smokebook-pifire
+ExecStart=/usr/bin/python3 -u /opt/smokebook-pifire/smokebook_pifire.py
+Restart=always
+RestartSec=10
+# The link needs nothing but the network: no root, no access to the rest of the Pi.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

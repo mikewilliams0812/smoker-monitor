@@ -107,12 +107,12 @@ const CATALOG=[
    <li>Open <a href="https://cloud.thermoworks.com/home" target="_blank" rel="noopener">cloud.thermoworks.com/home</a>, sign in, and tap <b>Start</b> on the Smoke Book panel.</li>
   </ol>
   <p class="muted">A backup. It reads the numbers off the ThermoWorks page, so that computer must stay awake with the tab open. Alarms come from that computer only.</p>`},
- {id:'pifire',name:'PiFire grill controller',sub:'Grill temp, probes, set temp, pellet level',badge:'ready',body:()=>`
-  <p class="muted">PiFire stays on your home network. A small script on the Pi sends its readings out to this address about once a minute. Not yet tested on a real PiFire.</p>
+ {id:'pifire',name:'PiFire grill controller',sub:'Grill temp, probes, pellets, and Smoker control',badge:'ready',body:()=>`
+  <p class="muted">PiFire stays on your home network. A small program on its Pi sends readings out to this address and brings your changes back. Not yet tried on a real grill.</p>
   <ol class="steps">
-   <li>Name it and tap Create address. Copy the address that appears.</li>
-   <li>On the Pi, save the script from <a href="${DOC}#pifire" target="_blank" rel="noopener">the PiFire section of the guide</a> and paste the address into it.</li>
-   <li>Run it. The PiFire shows under Connected within a minute, with set temp and pellets.</li>
+   <li>Name it and tap Create address. Copy the address that appears. Treat it like a password.</li>
+   <li>On the Pi, follow <a href="${DOC}#pifire" target="_blank" rel="noopener">the PiFire section of the guide</a>: one install command, then paste the address.</li>
+   <li>The grill shows under Connected within a minute. Smoker control appears on the dashboard and the phone.</li>
   </ol>${addressForm('pifire','PiFire')}`},
  {id:'ha',name:'Bluetooth thermometers',sub:'Combustion, Inkbird, ThermoPro, MEATER. Needs a Bluetooth-to-Wi-Fi helper',badge:'bridge',body:()=>`
   <p class="muted">Bluetooth only reaches about a room. Smoke Book lives on the internet, so something near the grill has to hear the thermometer and pass the readings along over Wi-Fi. There are three ways. None are tested here yet.</p>

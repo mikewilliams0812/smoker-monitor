@@ -356,7 +356,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,
+const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,...GRILL_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -375,6 +375,7 @@ function parseTime(s) {
 async function callTool(env, name, a = {}) {
   await ensureSchema(env); const S = await getSettings(env);
   if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
+  if(GRILL_TOOLS.some(t=>t.name===name))return grillTool(env,name,a);
   if(RECIPE_TOOLS.some(t=>t.name===name)){try{return await recipeTool(env,name,a);}catch(e){return {error:e.message};}}
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
@@ -458,6 +459,7 @@ export default {
       if (p === '/phone') return new Response(PHONE_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/thermometers') return new Response(THERMOMETERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/api/thermometers' && req.method === 'GET') { await ensureSchema(env); return json(await thermometerOverview(env)); }
+      if (/^\/ingest\/[0-9a-f]+\/commands$/.test(p) && req.method === 'GET') { await ensureSchema(env); const { status, ...rest } = await ingestCommands(env, p.split('/')[2]); return json(rest, status); }
       if (p.startsWith('/ingest/')) {
         if (req.method !== 'POST') return json({ error: 'Send readings here with POST.' }, 405);
         await ensureSchema(env);
@@ -517,6 +519,7 @@ export default {
         if (p === '/api/pieces/wrapped') { try { return json(await markWrapped(env,await activeCook(env),body.id,body.method??null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cut-profiles') { try { return json(await updateCutProfile(env,body.cut,body.fields||{})); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/setpoint') { try { return json(await setSmokerTemp(env,body.temp,body.time?parseTime(body.time):Date.now(),'web')); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/grill/command') { try { const out = await requestGrill(env,body,'web'); return json(out, out.ok ? 200 : 409); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/smokers') { try { return json(await updateSmokers(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/connections') { try { return json(await createConnection(env,body.brand,body.label,body.email,body.password)); } catch(e) { return json({error:e.message},400); } }

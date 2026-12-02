@@ -219,6 +219,17 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 3. Follow the brand's steps in `THERMOMETERS.md` (PiFire script, Home Assistant automation, or a plain web request).
 4. The thermometer shows under Connected within a minute and gets its own tab on the dashboard. Assign its probes under **Pieces** like any other.
 
+### PiFire: readings and Smoker control
+
+PiFire is the one grill Smoke Book can also run. A small program on the Pi (the link, in `pi/`) sends readings and carries out changes asked for in Smoke Book or by Claude. PiFire's own page never has to be opened.
+
+1. PiFire must already be installed and working on the Pi. Use the version named in `pi/README.md`.
+2. In Smoke Book, open **Thermometers**, pick **PiFire**, tap **Create address** and copy it.
+3. On the Pi, run `pi/install.sh` (the exact command is in `pi/README.md`). It asks for the address. The owner pastes it there, never into chat.
+4. Within a minute the grill shows under Connected, and a **Smoker control** section appears on the dashboard and as a phone tile.
+5. Starting the grill from Smoke Book asks "are you sure" once. Every other change goes straight through and is written on the cook as a note. The buttons on the grill keep working with no app, and Smoke Book shows what was changed there.
+6. To read only and never control, set `ALLOW_CONTROL=no` in `/etc/smokebook-pifire.env` on the Pi and restart the service.
+
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 
 The grill itself can be the thermometer: grill temp, its food probe and the set temp. Reading is tested on one 2017 Daniel Boone Wi-Fi (110V, firmware 7.0) through a full fire, and matched the Green Mountain app to the degree. Other models and firmware are not tested here, so do the test first. Smoke Book only reads the grill. It does not change the setting.
