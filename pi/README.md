@@ -30,7 +30,8 @@ Update: `git -C smoker-monitor pull && bash smoker-monitor/pi/install.sh` (press
 |---|---|
 | Every 5 seconds | Reads PiFire on the Pi. |
 | Every 15 seconds | Asks Smoke Book for changes. |
-| Every minute (fire on), every 2 minutes (off) | Sends readings, mode, set temperature, pellets. |
+| About every second | Looks at the auger pin and counts the seconds it is on (pellet tracking). |
+| Every minute (fire on), every 2 minutes (off) | Sends readings, mode, set temperature, pellets, auger seconds. |
 | Right away | Sends a change made on the grill's own screen and buttons. |
 
 A change from Smoke Book or Claude is done on PiFire, read back to check, and reported. Each one that lands is a note in the cook log.

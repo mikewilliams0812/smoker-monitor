@@ -286,6 +286,34 @@ Cloudflare's free database allows 5 million rows read and 100,000 rows written a
 
 `node cloud/reads.sim.mjs` estimates a whole cook day by cause (`TOP=10` lists the biggest queries; `HOURS`, `DEVICES`, `SCREENS`, `EVENTS`, `COLD` change the day). Run it after changing anything that runs on every refresh or every minute.
 
+## Pellets
+
+`cloud/src/pellets.js` (built after `grillcontrol.js`). Pounds burned, cost, and when the hopper runs out. It only reads and predicts; it never commands the grill.
+
+```
+PiFire auger pin --AugerClock (link, ~1 s)--> grill.auger_s --> kv pellets.live.total_s --> pellet_log (5 min) --> cook_pellets (end of cook) --> model
+PiFire /api/hopper (level %) ---------------> grill.pellets --> 10-min median, refill = +15 points
+Open-Meteo (every 30 min while cooking) ----> weather table + kv weatherNow (with 48 h hourly forecast)
+```
+
+**Why the auger and not the level sensor.** Auger seconds x grams per second is pounds fed, smooth and exact once grams per second is weighed. The VL53L0X reads one spot on a lumpy, tunneling pile. The sensor is used for pounds left (through `level_points`, weigh-test pairs of % and pounds; a straight line until then) and to spot refills. PiFire saves its own auger count only when a mode ends, so the link counts live, at jittered times so it can't alias with PiFire's auger cycle. `auger_boot` changes when the link restarts so the site total never goes backwards.
+
+**The model.** lb/hr = a + b*(set - outside) + c*(set - outside)*wind/10. `fitPelletModel` adds the starting guess `PELLET_PRIOR` as 4 hours of pretend windows over a grid of conditions, then real 30-minute steady windows (Hold or Smoke, same setting, 20+ minutes after lighting, no lid open, no gap). Smoke mode counts as 170°. No weather = 60° and calm. Refit at every `endCook` from the last 40 auger-measured cooks. Windows are stored as auger seconds, so a new grams-per-second figure re-scales the past. `rel_err` (typical miss) sets the prediction window (12% to 40%).
+
+**Live prediction** (`pelletView`, in `/api/state.pellets` and `get_pellets`). Pounds left: sensor if fresh, else last fill minus burned since (auger, or the model for a Signals-only cook). Rate: model at the set temperature and the forecast hour, times today's factor (last hour measured / model, held to 0.6 to 1.6, after 45 minutes steady). `runOut` steps 15 minutes at a time. `refill_by` = early end - 30 min. `pelletTick` (every minute while a cook or the grill is on) fetches weather and rings the refill alarm once per fill at `alarm_at` = early end - `alarm_lead_min`. The window narrows as the hopper empties, so `alarm_at` drifts a little later through the night; it rings when the clock reaches it.
+
+**Per cook** (`pelletEndCook` -> `cook_pellets.data`): lb, method (`auger` or `estimate`), startup_lb, cost, brand, price_per_lb, weather, lid opens, fills, sensor_lb (level start + sensor refills - level end), steady_actual_lb vs steady_predicted_lb (before the cook was learned), windows.
+
+**Calibration check** (`calibrationCheck`, tool `calibration_check`). The "system calibration check" the owner asked for: model misses by cook, auger vs sensor ratio (same direction every cook = grams per second or level map off, with the suggested number), brands vs model, wind effect, startup lb, `smokerView` dial offsets, weather status, and a `to_do` list. It changes nothing; Claude proposes, the cook agrees, then `pellet_settings` or `update_smoker`.
+
+**Settings** (`kv pellets.cfg`, tool `pellet_settings`, `POST /api/pellets/settings`): hopper_lb (8), bag_lb, bag_price, brand, location (ZIP via zippopotam.us, or lat,lon; database only, never the repo), alarm, alarm_lead_min (60), gps / prime_test, level_point.
+
+**Routes:** `POST /api/pellets/fill`, `/api/pellets/settings`, `/api/pellets/plan`. All behind the PIN like other posts.
+
+**Known limits.** Tunneling (pellets bridge over the auger) starves the fire with pellets showing; no forecast sees it, so the fire-out alarm stays the backstop. Startup burn is learned separately. A cover or blanket is not a model input; a note lets the calibration check explain the miss.
+
+**Tests:** `node cloud/pellets.test.mjs`, and the auger clock in `node pi/e2e.test.mjs`.
+
 ## Smokers
 
 `cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.

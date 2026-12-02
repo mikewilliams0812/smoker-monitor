@@ -128,6 +128,8 @@ async function ingestBody(env, s, body, now, landed = false) {
     // What changed at the grill itself goes in the cook log; a PiFire Error rings the phone.
     if (grill.controller === 'pifire') { try { await grillWatch(env, prev?.source_id === s.id ? prev : null, grill, landed, now); } catch (e) { console.log('Grill watch failed', e); } }
     await kvSet(env, 'grill', grill);
+    // Auger seconds and hopper level feed pellet tracking (pellets.js). It must never stop a reading being saved.
+    if (grill.controller === 'pifire') { try { await pelletIngest(env, grill, g, ts); } catch (e) { console.log('Pellet tracking failed', e); } }
     // A set temperature reported by the grill itself is logged like one the cook typed, once per change.
     if (grill.setpoint && grill.setpoint !== prev?.setpoint) {
       const last = (await listSetpoints(env, Date.now())).at(-1);

@@ -27,6 +27,7 @@
     // ---- settings ----
     setPit: ['Pit alarms', 'A pellet grill swings 30° or more on its own, and the meat follows the average. So this alarm waits before it rings. The "right away" limits are for a fire that is out or running away.'],
     control: ['Smoker control', 'Run the grill from here: start it, change the temperature, shut it down. Each change takes about 15 seconds to reach the grill and is written in the cook log. If the grill loses Wi-Fi it keeps its last setting.'],
+    pellets: ['Pellets and run out', 'Pounds come from how long the auger runs, so set grams per second with one weigh test. The run-out time uses your past cooks, the set temperature and the outside cold and wind. Pellets can bridge over the auger, so the fire-out alarm stays on.'],
     fireOut: ['Fire going out', 'A pit that drops 30° or more in 10 minutes and keeps falling usually means the fire is dying or the pellets ran out. This warns you before the low alarm would.'],
     signal: ['Signal, battery and Wi-Fi', 'If the thermometer stops reporting, no temperature alarm can ring. These warn you when the signal, the battery or the Wi-Fi is the real problem.'],
     setPhone: ['Phone alerts', 'Pushover can ring through silent mode and Sleep focus, and it repeats until you answer. ntfy is a free backup that may not ring through silent. Send a test before an overnight cook.'],

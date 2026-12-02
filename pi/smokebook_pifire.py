@@ -24,7 +24,9 @@ Uses only the Python standard library. Settings come from environment variables
 """
 import json
 import os
+import random
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -41,6 +43,7 @@ SEND_RUNNING = float(os.environ.get("SEND_RUNNING", "60"))   # full reading whil
 SEND_IDLE = float(os.environ.get("SEND_IDLE", "120"))        # full reading while the grill is off
 CONFIRM_FOR = float(os.environ.get("CONFIRM_FOR", "12"))     # how long to wait for PiFire to show a change
 DOWN_AFTER = float(os.environ.get("DOWN_AFTER", "30"))       # PiFire quiet this long = say so (a restart is shorter)
+AUGER_EVERY = float(os.environ.get("AUGER_EVERY", "1"))     # how often the auger clock looks at the auger pin
 AFTER_START_MAX = 45 * 60                                    # a "then go to 225" older than this is forgotten
 
 RUNNING = ("Startup", "Reignite", "Smoke", "Hold", "Recipe")
@@ -65,6 +68,48 @@ def pifire_set(path):
     if out.get("result") == "OK":
         return None
     return str(out.get("message") or "PiFire refused it.")
+
+
+class AugerClock:
+    """Counts the seconds PiFire's auger motor is on, for pellet tracking in Smoke Book.
+
+    Why: auger seconds x grams per second = pounds of pellets fed. That is smoother and truer than the level sensor,
+    which reads one spot on a lumpy pile. PiFire only saves its own count when a mode ends, so this counts live.
+    It looks about once a second, at slightly random times so it can't fall in step with PiFire's auger cycle
+    (that would always catch the auger on, or always off). The total starts at 0 each time the link starts;
+    `boot` tells Smoke Book it started again, so its running total never goes backwards.
+    """
+
+    def __init__(self):
+        self.total = 0.0
+        self.boot = "%d" % time.time()
+        self.lock = threading.Lock()
+        self.last = None          # (time, auger on?) from the last look
+
+    def look(self, now=None):
+        now = time.time() if now is None else now
+        try:
+            on = bool(((pifire("/api/current", timeout=3).get("status") or {}).get("outpins") or {}).get("auger"))
+        except Exception:
+            self.last = None      # PiFire did not answer: don't count the gap either way
+            return
+        with self.lock:
+            if self.last and self.last[1]:
+                # Count the time since the last look if the auger was on then. Cap it, so a stalled look can't add minutes.
+                self.total += min(now - self.last[0], 3 * AUGER_EVERY)
+            self.last = (now, on)
+
+    def seconds(self):
+        with self.lock:
+            return round(self.total, 1)
+
+    def run(self):
+        while True:
+            self.look()
+            time.sleep(AUGER_EVERY * random.uniform(0.6, 1.4))
+
+
+AUGER = AugerClock()
 
 
 class Grill:
@@ -146,6 +191,9 @@ class Grill:
             "outputs": {"fan": bool(out.get("fan")), "auger": bool(out.get("auger")), "igniter": bool(out.get("igniter"))},
             "error": error, "grill_temp": primary if primary else None, "max_temp": max_temp,
             "startup_left": left, "version": str(self.settings.get("versions", {}).get("server") or "")[:24] or None,
+            # Pellet tracking: auger seconds since the link started, and PiFire's own grams-per-second setting.
+            "auger_s": AUGER.seconds(), "auger_boot": AUGER.boot,
+            "auger_gps": self.settings.get("globals", {}).get("augerrate"),
         }
         return mode, state, probes, units, st.get("name") or "PiFire"
 
@@ -352,6 +400,7 @@ def main():
     else:
         log("Smoke Book link for PiFire, version", VERSION, "| PiFire at", PIFIRE, "| control", "on" if ALLOW_CONTROL else "off (read only)")
     grill, memory = Grill(), Memory()
+    threading.Thread(target=AUGER.run, daemon=True).start()
     last_send = last_ask = 0
     last_key = None
     results = []          # reports Smoke Book has not confirmed receiving yet

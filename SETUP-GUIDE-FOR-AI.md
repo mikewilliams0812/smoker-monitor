@@ -229,6 +229,7 @@ PiFire is the one grill Smoke Book can also run. A small program on the Pi (the 
 4. Within a minute the grill shows under Connected, and a **Smoker control** section appears on the dashboard and as a phone tile.
 5. Starting the grill from Smoke Book asks "are you sure" once. Every other change goes straight through and is written on the cook as a note. The buttons on the grill keep working with no app, and Smoke Book shows what was changed there.
 6. To read only and never control, set `ALLOW_CONTROL=no` in `/etc/smokebook-pifire.env` on the Pi and restart the service.
+7. **Pellets (optional, recommended for overnight cooks).** Smoke Book counts pounds from the auger and predicts when the hopper runs out. Ask Claude to set it up with `pellet_settings`: ZIP code (for outside temperature and wind), hopper size, bag price and bag size. Then two weigh tests, through Claude: (a) grill off, bowl under the firepot, prime 100 g, weigh it, `prime_test`; (b) with a level sensor, add a weighed amount to a near-empty hopper and give the reading and pounds as a `level_point`. After each cook, Claude runs `calibration_check`.
 
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 

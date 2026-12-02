@@ -46,7 +46,7 @@ A thermometer that is not ThermoWorks sends its own readings to a private addres
 - `units` is `F` (default) or `C`.
 - `time` (ISO text or milliseconds) is optional. Without it, the reading is stamped when it arrives.
 - `device` is optional. Use it when one address carries more than one device (up to 4).
-- `grill` is optional: `setpoint` (logged as a smoker setting when it changes), `mode` (text) and `pellets` (0 to 100 percent).
+- `grill` is optional: `setpoint` (logged as a smoker setting when it changes), `mode` (text) and `pellets` (0 to 100 percent). A PiFire link also sends `auger_s` (seconds the auger has run since the link started), `auger_boot` (changes when the link restarts) and `auger_gps` (PiFire's grams-per-second setting), for pellet tracking.
 
 The new thermometer shows under Connected within a minute, gets its own tab on the dashboard, and its probes can be given to pieces like any other. Claude sees it through `get_status` (`thermometers` and `grill`).
 
