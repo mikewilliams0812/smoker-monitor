@@ -48,7 +48,7 @@ globalThis.fetch=async(url,opt={})=>{url=String(url);calls.push(url);
   if(url.includes('pushover')){pushes.push(opt.body.get('title')+' | '+opt.body.get('message'));return new Response(JSON.stringify({status:1,receipt:'r'}));}
   if(url.includes('zippopotam'))return new Response(JSON.stringify({places:[{latitude:'32.9',longitude:'-96.8','place name':'Testville','state abbreviation':'TX'}]}));
   if(url.includes('open-meteo')){const h=[...Array(48)].map((_,i)=>Math.floor(now/3600e3)*3600+i*3600);
-    return new Response(JSON.stringify({current:{temperature_2m:30,relative_humidity_2m:70,wind_speed_10m:10,wind_gusts_10m:18},hourly:{time:h,temperature_2m:h.map(()=>30),wind_speed_10m:h.map(()=>10)}}));}
+    return new Response(JSON.stringify({current:{temperature_2m:30,relative_humidity_2m:70,wind_speed_10m:10,wind_gusts_10m:18,surface_pressure:990},hourly:{time:h,temperature_2m:h.map(()=>30),wind_speed_10m:h.map(()=>10)}}));}
   return new Response('{}');};
 Date.now=()=>now;
 const call=async(path,body)=>W.fetch(new Request('https://example.invalid'+path,body!==undefined?{method:'POST',body:JSON.stringify(body)}:{}),env,{});
@@ -133,4 +133,27 @@ for(let i=0;i<120;i++){now+=60e3;await tick();}
 v=await tool('get_pellets');assert.equal(v.left_from,'last fill');assert.ok(v.lb_left<7&&v.lb_left>3,'model burn since the fill '+v.lb_left);assert.ok(v.empty_at>now);
 await tool('end_cook',{});
 const h2=(await tool('get_pellet_history'))[0];assert.equal(h2.method,'estimate');assert.ok(h2.lb>2&&h2.lb<6,'estimated '+h2.lb);
+
+// ---------- probe calibration (probecal.js): ice water, then boiling water ----------
+const pc=vm.createContext({});vm.runInContext(fs.readFileSync(new URL('./src/probecal.js',import.meta.url),'utf8'),pc);
+const boil=vm.runInContext('boilingF',pc)(990), apply=vm.runInContext('calApply',pc);
+assert.ok(boil>210&&boil<211.5,'boiling point at 990 hPa '+boil);assert.equal(vm.runInContext('boilingF',pc)(1013.25),212);
+assert.equal(apply([[34,32]],100),98,'one point is an offset');assert.equal(apply([[34,32],[208,212]],121),122,'two points make a line');
+let probe=34.5;
+const send=()=>call(A,{name:'PiFire',units:'F',probes:[{channel:1,name:'Grill',value:70},{channel:2,name:'Probe 1',value:probe}],grill:{controller:'pifire',can_control:true,mode:'Stop',pellets:50}});
+now+=60e3;await send();
+const dev=(await tool('calibrate_probe',{step:'list'})).probes.find(p=>p.channel===2);assert.equal(dev.raw,34.5);assert.equal(dev.calibration,null);
+let cr=await tool('calibrate_probe',{step:'ice',device_id:dev.device_id,channel:2});
+assert.equal(cr.true_f,32);assert.equal(cr.now_shows,32);assert.match(cr.next,/boiling/);
+probe=208.4;now+=60e3;await send();
+cr=await tool('calibrate_probe',{step:'boil',device_id:dev.device_id,channel:2});
+assert.equal(cr.true_f,boil);assert.match(cr.how,/hPa here right now/);assert.equal(cr.points.length,2);
+probe=150;now+=60e3;await send();
+const want=Math.round((32+(150-34.5)*(boil-32)/(208.4-34.5))*10)/10;
+const after=(await tool('calibrate_probe',{step:'list'})).probes.find(p=>p.channel===2);
+assert.equal(after.raw,150);assert.equal(after.shown,want,'readings are corrected as they arrive');
+assert.equal(db.prepare('SELECT value FROM samples WHERE device_id=? AND channel=2 ORDER BY ts DESC').get(dev.device_id).value,want,'and saved corrected');
+assert.ok(events().some(e=>/Probe 1: calibrated in boiling water/.test(e)));
+assert.ok(!(await tool('calibration_check')).to_do.some(t=>/Meat probes not calibrated/.test(t)),'calibrated probes drop off the to-do list');
+await tool('calibrate_probe',{step:'clear',device_id:dev.device_id,channel:2});
 console.log('pellets: all checks passed');

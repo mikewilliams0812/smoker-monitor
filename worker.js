@@ -1155,15 +1155,17 @@ async function ingestBody(env, s, body, now, landed = false) {
     const pushed = await kvGet(env, 'pushDevices', {});
     if (!pushed[id] && Object.keys(pushed).filter(k => k === 'push:' + s.id || k.startsWith('push:' + s.id + ':')).length >= 4) return { status: 400, error: 'One address can carry up to 4 devices.' };
     const prev = pushed[id] || { vals: {}, times: {}, names: {} };
+    // Ice/boil calibration (probecal.js) corrects each reading before anything sees it. The raw one is kept beside it.
+    const cal = calCorrect(await probeCalBook(env), id, vals);
     const times = { ...prev.times };
     for (const n of Object.keys(vals)) times[n] = ts;
     const num = (v, lo, hi) => Number.isFinite(+v) && v !== null && v !== '' && +v >= lo && +v <= hi ? +v : undefined;
     const snap = { id, name: String(body.name || '').trim().slice(0, 40) || s.label, signals: false, pushed: true, source_id: s.id, kind: s.kind,
-      vals: { ...prev.vals, ...vals }, times, names: { ...prev.names, ...names }, ts: Math.max(0, ...Object.values(times)),
+      vals: { ...prev.vals, ...cal.vals }, raw: { ...(prev.raw || {}), ...cal.raw }, times, names: { ...prev.names, ...names }, ts: Math.max(0, ...Object.values(times)),
       battery: num(body.battery, 0, 100) ?? prev.battery, wifi: num(body.wifi, -130, 0) ?? prev.wifi };
     pushed[id] = snap;
     await kvSet(env, 'pushDevices', pushed);
-    await saveSamples(env, [{ id, vals, times: Object.fromEntries(Object.keys(vals).map(n => [n, ts])) }]);
+    await saveSamples(env, [{ id, vals: cal.vals, times: Object.fromEntries(Object.keys(vals).map(n => [n, ts])) }]);
     out.device_id = id;
   }
   if (g) {
@@ -1858,6 +1860,8 @@ async function calibrationCheck(env) {
   if (!b.cfg.gps) todo.push('Grams per second is not weighed. Test: grill off, put a bowl under the firepot, prime 100 g (grill_command prime), weigh what came out, then pellet_settings prime_test {asked_g:100, weighed_g:<weight>}. Every pound figure scales with this.');
   if (!(b.cfg.level_points || []).length && b.live.level != null) todo.push('The level sensor reads %, not pounds. Test: run the hopper low, add a weighed amount, wait 2 minutes, then pellet_settings level_point {pct:<what it reads>, lb:<pounds in the hopper>}. Repeat once near full.');
   if (b.cfg.lat == null) todo.push('No location, so the model cannot see outside temperature or wind. pellet_settings location: "<ZIP>".');
+  const cals = await probeCalBook(env), unCal = Object.values(await kvGet(env, 'pushDevices', {})).filter(d => d.kind === 'pifire').flatMap(d => Object.keys(d.vals || {}).filter(n => n !== '1' && !cals[d.id + '|' + n]?.points?.length).map(n => d.names?.[n] || 'Probe ' + n));
+  if (unCal.length) todo.push(`Meat probes not calibrated: ${unCal.join(', ')}. Ice water then boiling water, with calibrate_probe. Recheck every few months or after a probe is dropped or kinked.`);
   if (b.cfg.bag_price == null) todo.push('No bag price, so no cost. pellet_settings bag_price and bag_lb.');
   // Model misses on the steady part of each cook, before that cook was learned.
   const misses = recs.filter(r => r.steady_actual_lb && r.steady_predicted_lb).map(r => ({ cook_id: r.cook_id, title: titles[r.cook_id] || null, actual_lb: r.steady_actual_lb, predicted_lb: r.steady_predicted_lb, miss_pct: Math.round((r.steady_predicted_lb / r.steady_actual_lb - 1) * 100) }));
@@ -1878,6 +1882,7 @@ async function calibrationCheck(env) {
       recent_cooks: recs.map(r => ({ cook_id: r.cook_id, title: titles[r.cook_id] || null, lb: r.lb, method: r.method, cost: r.cost, hours: r.hours, brand: r.brand, weather: r.weather, lid_opens: r.lid_opens, fills: r.fills })),
       model_misses: misses, auger_vs_sensor: cross, brands, lid_open_halfhours_left_out: lidWindows.length },
     smoker: smokerView(await smokerBook(env)),
+    probes: (await calibrateProbe(env, { step: 'list' })).probes.map(p => ({ probe: p.name || p.device + ' ' + p.channel, raw: p.raw, shown: p.shown, calibrated: p.calibration ? p.calibration.points.length + ' point(s), ' + new Date(p.calibration.at).toISOString().slice(0, 10) : 'not calibrated' })),
     weather: { location_set: b.cfg.lat != null, place: b.cfg.place || null, last: (await kvGet(env, 'weatherNow', null))?.at || null },
     to_do: todo,
     how_to_use: 'Tell the cook in plain words what changed since last time, what the misses mean, and the to_do items. Use update_smoker for dial offsets and pellet_settings for pellet numbers only after the cook agrees. A miss that is the same sign cook after cook is a calibration problem; a one-off miss usually has a reason in the cook log (lid, wind, a new bag).',
@@ -1906,6 +1911,78 @@ async function pelletTool(env, name, a = {}) {
   } catch (e) { return { error: e.message }; }
   return { error: 'unknown tool ' + name };
 }
+
+// Probe calibration for thermometers that send their own readings (PiFire's probes above all).
+//
+// Why (owner, 2026-12-02): PiFire's food probes run through a resistor and a profile, so they can read a few degrees
+// off. The owner wants the usual check: ice water for the low point, boiling water for the high point. PiFire has no
+// per-probe offset (only its "tuner" page, which the owner never opens), so Smoke Book corrects the readings itself,
+// as they arrive, before they are saved, graphed or alarmed on. The raw reading is kept beside it.
+// - One point (ice only) = a straight offset. Two points (ice and boil) = a line through both.
+// - Boiling is not 212° everywhere. With a location set, the boiling point comes from the air pressure right now
+//   (Open-Meteo surface pressure), about 211° at 600 ft. Otherwise it assumes 212° and says so.
+// - The grill probe can be corrected too, but that only changes what Smoke Book shows: PiFire still runs the fire on
+//   its own reading. Say so when it is done.
+const ICE_F = 32;
+
+// ---------- pure math ----------
+// points: [[raw, true], ...]. Returns the corrected reading.
+function calApply(points, raw) {
+  if (raw == null || !points?.length) return raw;
+  if (points.length === 1) return Math.round((raw + points[0][1] - points[0][0]) * 10) / 10;
+  const [[r1, t1], [r2, t2]] = points.slice().sort((a, b) => a[0] - b[0]);
+  if (r2 === r1) return raw;
+  return Math.round((t1 + (raw - r1) * (t2 - t1) / (r2 - r1)) * 10) / 10;
+}
+// Water's boiling point (°F) at a surface pressure in hPa (Clausius-Clapeyron, L/R = 4895 K).
+function boilingF(hpa) {
+  if (!(hpa > 500 && hpa < 1100)) return 212;
+  const k = 1 / (1 / 373.15 - Math.log(hpa / 1013.25) / 4895);
+  return Math.round(((k - 273.15) * 9 / 5 + 32) * 10) / 10;
+}
+// ---------- end pure math ----------
+
+async function probeCalBook(env) { return await kvGet(env, 'probeCal', null) || {}; }
+// Called by ingestBody with the device id and its fresh readings. Returns corrected readings and the raw ones.
+function calCorrect(book, id, vals) {
+  const out = {}, raw = {};
+  for (const [n, v] of Object.entries(vals)) { raw[n] = v; const c = book[id + '|' + n]; out[n] = c ? calApply(c.points, v) : v; }
+  return { vals: out, raw };
+}
+async function calibrateProbe(env, a = {}) {
+  const pushed = await kvGet(env, 'pushDevices', {}), book = await probeCalBook(env);
+  const list = Object.values(pushed);
+  if (a.step === 'list' || !a.step) return { probes: list.flatMap(d => Object.keys(d.vals || {}).map(n => ({ device_id: d.id, device: d.name, channel: +n, name: d.names?.[n] || null,
+    raw: d.raw?.[n] ?? d.vals[n], shown: d.vals[n], calibration: book[d.id + '|' + n] || null }))) };
+  const d = pushed[a.device_id] || (list.length === 1 ? list[0] : null);
+  if (!d) return { error: 'Which thermometer? Pass device_id (step list shows them).' };
+  const n = String(a.channel ?? ''), key = d.id + '|' + n;
+  if (!(n in (d.vals || {}))) return { error: 'That probe has no reading. Is it plugged in?' };
+  if (a.step === 'clear') { delete book[key]; await kvSet(env, 'probeCal', book); await logEvent(env, `${d.names?.[n] || 'Probe ' + n}: calibration cleared`); return { ok: true, cleared: key }; }
+  if (!['ice', 'boil'].includes(a.step)) return { error: 'step is ice, boil, clear or list.' };
+  const raw = a.reading != null ? +a.reading : (d.raw?.[n] ?? d.vals[n]);
+  if (Date.now() - (d.times?.[n] || 0) > 3 * 60e3 && a.reading == null) return { error: 'That probe has not reported in the last 3 minutes. Wait for a fresh reading.' };
+  let truth = ICE_F, how = 'ice water';
+  if (a.step === 'boil') {
+    if (a.true_f != null) { truth = +a.true_f; how = 'boiling water (given)'; }
+    else {
+      const cfg = (await pelletBook(env)).cfg; truth = 212; how = 'boiling water, assumed 212° (no location set)';
+      if (cfg.lat != null) { try { const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${cfg.lat}&longitude=${cfg.lon}&current=surface_pressure`)).json(); const p = j.current?.surface_pressure; if (p) { truth = boilingF(p); how = `boiling water, ${truth}° at ${Math.round(p)} hPa here right now`; } } catch (e) {} }
+    }
+  }
+  const c = book[key] || { points: [] };
+  c.points = [...c.points.filter(p => Math.abs(p[1] - truth) > 20), [Math.round(raw * 10) / 10, truth]].slice(-2); c.at = Date.now();
+  book[key] = c; await kvSet(env, 'probeCal', book);
+  const label = d.names?.[n] || 'Probe ' + n;
+  await logEvent(env, `${label}: calibrated in ${how} (read ${raw}°, true ${truth}°)`);
+  const after = calApply(c.points, raw);
+  return { ok: true, probe: label, step: a.step, read: raw, true_f: truth, how, points: c.points, now_shows: after,
+    next: c.points.length < 2 ? (a.step === 'ice' ? 'Now boiling water: rolling boil, probe tip in the water, not touching the pot. Wait 30 seconds, then step boil.' : 'Now ice water: a glass packed with ice, topped with water, stirred. Wait 30 seconds, then step ice.') : 'Done. Both points are set.',
+    note: n === '1' && d.kind === 'pifire' ? 'This is the grill probe: Smoke Book now shows the corrected number, but PiFire still runs the fire on its own reading.' : null };
+}
+const PROBECAL_TOOLS = [
+  { name: 'calibrate_probe', description: 'Calibrate a probe on a thermometer that sends its own readings (PiFire\'s probes). Walk the cook through it: (1) ice water: a glass packed with ice, topped up with water, stirred, probe tip in the middle for 30 seconds, then step ice; (2) boiling water: rolling boil, tip in the water not touching the pot, 30 seconds, then step boil (the true boiling point comes from the local air pressure when a location is set). Uses the probe\'s latest raw reading unless reading is given. step list shows probes and their calibration; step clear removes it. From then on every reading from that probe is corrected before it is saved, graphed or alarmed on.', inputSchema: { type: 'object', properties: { step: { type: 'string', enum: ['list', 'ice', 'boil', 'clear'] }, device_id: { type: 'string' }, channel: { type: 'integer' }, reading: { type: 'number' }, true_f: { type: 'number' } }, required: ['step'] } },
+];
 
 // The Connect box: thermometer brands with their own cloud account (MEATER, FireBoard).
 // The owner signs in once on the Thermometers page. The password is used for that one sign-in and thrown away.
@@ -3414,7 +3491,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,...GRILL_TOOLS,...PELLET_TOOLS,
+const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,...GRILL_TOOLS,...PELLET_TOOLS,...PROBECAL_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -3435,6 +3512,7 @@ async function callTool(env, name, a = {}) {
   if(EXTRA_TOOLS.some(t=>t.name===name))return phaseTool(env,name,a);
   if(GRILL_TOOLS.some(t=>t.name===name))return grillTool(env,name,a);
   if(PELLET_TOOLS.some(t=>t.name===name))return pelletTool(env,name,a);
+  if(name==='calibrate_probe'){try{return await calibrateProbe(env,a);}catch(e){return {error:e.message};}}
   if(RECIPE_TOOLS.some(t=>t.name===name)){try{return await recipeTool(env,name,a);}catch(e){return {error:e.message};}}
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });

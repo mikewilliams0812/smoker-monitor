@@ -386,6 +386,8 @@ async function calibrationCheck(env) {
   if (!b.cfg.gps) todo.push('Grams per second is not weighed. Test: grill off, put a bowl under the firepot, prime 100 g (grill_command prime), weigh what came out, then pellet_settings prime_test {asked_g:100, weighed_g:<weight>}. Every pound figure scales with this.');
   if (!(b.cfg.level_points || []).length && b.live.level != null) todo.push('The level sensor reads %, not pounds. Test: run the hopper low, add a weighed amount, wait 2 minutes, then pellet_settings level_point {pct:<what it reads>, lb:<pounds in the hopper>}. Repeat once near full.');
   if (b.cfg.lat == null) todo.push('No location, so the model cannot see outside temperature or wind. pellet_settings location: "<ZIP>".');
+  const cals = await probeCalBook(env), unCal = Object.values(await kvGet(env, 'pushDevices', {})).filter(d => d.kind === 'pifire').flatMap(d => Object.keys(d.vals || {}).filter(n => n !== '1' && !cals[d.id + '|' + n]?.points?.length).map(n => d.names?.[n] || 'Probe ' + n));
+  if (unCal.length) todo.push(`Meat probes not calibrated: ${unCal.join(', ')}. Ice water then boiling water, with calibrate_probe. Recheck every few months or after a probe is dropped or kinked.`);
   if (b.cfg.bag_price == null) todo.push('No bag price, so no cost. pellet_settings bag_price and bag_lb.');
   // Model misses on the steady part of each cook, before that cook was learned.
   const misses = recs.filter(r => r.steady_actual_lb && r.steady_predicted_lb).map(r => ({ cook_id: r.cook_id, title: titles[r.cook_id] || null, actual_lb: r.steady_actual_lb, predicted_lb: r.steady_predicted_lb, miss_pct: Math.round((r.steady_predicted_lb / r.steady_actual_lb - 1) * 100) }));
@@ -406,6 +408,7 @@ async function calibrationCheck(env) {
       recent_cooks: recs.map(r => ({ cook_id: r.cook_id, title: titles[r.cook_id] || null, lb: r.lb, method: r.method, cost: r.cost, hours: r.hours, brand: r.brand, weather: r.weather, lid_opens: r.lid_opens, fills: r.fills })),
       model_misses: misses, auger_vs_sensor: cross, brands, lid_open_halfhours_left_out: lidWindows.length },
     smoker: smokerView(await smokerBook(env)),
+    probes: (await calibrateProbe(env, { step: 'list' })).probes.map(p => ({ probe: p.name || p.device + ' ' + p.channel, raw: p.raw, shown: p.shown, calibrated: p.calibration ? p.calibration.points.length + ' point(s), ' + new Date(p.calibration.at).toISOString().slice(0, 10) : 'not calibrated' })),
     weather: { location_set: b.cfg.lat != null, place: b.cfg.place || null, last: (await kvGet(env, 'weatherNow', null))?.at || null },
     to_do: todo,
     how_to_use: 'Tell the cook in plain words what changed since last time, what the misses mean, and the to_do items. Use update_smoker for dial offsets and pellet_settings for pellet numbers only after the cook agrees. A miss that is the same sign cook after cook is a calibration problem; a one-off miss usually has a reason in the cook log (lid, wind, a new bag).',

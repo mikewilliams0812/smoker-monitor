@@ -314,6 +314,10 @@ Open-Meteo (every 30 min while cooking) ----> weather table + kv weatherNow (wit
 
 **Tests:** `node cloud/pellets.test.mjs`, and the auger clock in `node pi/e2e.test.mjs`.
 
+### Probe calibration
+
+`cloud/src/probecal.js`. One `kv` row `probeCal`: `{"<device_id>|<channel>": {points:[[raw, true]...], at}}`. `ingestBody` (sources.js) runs `calCorrect` on every pushed reading, so samples, graphs, pieces and alarms all see the corrected number; the raw one is kept in `pushDevices[id].raw`. Tool `calibrate_probe` (step ice, boil, clear, list) takes the probe's latest raw reading. Ice = 32°F. Boil = `boilingF(surface_pressure)` from Open-Meteo at the pellet location, else 212°F, or `true_f`. Why in Smoke Book and not PiFire: PiFire has no per-probe offset, only its tuner page. The grill probe can be corrected for display only; PiFire still controls on its own reading. ThermoWorks probes are not touched (ThermoWorks calibrates in its own app).
+
 ## Smokers
 
 `cloud/src/smokers.js`. One `kv` row, `smokers`: `{active, next, list:[{id, name, profile:{"225":{n, avg, lo, hi, sw, cooks, manual, manual_source}}}]}`.
