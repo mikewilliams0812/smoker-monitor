@@ -11,6 +11,7 @@ Why: the owner checked the 9.25 preview and asked for usability first: "I don't 
 - **Small motion only:** the fire light pulses while the grill runs, a tab's content fades in when opened, the hopper level slides. Nothing plays on the timed refresh, and all of it is off with "reduce motion".
 - Reads: the Smokers page's Panel tab reads `/api/state?since=` every 30 seconds while it is on screen, and not while hidden.
 - Tests: `smokerfirst.test.mjs` covers `/api/pieces/probe` and that all three pages carry the panel. **Not yet tried on the real grill.**
+- Last layout details: the spot (Flat, Point) sits inside the piece dropdown, a card from an added thermometer shows a short tag so its name is not cut off, the pit's Last hour box no longer repeats the Now number already on the card, and on a phone the panel stacks Grill over Set so the buttons fit on one line. Why: these were the leftover bits that read as clutter or repeated a number.
 
 ## 9.25 — Smoker first: the smoker runs the dashboard, a Smokers page, and Signals as an add-in
 - **The smoker's own thermometer is the main one.** Each smoker names its thermometer (Smokers page, or `update_smoker action thermometer`). `primaryDevice` and `pitProbe` follow it. Why: with PiFire on the grill, most cooks are the grill probe plus PiFire's two meat probes, and the owner wants the dashboard built around that.

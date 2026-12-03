@@ -62,7 +62,7 @@
 .gp-ask{background:#2c2618;border:1px solid #5a4a22;border-radius:14px;padding:12px;display:grid;gap:10px}
 .gp-note{font-size:13px;color:#A39E86;margin:0}
 .gp-warn{background:#3a1e17;border:1px solid #7a3626;border-radius:12px;padding:10px 12px;font-size:14px}
-@media (max-width:420px){.gp{padding:12px;gap:10px}.gp-win{padding:10px}.gp-face{gap:8px}}@media (max-width:330px){.gp-face{grid-template-columns:minmax(0,1fr)}}`;
+@media (max-width:420px){.gp{padding:12px;gap:10px}.gp-win{padding:10px}.gp-face{gap:8px}}@media (max-width:520px){.gp-face{grid-template-columns:minmax(0,1fr)}.gp-win{grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px}.gp-win small,.gp-win .gp-sub,.gp-win svg{grid-column:1/-1}.gp-step{margin-top:0;justify-content:flex-end}.gp-chips{flex-wrap:nowrap}.gp-chips button{padding:4px 10px}}`;
   function css(){if(document.getElementById('gp-css'))return;const s=document.createElement('style');s.id='gp-css';s.textContent=CSS;document.head.appendChild(s);}
   function pitOf(st){const p=st.pit;if(!p)return st.latest?.[1]??null;if(p.device_id===st.primaryId)return st.latest?.[p.channel]??null;return st.devices?.find(d=>d.id===p.device_id)?.vals?.[p.channel]??null;}
   function probesOf(st){
