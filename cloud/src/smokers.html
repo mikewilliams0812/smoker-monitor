@@ -1,0 +1,264 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Smokers · Smoke Book</title><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#1B1E16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=League+Spartan:wght@700;800&display=swap">
+<style>
+:root{--bg:#1B1E16;--panel:#23281C;--panel2:#2B3123;--line:#394030;--text:#ECE6D6;--muted:#A39E86;--olive:#8E9A5A;--brass:#C9A13B;--ember:#C9672F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.45 "Barlow",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 80px max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
+a{color:var(--brass)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font:800 28px/1.05 "League Spartan",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.02em;margin:0}
+h2{font:700 14px/1.2 "League Spartan",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 10px;display:flex;align-items:center;gap:6px}
+.muted{color:var(--muted);font-size:15px;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.pick{display:flex;gap:8px;flex-wrap:wrap}
+.pick a{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:150px}
+.pick a[aria-current]{border-color:var(--ember);box-shadow:inset 0 0 0 1px var(--ember)}
+.pick a small{color:var(--muted);font-size:13px}
+.hero{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:end}
+.hero .name{font:800 30px/1.05 "League Spartan",system-ui,sans-serif;margin:0}
+.hero .temp{font:800 54px/1 "League Spartan",system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+.hero .temp small{font-size:20px;color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.fact{background:var(--panel2);border-radius:12px;padding:10px 12px}
+.fact small{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.fact b{font-size:19px}
+.pill{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:99px;padding:3px 9px;border:1px solid currentColor;white-space:nowrap}
+.ok{color:var(--olive)}.warn{color:var(--brass)}.bad{color:var(--ember)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 6px 6px 0;border-bottom:1px solid var(--line)}
+td{padding:9px 6px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.probe{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.probe:first-of-type{border-top:0;padding-top:0}
+.probe .v{font:800 26px "League Spartan",sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+.probe .row{grid-column:1/-1}
+button,.btn{font:600 15px "Barlow",system-ui,sans-serif;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 14px;min-height:42px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button.pri{background:var(--ember);border-color:var(--ember);color:#fff}
+button.quiet{background:transparent;border-color:transparent;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:6px 4px;min-height:32px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=number],input[type=text],textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-height:42px}
+input[type=number]{width:80px}
+textarea{width:100%;min-height:200px;font:14px/1.45 ui-monospace,Menlo,monospace}
+details{border-top:1px solid var(--line);margin-top:10px}
+summary{cursor:pointer;padding:10px 0 4px;color:var(--muted);font-size:14px}
+ol.steps{display:grid;gap:6px;margin:8px 0;padding-left:20px;font-size:15px}
+.chart{width:100%;height:auto;display:block}
+.hist li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.hist li:first-child{border-top:0}
+.hist time{color:var(--muted);font-size:13px}
+.hist .k-cook{color:var(--olive)}.hist .k-pellets{color:var(--brass)}
+ul.hist{list-style:none;margin:0;padding:0}
+.msg{border-radius:12px;padding:10px 12px;background:var(--panel2);border-left:4px solid var(--olive);font-size:15px}
+.msg.bad{border-left-color:var(--ember);color:var(--text)}
+[hidden]{display:none!important}
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--bg);padding:6px 0;margin:0 -2px;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;text-decoration:none;color:var(--muted);font:700 15px "Barlow",sans-serif;padding:10px 14px;border-radius:12px;white-space:nowrap}
+.tabs a[aria-current]{color:var(--text);background:var(--panel2);box-shadow:inset 0 -3px 0 var(--ember)}
+.tabs a:hover{color:var(--text)}
+.tabs a{transition:color .15s,background-color .15s}
+.tabbody{display:grid;gap:14px}
+.tabbody.fresh{animation:tab-in .22s ease-out}
+@keyframes tab-in{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.tabbody.fresh{animation:none}}
+.chartbox{overflow-x:auto}.chart text{font-family:Barlow,system-ui,sans-serif}
+.hdr{display:flex;align-items:center;gap:14px 26px;flex-wrap:wrap}.hdr h1{margin:0;padding-right:26px;border-right:1px solid var(--line)}.hdr .pick{margin:0}
+.tabbody>.card,.tabbody>section{max-width:860px}
+body.sb-shell main{margin:0;max-width:1240px;padding:22px 34px 70px}body.sb-shell .top>a{display:none}
+@media (max-width:520px){.hero{grid-template-columns:1fr}.hero .temp{text-align:left}.hist li{grid-template-columns:1fr}}
+</style></head><body><main>
+<div class="top"><a href="/">‹ Dashboard</a></div>
+<div class="hdr"><h1>Smokers</h1><nav class="pick" id="pick" aria-label="Your smokers"></nav><label class="muted" style="margin-left:auto">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
+<p class="muted" id="lead">Loading…</p>
+<div id="page" style="display:grid;gap:14px"></div>
+</main>
+<script>
+/* APPEARANCE */
+/* GRILL_PANEL */
+smokerAppearance(document.documentElement,true).bind(document.querySelector('[data-appearance-choice]'));
+mountSmokeShell('smokers');
+document.querySelector('h1').insertAdjacentHTML('beforeend',smokeInfo('smokersPage'));
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function post(path,body){
+  const send=pin=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-pin':pin||''},body:JSON.stringify(body||{})});
+  let pin='';try{pin=localStorage.getItem('sm_pin')||'';}catch{}
+  let res=await send(pin);
+  if(res.status===401){pin=prompt('Enter the PIN for this Smoke Book');if(!pin)return {error:'A PIN is needed for that.'};try{localStorage.setItem('sm_pin',pin);}catch{}res=await send(pin);}
+  return res.json().catch(()=>({error:'The server did not answer.'}));
+}
+const f0=v=>v==null?'—':Math.round(v)+'°', ago=m=>m==null?'':m<1?'just now':m<60?m+' min ago':m<2880?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';
+const day=t=>t?new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'}):'';
+const time=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const how=o=>o==null?'—':Math.abs(o)<=3?'right on it':o>0?Math.round(o)+'° hot':Math.round(-o)+'° cool';
+const MODE={Stop:'Off',Startup:'Lighting',Reignite:'Relighting',Smoke:'Smoke',Hold:'Holding',Shutdown:'Shutting down',Prime:'Priming',Error:'Error','No answer':'PiFire not answering'};
+let P=null, flash='';
+// Address: #<smoker id>/<tab>. Tabs (9.26, owner: "this is way too long of a page... split this up into sections"):
+// the panel first, then probes, pellets, upkeep, and the build with its history. "How it runs" was a tab until
+// 2026-12-03: with a controller the grill holds what it is set to, so what is left of it is one small card on Probes.
+const TABS=[['panel','Panel'],['probes','Probes'],['pellets','Pellets'],['upkeep','Upkeep'],['build','Build & history']];
+const id=()=>{const h=+location.hash.slice(1).split('/')[0];return Number.isFinite(h)&&h>0?h:'';};
+const tab=()=>{const t=location.hash.split('/')[1];return TABS.some(x=>x[0]===t)?t:'panel';};
+let ST=null, stTimer=null, fresh=true; // fresh: the tab was just opened, so its content may fade in (never on the timed refresh)
+
+// ---------- sections ----------
+// No summary card on top (9.26, owner: "get rid of any redundant information"): the panel tab already shows the pit,
+// the setting and the mode, so the picker's name line and the tabs are the whole header.
+function aboutCard(){
+  const s=P.smoker;
+  return `<section class="card"><h2>This smoker${smokeInfo('thisSmoker')}</h2><p class="muted">${s.cooks} cook${s.cooks===1?'':'s'} · ${s.burn_hours} hours cooked${s.first_cook?' · since '+esc(day(s.first_cook)):''}</p>
+    <div class="row" style="margin-top:10px">${s.active?'':'<button data-act="select">Cook on this one</button>'}<button data-act="rename">Rename</button>${P.list.length>1?'<button class="quiet" data-act="delete">Remove</button>':''}</div></section>`;
+}
+function thermoCard(){
+  const s=P.smoker, opts=P.thermometers.map(d=>`<option value="${esc(d.id)}" ${d.id===s.device_id?'selected':''}>${esc(d.label)}${d.label!==d.name&&d.name?' ('+esc(d.name)+')':''}${d.minutes_old>15?' · not reporting':''}</option>`).join('');
+  return `<section class="card"><h2>Thermometer${smokeInfo('smokerThermo')}</h2>
+    <div class="row"><select id="thermo" aria-label="This smoker's thermometer"><option value="">Automatic (the first Signals seen)</option>${opts}</select><button data-act="thermo">Save</button></div>
+    <p class="muted" style="margin-top:8px">${s.device_id?'The dashboard reads this smoker\'s pit and probes from it.':'Pick PiFire once it is reporting, so the dashboard follows the grill. Signals can still be added to any cook.'}</p></section>`;
+}
+// How steady the pit holds (owner, 2026-12-03): "we need to understand how steady it holds and what the plus or minus
+// is... not hard-coded, because other people might be connecting their grills." Measured from this smoker's own cooks
+// (smokers.js, relearned at the end of every cook or when Claude runs update_smoker relearn). It replaced the
+// "How it runs" tab, which mattered when the dial was a guess.
+function holdCard(){
+  const r=P.runs.filter(x=>x.swing!=null||x.offset!=null);
+  return `<section class="card"><h2>How steady the pit holds${smokeInfo('runsHot')}</h2>
+    ${r.length?`<table><thead><tr><th>Set to</th><th>Holds within</th><th>Runs</th><th>From</th></tr></thead><tbody>${r.map(x=>`<tr><td class="num"><b>${x.temp}°</b></td><td class="num">${x.swing!=null?'±'+Math.round(x.swing)+'°':'—'}</td><td>${how(x.offset)}</td><td class="muted">${x.source==='learned'?x.cooks+' cook'+(x.cooks===1?'':'s'):x.source==='claude'?'set by Claude':'typed in'}</td></tr>`).join('')}</tbody></table>`
+      :'<p class="muted">Nothing measured yet. It fills in after the first test burn or cook.</p>'}
+    <p class="muted" style="margin-top:8px">Measured from this smoker's own cooks, leaving out the first 20 minutes after each change. <button class="quiet" data-act="relearn">Measure again</button></p></section>`;
+}
+function probesCard(){
+  const pr=P.probes, t=P.smoker.thermometer;
+  if(!t)return '';
+  if(!pr.some(p=>p.calibratable))return `<section class="card"><h2>Probes</h2>${pr.map(p=>`<div class="probe"><div><b>${esc(p.name)}</b><div class="muted">CH ${p.channel}</div></div><div class="v">${f0(p.shown)}</div></div>`).join('')}<p class="muted">ThermoWorks probes are checked in the ThermoWorks app (ice water). Smoke Book does not change their readings.</p></section>`;
+  const row=p=>{const c=p.calibration, pts=c?.points||[], ice=pts.find(x=>x[1]<60), hi=pts.find(x=>x[1]>=60);
+    const state=!c?'<span class="pill warn">Not calibrated</span>':`<span class="pill ok">${pts.length} point${pts.length===1?'':'s'} · ${esc(day(c.at))}</span>`;
+    const grill=p.channel===1;
+    return `<div class="probe"><div><b>${esc(p.name)}</b> ${state}<div class="muted" style="font-size:14px">${p.raw!=null&&c&&p.raw!==p.shown?'reads '+Math.round(p.raw*10)/10+'°, shown '+Math.round(p.shown*10)/10+'° · ':''}${p.minutes_old!=null?ago(p.minutes_old):'not plugged in'}</div>
+      ${pts.length?`<div class="muted" style="font-size:13px">${pts.map(x=>`read ${x[0]}° when it was really ${x[1]}°`).join(' · ')}</div>`:''}</div><div class="v">${f0(p.shown)}</div>
+      <div class="row">${grill?`<span class="muted" style="font-size:14px">The grill probe can't go in water. Calibrate it with the Signals cross-check below.</span>`:`<details style="border:0;margin:0;flex:1"><summary>Ice and boiling water${ice?' · ice done':''}${hi?' · boil done':''}</summary>
+        <ol class="steps"><li>Fill a glass with ice, top it up with water, stir. Probe tip in the middle, not touching the glass. Wait 30 seconds.</li><li>Tap <b>Ice water now</b>.</li><li>Bring water to a rolling boil. Tip in the water, not touching the pot. Wait 30 seconds.</li><li>Tap <b>Boiling now</b>. The true boiling point comes from your air pressure today.</li></ol>
+        <div class="row"><button data-cal="ice" data-ch="${p.channel}">Ice water now</button><button data-cal="boil" data-ch="${p.channel}">Boiling now</button>${c?`<button class="quiet" data-cal="clear" data-ch="${p.channel}">Clear</button>`:''}</div></details>`}</div></div>`;};
+  return `<section class="card"><h2>Probes and calibration${smokeInfo('probeCal')}</h2>${pr.map(row).join('')}</section>`;
+}
+function crossCard(){
+  const t=P.smoker.thermometer; if(!t||!P.probes.some(p=>p.calibratable))return '';
+  const x=P.cross, refs=P.thermometers.filter(d=>d.id!==t.id);
+  const pair=p=>{const n=p.this_cook, past=p.past;
+    return `<div class="probe"><div><b>${esc(p.label)}</b> ${p.settled?'<span class="pill ok">Settled</span>':`<span class="pill warn">${past.length}/3 cooks</span>`}
+      <div class="muted" style="font-size:14px">${esc(p.probe_label)} CH ${p.probe.channel} against ${esc(p.ref_label)} CH ${p.ref.channel}</div>
+      ${past.length?`<div class="muted" style="font-size:13px">${past.map(c=>`${esc(day(c.at))}: ${c.diff>0?'+':''}${c.diff}° (${c.minutes} min)`).join(' · ')}</div>`:''}</div>
+      <div class="v" title="PiFire minus Signals">${n?.enough?(n.diff>0?'+':'')+n.diff+'°':'…'}</div>
+      <div class="row" style="font-size:14px"><span class="muted">${n?.enough?`This cook: PiFire reads ${Math.abs(n.diff)}° ${n.diff<0?'low':'high'} (${n.minutes} steady minutes, usually ${n.diff_low}° to ${n.diff_high}°).`:n?'This cook: '+n.n+' steady minutes so far, needs 20.':'Starts counting on the next cook.'}</span>
+      ${n?.enough&&Math.abs(n.diff)<=1?'<span class="pill ok">Matches within 1°. Nothing to change.</span>':past.length||n?.enough?`<button data-xc-apply="${p.id}">Apply this offset</button>`:''}<button class="quiet" data-xc-unpair="${p.id}">Stop</button></div></div>`;};
+  return `<section class="card"><h2>Signals cross-check${smokeInfo('crossCheck')}</h2>
+    ${x.pairs.length?x.pairs.map(pair).join(''):'<p class="muted">For the first few cooks on PiFire: clip a Signals probe within an inch of the grill probe at grate height, and put one in the meat beside a PiFire probe at the same depth. Pair them here.</p>'}
+    ${refs.length?`<details${x.pairs.length?'':' open'}><summary>Pair a probe</summary><div class="row" style="margin:8px 0">
+      <select id="xc-probe" aria-label="PiFire probe">${P.probes.filter(p=>p.calibratable).map(p=>`<option value="${p.channel}">${esc(p.name)}</option>`).join('')}</select><span class="muted">beside</span>
+      <select id="xc-ref" aria-label="Trusted probe">${refs.flatMap(d=>d.channels.map(c=>`<option value="${esc(d.id)}|${c.n}">${esc(d.label)} · ${esc(c.name)}${c.value!=null?' ('+Math.round(c.value)+'°)':''}</option>`)).join('')}</select>
+      <button class="pri" data-act="pair">Pair</button></div></details>`:'<p class="muted">Turn on Signals so it reports, then pair a probe here.</p>'}</section>`;
+}
+function pelletsCard(){
+  const p=P.pellets; if(!p)return '';
+  const n=p.now||{}, m=p.model, cooks=p.cooks;
+  // Pounds per cook, oldest on the left, each bar labelled with its pounds and date.
+  const bar=()=>{if(cooks.length<2)return '';const cs=cooks.slice(0,12).reverse(),W=720,H=190,L=8,T=24,B=30,max=Math.max(...cs.map(c=>c.lb||0),1),bw=Math.min(90,(W-2*L)/cs.length),x0=L;
+    return `<div class="chartbox"><svg class="chart" viewBox="0 0 ${W} ${H}" style="min-width:420px" role="img" aria-label="Pounds of pellets per cook"><line x1="${L}" x2="${W-L}" y1="${H-B}" y2="${H-B}" stroke="var(--muted)" stroke-opacity=".4"/>
+      ${cs.map((c,i)=>{const h=(H-T-B)*(c.lb||0)/max,x=x0+i*bw,cx=x+bw/2;return `<rect x="${(x+6).toFixed(1)}" y="${(H-B-h).toFixed(1)}" width="${(bw-12).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--brass)"${c.method==='estimate'?' fill-opacity=".45"':''}><title>${esc(c.title)}: ${c.lb} lb${c.method==='estimate'?' (estimate)':''}</title></rect>
+        <text x="${cx.toFixed(1)}" y="${(H-B-h-7).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">${c.lb}</text><text x="${cx.toFixed(1)}" y="${H-10}" text-anchor="middle" fill="var(--muted)" font-size="12">${esc(day(c.at))}</text>`;}).join('')}</svg></div>`;};
+  return `<section class="card"><h2>Pellets${smokeInfo('pellets')}</h2>
+    <p class="muted" style="margin:0 0 8px">Nothing to weigh. The grill counts what it feeds. Tell it when pellets go in:</p>
+    <div class="row"><button class="pri" data-fill="full">Filled it to the top</button><span class="muted">or added</span><input type="number" id="fill-cups" min="1" max="60" step="1" placeholder="cups" aria-label="Cups of pellets added" style="width:90px"><button data-fill="cups">Add cups</button></div>
+    <p class="muted" style="margin-top:6px">${n.lb_left!=null?n.lb_left+' lb in the hopper now. ':''}A cup of pellets is about a third of a pound. With the hopper sensor fitted, refills are seen on their own.</p>
+    <div class="facts">
+      ${m?`<div class="fact"><small>Usual burn</small><b>${m.lb_hr_225_50f} lb/hr</b><div class="muted" style="font-size:13px">at 225, 50° outside · ${m.lb_hr_180_70f} at 180, 70°</div></div>`:''}
+    </div>
+    ${cooks.length?`${bar()}<table style="margin-top:6px"><thead><tr><th>Cook</th><th>Pounds</th><th>Cost</th></tr></thead><tbody>${cooks.slice(0,6).map(c=>`<tr><td>${esc(c.title)}<div class="muted" style="font-size:12px">${esc(day(c.at))} · ${c.hours} hr${c.weather?.temp_f!=null?' · '+Math.round(c.weather.temp_f)+'° outside':''}${c.method==='estimate'?' · estimate':''}</div></td><td class="num">${c.lb}</td><td class="num">${c.cost!=null?'$'+c.cost.toFixed(2):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted" style="margin-top:8px">Pounds and cost per cook show here after the first cook with the PiFire link.</p>'}
+    ${m?`<p class="muted" style="margin-top:8px">The burn model has learned from ${m.cooks} cook${m.cooks===1?'':'s'} (${m.hours} hours). It usually misses by ${m.typical_miss_pct??'—'}%.</p>`:''}</section>`;
+}
+function maintCard(){
+  return `<section class="card"><h2>Upkeep${smokeInfo('upkeep')}</h2><table><thead><tr><th>Job</th><th>Since last done</th><th>Every</th><th></th></tr></thead><tbody>
+    ${P.maint.map(m=>`<tr><td>${esc(m.name)}<div class="muted" style="font-size:12px">${m.never?'not logged yet':'done '+esc(day(m.last_done))}</div></td><td class="num ${m.due?'bad':''}">${m.hours_since} hr${m.lb_since?'<div class="muted" style="font-size:12px">'+m.lb_since+' lb burned</div>':''}${m.due?'<div style="font-size:12px">due</div>':''}</td>
+      <td class="num"><input type="number" min="1" max="999" value="${m.every_hours}" data-every="${m.key}" aria-label="Every how many hours"> hr</td><td><button data-done="${m.key}">Done</button></td></tr>`).join('')}</tbody></table></section>`;
+}
+function notesCard(){
+  return `<section class="card"><h2>Hardware and build${smokeInfo('buildNotes')}</h2><textarea id="notes" aria-label="Hardware and build notes" placeholder="Grill model, controller board, Pi, screen, probes, wiring pins, parts and where they came from.">${esc(P.notes)}</textarea>
+    <div class="row" style="margin-top:8px"><button data-act="notes">Save notes</button><span class="muted" id="notes-saved"></span></div></section>`;
+}
+function historyCard(){
+  const h=P.history;
+  return `<section class="card"><h2>History${smokeInfo('smokerHistory')}</h2>${h.length?`<ul class="hist">${h.map(x=>`<li><time>${esc(day(x.t))} ${esc(time(x.t))}</time><span class="k-${x.kind}">${x.cook_id?`<a href="/cooks?id=${x.cook_id}">${esc(x.text)}</a>`:esc(x.text)}</span></li>`).join('')}</ul>`:'<p class="muted">Nothing yet.</p>'}
+    <div class="row" style="margin-top:10px"><input type="text" id="logtext" placeholder="Something done to it, like: new grill probe fitted" aria-label="Add to the history" style="flex:1"><button data-act="log">Add</button></div></section>`;
+}
+
+function panelTab(){
+  const s=P.smoker;
+  if(!s.active)return `<section class="card"><p class="muted">${esc(s.name)} is not the smoker in use, so its panel is asleep.</p><div class="row" style="margin-top:10px"><button data-act="select">Cook on this one</button></div></section>`;
+  if(!ST)return '<section class="card"><p class="muted">Reading the smoker…</p></section>';
+  return `<div id="gp-root">${GrillPanel.html(ST,{name:s.name,hideName:true})}</div>`;
+}
+function tabBody(){
+  const t=tab();
+  if(t==='panel')return panelTab();
+  if(t==='probes')return probesCard()+crossCard()+holdCard()+thermoCard();
+  if(t==='pellets')return pelletsCard()||'<section class="card"><p class="muted">Pellets are counted when PiFire runs this smoker.</p></section>';
+  if(t==='upkeep')return maintCard();
+  return aboutCard()+notesCard()+historyCard();
+}
+function drawPanel(){const r=document.getElementById('gp-root');if(!r||!ST)return;r.innerHTML=GrillPanel.html(ST,{name:P.smoker.name,hideName:true});GrillPanel.bind(r,panelHost);}
+const panelHost={state:()=>ST,redraw:drawPanel,post,refresh:async()=>{await loadState();},toast:t=>{}};
+async function loadState(){
+  if(!P?.smoker?.active||tab()!=='panel')return;
+  // Reads like the dashboard does: only what is new since the last look, and not at all while the tab is hidden
+  // (database reads are limited; see "Database reads" in ARCHITECTURE.md).
+  if(document.hidden&&ST)return;
+  const since=ST?.lastTs||Date.now()-3600e3;
+  const r=await fetch('/api/state?since='+since,{headers:{'x-pin':(()=>{try{return localStorage.getItem('sm_pin')||''}catch{return ''}})()}}).catch(()=>null);
+  const j=r&&await r.json().catch(()=>null);if(!j||j.error)return;
+  const first=!ST, rows=[...(ST?.rows||[]),...(j.rows||[])].slice(-240);j.rows=rows;j.lastTs=rows.length?Date.parse(rows.at(-1)[0]):since;ST=j;GrillPanel.sync(ST);if(first)draw();else drawPanel();
+}
+function draw(){
+  const s=P.smoker, t=tab();
+  $('#pick').innerHTML=P.list.map(x=>`<a href="#${x.id}/${t}"${x.id===s.id?' aria-current="page"':''}><b>${esc(x.name)}</b><small>${x.active?'cooking on this one':x.device_label?esc(x.device_label):'no thermometer picked'}</small></a>`).join('')+`<a href="#" data-act="add" style="justify-content:center;color:var(--muted)">+ Add a smoker</a>`;
+  $('#lead').innerHTML=flash?`<span class="msg${/^!/.test(flash)?' bad':''}" style="display:block">${esc(flash.replace(/^!/,''))}</span>`:'';
+  $('#page').innerHTML=`<nav class="tabs" aria-label="${esc(s.name)}">${TABS.map(([k,l])=>`<a href="#${s.id}/${k}"${k===t?' aria-current="page"':''}>${esc(l)}</a>`).join('')}</nav>`+`<div class="tabbody${fresh?' fresh':''}">${tabBody()}</div>`;fresh=false;
+  if(t==='panel')drawPanel();
+}
+async function load(){
+  const r=await fetch('/api/smokers/page'+(id()?'?id='+id():''),{headers:{'x-pin':(()=>{try{return localStorage.getItem('sm_pin')||''}catch{return ''}})()}});
+  const j=await r.json().catch(()=>({error:'The server did not answer.'}));
+  if(j.error){$('#lead').textContent=j.error;return;}
+  P=j;draw();
+  clearInterval(stTimer);if(tab()==='panel'&&P.smoker.active){loadState();stTimer=setInterval(loadState,30000);}
+}
+async function act(path,body,ok){const j=await post(path,body);flash=j.error?'!'+j.error:(ok||'');await load();return j;}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,[data-act]');if(!b||!P)return;
+  const s=P.smoker, a=b.dataset.act;
+  if(a==='add'){e.preventDefault();const name=prompt('Name for the new smoker');if(!name)return;const j=await post('/api/smokers',{action:'add',name,select:false});flash=j.error?'!'+j.error:'';if(!j.error){const n=j.list.at(-1);location.hash='#'+n.id;}await load();return;}
+  if(a==='rename'){const name=prompt('Name for this smoker',s.name);if(name)await act('/api/smokers',{action:'rename',id:s.id,name},'Renamed.');return;}
+  if(a==='select')return act('/api/smokers',{action:'select',id:s.id},'New cooks go on '+s.name+'.');
+  if(a==='delete'){if(confirm('Remove '+s.name+'? Its past cooks stay.')){await act('/api/smokers',{action:'delete',id:s.id},'Removed.');location.hash='';}return;}
+  if(a==='relearn')return act('/api/smokers',{action:'relearn',id:s.id},'Measured again from past cooks.');
+  if(a==='thermo')return act('/api/smokers',{action:'thermometer',id:s.id,device_id:$('#thermo').value||null},'Saved. The dashboard follows this thermometer.');
+  if(a==='notes'){const j=await post('/api/smokers',{action:'notes',id:s.id,text:$('#notes').value});$('#notes-saved').textContent=j.error||'Saved.';return;}
+  if(a==='log'){const text=$('#logtext').value.trim();if(text)await act('/api/smokers',{action:'log',id:s.id,text},'Added.');return;}
+  if(a==='pair'){const [rid,rch]=$('#xc-ref').value.split('|');const ch=+$('#xc-probe').value;
+    return act('/api/crosscheck',{action:'pair',probe:{device_id:s.thermometer.id,channel:ch},ref:{device_id:rid,channel:+rch},label:ch===1?'Grill probe':P.probes.find(p=>p.channel===ch)?.name},'Paired. The difference shows after about 20 steady minutes.');}
+  if(b.dataset.fill){const cups=+$('#fill-cups').value;if(b.dataset.fill==='cups'&&!(cups>0)){flash='!Type how many cups went in.';draw();return;}
+    const j=await post('/api/pellets/fill',b.dataset.fill==='full'?{full:true}:{cups});flash=j.error?'!'+j.error:`Logged ${j.added_lb} lb. About ${j.lb_left_now} lb in the hopper.`;await load();return;}
+  if(b.dataset.done){const m=P.maint.find(x=>x.key===b.dataset.done);return act('/api/smokers',{action:'maintained',id:s.id,item:m.key},m.name+': logged.');}
+  if(b.dataset.cal){const step=b.dataset.cal;if(step==='clear'&&!confirm('Clear this probe\'s calibration?'))return;
+    const j=await post('/api/probecal',{step,device_id:s.thermometer.id,channel:+b.dataset.ch});flash=j.error?'!'+j.error:step==='clear'?'Cleared.':`Read ${j.read}°, true ${j.true_f}°. ${j.next||''}`;await load();return;}
+  if(b.dataset.xcApply){const p=P.cross.pairs.find(x=>x.id===+b.dataset.xcApply);
+    if(!confirm(`Correct ${p.label} by the cross-check result? Smoke Book will show the corrected number${p.probe.channel===1?' and send PiFire set temperatures in its own terms':''}.`))return;
+    const j=await post('/api/crosscheck',{action:'apply',id:p.id});flash=j.error?'!'+j.error:`${p.label}: read ${j.read}° when Signals read ${j.true_f}°. Applied.`;await load();return;}
+  if(b.dataset.xcUnpair)return act('/api/crosscheck',{action:'unpair',id:+b.dataset.xcUnpair},'Stopped.');
+});
+document.addEventListener('change',async e=>{const i=e.target.closest('[data-every]');if(!i||!P)return;await act('/api/smokers',{action:'maint_every',id:P.smoker.id,item:i.dataset.every,every_hours:+i.value},'Saved.');});
+addEventListener('hashchange',()=>{flash='';fresh=true;load();});
+load();
+</script></body></html>

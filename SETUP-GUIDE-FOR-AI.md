@@ -197,7 +197,7 @@ Code and updates: https://github.com/mikewilliams0812/smoker-monitor
 5. Optional: fill in rub, injection, spritz and pit setting. They show in the end-of-cook summary.
 6. During the cook, tap **Wrapped now** and **Pulled now** on a piece, and **Pieces → Served now** when you eat. They become notes and feed the summary.
 7. When a **Questions (n)** button appears, Smoke Book noticed something, like a lid open or a probe jump. Tap an answer, write your own, choose *Not sure*, or *Dismiss*. Answers land on the graph at that moment. Questions never ring the phone. Claude can answer them too through the connector.
-8. Whenever you change the smoker's temperature, tap the **Pit** card, then **Set smoker temp**, or tell Claude ("I set it to 225"). For a change you forgot, type the time it happened. The pit graph shows the setting as a dashed line, and the pit panel shows how the pit really runs at each setting.
+8. Whenever you change the smoker's temperature at the grill, open **Control** (the smoker panel), pick the temperature and tap **Dial is on**, or tell Claude ("I set it to 225"). For a change you forgot, tell Claude the time it happened. With PiFire this is automatic. The pit graph shows the setting as a dashed line, and the pit panel shows how the pit really runs at each setting.
 9. The dark **Advanced** view (probe cards, graph, log) is the main view. **Simple** shows one card per piece and pit health. **Look** switches Dark, Light or System.
 10. Open **Advanced → Alarms → Phone alerts**. Test each configured service separately. Connection alarms watch only devices assigned to the cook. Before any assignments, they watch the Signals. Five consecutive service failures produce one service alarm.
 11. Choose **End cook** when finished. Thirty minutes under 120°F prompts you to end it. The monitor keeps recording until you confirm. The cook page in **Cook history** shows the summary and the graph.
@@ -208,9 +208,21 @@ A phone opens the phone view on its own (`/phone`): tiles for the grill and each
 
 ### Adding another thermometer
 
+The dashboard is built around the smoker's own thermometer. Other thermometers show only in a cook they are added to.
+
 1. Confirm the second device and its readings are visible in the ThermoWorks Cloud account. A Bluetooth-only device needs a supported route into that account.
 2. Under the account’s **Integrations**, grant the read-only API key access to both devices. If the service requires a replacement key, the owner enters it directly into the existing Worker secret.
-3. Open **Piece options** after the next scheduled reading. Select the device and channel together. The same channel number on another thermometer is a separate probe.
+3. Open **Smokers** (left menu, or the Smokers tile on a phone) and pick which thermometer belongs to the smoker, and which channel is the pit.
+4. To use another thermometer in a cook: tap **+ Add a thermometer** under the probe cards (on a phone: Devices, **Add to this cook**). Its probes join the row of cards. It stays for that cook only; **Cook again** brings it back.
+5. On any meat probe's card, use **In** to say which piece it is in, or make a new piece. The same channel number on another thermometer is a separate probe.
+
+### Checking PiFire's probes against a Signals (first few PiFire cooks)
+
+1. Check the Signals probes first in ice water and boiling water (ThermoWorks does this in its own app).
+2. Clip one Signals probe beside the PiFire grill probe, tip at the same height, not touching metal. Put another in the meat right beside a PiFire meat probe.
+3. Open **Smokers → Probes → Cross-check** and pair each PiFire probe with its Signals probe, or tell Claude ("cross-check the grill probe against Signals channel 1"). Pairing adds the Signals to the cook.
+4. Cook as usual. Smoke Book compares only steady stretches (not the first 20 minutes, not after a setting change or lid open).
+5. After 3 cooks that agree within 5°, Smoke Book offers to apply the offset. Say yes on the page or to Claude. From then on, a grill-probe offset also changes the number Smoke Book sends PiFire, so the real pit holds the setting.
 
 ### Thermometers that are not ThermoWorks (PiFire, Combustion, Inkbird, ThermoPro, MEATER, anything else)
 
@@ -226,10 +238,10 @@ PiFire is the one grill Smoke Book can also run. A small program on the Pi (the 
 1. PiFire must already be installed and working on the Pi. Use the version named in `pi/README.md`.
 2. In Smoke Book, open **Thermometers**, pick **PiFire**, tap **Create address** and copy it.
 3. On the Pi, run `pi/install.sh` (the exact command is in `pi/README.md`). It asks for the address. The owner pastes it there, never into chat.
-4. Within a minute the grill shows under Connected, and a **Smoker control** section appears on the dashboard and as a phone tile.
+4. Within a minute the grill shows under Connected. Open **Smokers**, pick the smoker, tab **Probes**, and set its thermometer to PiFire. Its **Panel** tab is now the front of the smoker: start, set temperature, shut down, probes, pellets. The same panel opens from **Control** on the dashboard and from the smoker tile on a phone.
 5. Starting the grill from Smoke Book asks "are you sure" once. Every other change goes straight through and is written on the cook as a note. The buttons on the grill keep working with no app, and Smoke Book shows what was changed there.
 6. To read only and never control, set `ALLOW_CONTROL=no` in `/etc/smokebook-pifire.env` on the Pi and restart the service.
-7. **Pellets (optional, recommended for overnight cooks).** Smoke Book counts pounds from the auger and predicts when the hopper runs out. Ask Claude to set it up with `pellet_settings`: ZIP code (for outside temperature and wind), hopper size, bag price and bag size. Then two weigh tests, through Claude: (a) grill off, bowl under the firepot, prime 100 g, weigh it, `prime_test`; (b) with a level sensor, add a weighed amount to a near-empty hopper and give the reading and pounds as a `level_point`. After each cook, Claude runs `calibration_check`.
+7. **Pellets (optional, recommended for overnight cooks).** Smoke Book counts pounds from the auger and predicts when the hopper runs out. Ask Claude to set it up with `pellet_settings`: ZIP code (for outside temperature and wind), hopper size, bag price and bag size. Then two weigh tests, through Claude: (a) grill off, bowl under the firepot, prime 100 g, weigh it, `prime_test`; (b) with a level sensor, add a weighed amount to a near-empty hopper and give the reading and pounds as a `level_point`. After each cook, Claude runs `calibration_check`. Day to day nothing is weighed: on the Smokers page, tab **Pellets**, tap **Filled it to the top** or type the cups added (a hopper level sensor sees refills by itself). After the first test burn, ask Claude to run `update_smoker` relearn so the Probes tab shows how steady this grill holds (plus or minus); nothing about a grill is built in.
 
 ### Green Mountain Grills with Wi-Fi (Daniel Boone, Jim Bowie, Davy Crockett, Trek)
 

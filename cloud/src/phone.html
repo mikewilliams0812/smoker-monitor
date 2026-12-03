@@ -157,12 +157,14 @@ label.f{display:grid;gap:6px;font-size:14px;color:var(--muted)}
 <script>
 'use strict';
 /* INFO */
+/* GRILL_PANEL */
 const ii=k=>window.smokeInfo?window.smokeInfo(k):''; // an info bubble (cloud/src/info.js)
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=(d,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 // Stand-in line icons until the drawn set arrives.
 const I={
+ flame:svg('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
  home:svg('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),hist:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),
  dev:svg('<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>'),set:svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
  dots:svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),wrap:svg('<rect x="3" y="8" width="18" height="10" rx="3"/><path d="M8 8v10M16 8v10"/>'),
@@ -280,6 +282,7 @@ const pitNow=()=>S().latest?.[1]??null;
 const setNow=()=>{const g=S().grill;return g?.controller==='pifire'&&g.control?.online?g.setpoint:g?.setpoint??S().setpoints?.at(-1)?.temp??null;};
 // Smoker control (a PiFire grill, cloud/src/grillcontrol.js): what the grill is doing, in a few words.
 const GMODE={Stop:'Off',Startup:'Lighting',Reignite:'Relighting',Smoke:'Smoke',Hold:'Holding',Shutdown:'Shutting down',Prime:'Priming',Error:'Error',Monitor:'Monitor',Manual:'Manual',Recipe:'PiFire recipe','No answer':'PiFire not answering'};
+const smName=()=>S().smoker?.name||'Grill';
 const ctl=()=>{const g=S().grill;return g&&(g.controller==='pifire'||g.can_control)?g:null};
 const ctlWords=g=>(GMODE[g.mode]||g.mode||'—')+(g.mode==='Hold'&&g.setpoint?' '+g.setpoint+'°':'');
 const ctlOn=g=>['Startup','Reignite','Smoke','Hold','Recipe'].includes(g.mode);
@@ -311,7 +314,9 @@ const pct=p=>{const t=pieceTemp(p);if(t==null)return 0;return Math.max(3,Math.mi
 function probeName(dev,ch){const s=S();const p=(s.pieces||[]).find(x=>!x.pulled_at&&x.probes.some(q=>q.device_id===dev&&q.channel===ch));if(p)return p.name;
   if(s.pit?.device_id===dev&&s.pit?.channel===ch)return 'Pit';const d=(s.devices||[]).find(x=>x.id===dev);
   if(d?.names?.[ch])return d.names[ch];if(dev===s.primaryId)return s.settings.ch[ch]?.name||'Probe '+ch;return (S().others?.find(o=>o.id===dev)?.label||d?.name||'Probe')+' '+ch;}
-function allProbes(){const s=S(),out=[];for(const d of s.devices||[]){if(d.id!==s.primaryId&&!(d.ts>clock()-864e5))continue;for(const n of Object.keys(d.vals).map(Number).sort())out.push({dev:d.id,ch:n,value:d.vals[n],ts:d.times[n]});}return out;}
+// The smoker's own thermometer, plus the ones added to this cook (PiFire-first, 9.25). The rest wait on the Devices page.
+const inCook=id=>{const s=S();return id===s.primaryId||(s.others||[]).some(o=>o.id===id)||(s.spotChecks||[]).some(o=>o.id===id)||s.pit?.device_id===id;};
+function allProbes(){const s=S(),out=[];for(const d of s.devices||[]){if(!inCook(d.id)||(d.id!==s.primaryId&&!(d.ts>clock()-864e5)))continue;for(const n of Object.keys(d.vals).map(Number).sort())out.push({dev:d.id,ch:n,value:d.vals[n],ts:d.times[n]});}return out;}
 function freeProbes(){const s=S();const used=new Set((s.pieces||[]).filter(p=>!p.pulled_at).flatMap(p=>p.probes.map(q=>q.device_id+'|'+q.channel)));if(s.pit)used.add(s.pit.device_id+'|'+s.pit.channel);
   return allProbes().filter(p=>!used.has(p.dev+'|'+p.ch));}
 
@@ -408,7 +413,7 @@ const ring=(v,set)=>{const c=2*Math.PI*48,f=v==null?0:Math.max(.02,Math.min(1,v/
 // ---------- home tiles ----------
 // A tile is {k: key, s: size}. Sizes on the 4-column grid: S 1x1, M 2x2, W 4 wide x 2, L 4 wide x 1.
 // Every feature gets its own tile kind here, so it can be placed and sized on its own. New feature: add its kind, sizes, tileHtml branch and addtile row.
-const SIZES={grill:['W','M','S','L'],piece:['M','W','L','S'],probe:['S','M','L'],wrapped:['S','L'],pulled:['S','L'],addnote:['S','L'],pellets:['L','M','S'],control:['L','M','S'],claude:['L','S'],cookbook:['S','L'],friends:['S','L'],public:['S','L'],alarms:['S','L','M'],notes:['W','M'],plan:['L','M']};
+const SIZES={grill:['W','M','S','L'],piece:['M','W','L','S'],probe:['S','M','L'],wrapped:['S','L'],pulled:['S','L'],addnote:['S','L'],pellets:['L','M','S'],control:['L','M','S'],smokers:['S','L'],crosscheck:['L','M'],claude:['L','S'],cookbook:['S','L'],friends:['S','L'],public:['S','L'],alarms:['S','L','M'],notes:['W','M'],plan:['L','M']};
 const ACTS={wrapped:['wrap','Wrapped','wrapped'],pulled:['pull','Pulled','pulled'],addnote:['note','Note','note']};
 const SIZE_NAME={S:'Small',M:'Medium',W:'Wide',L:'Strip'};
 const kind=k=>k.split(':')[0];
@@ -424,16 +429,19 @@ function tiles(){
   let list=layout.tiles.filter(t=>kind(t.k)!=='piece'||live.has(t.k));
   for(const [k] of live)if(!list.some(t=>t.k===k)&&!layout.removed.includes(k)){let i=list.findLastIndex(t=>kind(t.k)==='piece'||t.k==='grill');list.splice(i+1,0,{k,s:'M'});}
   if((S().grill?.pellets!=null||S().pellets?.tracking)&&!list.some(t=>t.k==='pellets')&&!layout.removed.includes('pellets'))list.push({k:'pellets',s:'L'});
-  if(ctl()&&!list.some(t=>t.k==='control')&&!layout.removed.includes('control'))list.push({k:'control',s:'L'});
-  return list.filter(t=>SIZES[kind(t.k)]&&!(RP&&['wrapped','pulled','alarms','claude','pellets','plan','control'].includes(kind(t.k))));
+  // One smoker tile (9.26, owner: no redundant tiles): the grill tile opens the smoker's page, whose top is its panel.
+  // The old separate Smoker control tile is dropped from saved layouts.
+  list=list.filter(t=>t.k!=='control');
+  if(S().crossCheck?.pairs?.length&&!list.some(t=>t.k==='crosscheck')&&!layout.removed.includes('crosscheck'))list.push({k:'crosscheck',s:'L'});
+  return list.filter(t=>SIZES[kind(t.k)]&&!(RP&&['wrapped','pulled','alarms','claude','pellets','plan','control','crosscheck'].includes(kind(t.k)))&&!(kind(t.k)==='crosscheck'&&!S().crossCheck?.pairs?.length));
 }
 function saveLayout(list){layout={v:2,tiles:list.map(t=>({k:t.k,s:t.s})),removed:layout.removed||[]};store.set('sb_layout',layout);clearTimeout(saveTimer);saveTimer=setTimeout(()=>post('/api/layout',{layout}).catch(()=>{}),800);}
 function tileHtml(t){
   const s=S(),k=kind(t.k),z=t.s;let cls='tile '+z,inner='',attr=`data-go="${esc(t.k)}"`;
   if(k==='grill'){const v=pitNow(),sp=setNow(),w=grillWords();cls+=' grill';
-    inner=z==='W'?`<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-self:stretch"><div><div class="lab">Grill</div><div class="sub">${esc(w)}</div></div><div><div class="sub">Set to</div><div class="big" style="font-size:26px">${sp?sp+'°':'not set'}</div></div></div>${ring(v,sp)}`
-     :z==='M'?`<div class="rowb"><span class="lab">Grill</span><span class="sub">${sp?'set '+sp+'°':''}</span></div>${ring(v,sp)}<div class="sub" style="text-align:center">${esc(w)}</div>`
-     :z==='L'?`<span class="lab" style="flex:none">Grill</span><span class="big">${deg(v)}</span><span class="sub" style="flex:1">${sp?'set '+sp+'° · ':''}${esc(w)}</span>`
+    inner=z==='W'?`<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-self:stretch"><div><div class="lab">${esc(smName())}</div><div class="sub">${esc(w)}</div></div><div><div class="sub">Set to</div><div class="big" style="font-size:26px">${sp?sp+'°':'not set'}</div></div></div>${ring(v,sp)}`
+     :z==='M'?`<div class="rowb"><span class="lab">${esc(smName())}</span><span class="sub">${sp?'set '+sp+'°':''}</span></div>${ring(v,sp)}<div class="sub" style="text-align:center">${esc(w)}</div>`
+     :z==='L'?`<span class="lab" style="flex:none">${esc(smName())}</span><span class="big">${deg(v)}</span><span class="sub" style="flex:1">${sp?'set '+sp+'° · ':''}${esc(w)}</span>`
      :`<span class="lab">Pit</span><span class="big">${deg(v)}</span>`;}
   else if(k==='piece'){const p=pieces().find(x=>pieceKey(x)===t.k);if(!p)return '';const v=pieceTemp(p),eta=pieceEta(p),st=pieceState(p);attr=`data-go="piece:${p.id}"`;
     const bar=`<div class="bar"><i style="width:${pct(p)}%"></i></div>`;
@@ -450,12 +458,13 @@ function tileHtml(t){
     const big=v!=null?v+'%':pl?.lb_left!=null?pl.lb_left+' lb':'—', out=pl?.empty_at&&!RP?'Empty ~'+fmtT(pl.empty_at):'';
     const sub=out?out+(pl.refill_by?' · refill by '+fmtT(pl.refill_by):''):v==null&&pl?.lb_left==null?'No pellet sensor':v!=null&&v<20?'Getting low':'Good';
     inner=z==='L'?`<span class="lab" style="flex:none">Pellets</span><span class="big">${esc(big)}</span><span class="sub" style="flex:1;text-align:right">${esc(out)}</span>`:z==='M'?`<div class="lab">Pellets</div><div class="big">${esc(big)}</div><div><div class="bar"><i style="width:${v||0}%"></i></div><div class="sub" style="margin-top:6px;white-space:normal">${esc(sub)}</div></div>`:`<span class="lab">Pellets</span><span class="big">${esc(big)}</span>`;}
-  else if(k==='control'){const g=ctl();attr='data-sheet="control"';const w=g?ctlWords(g):'No controller',sub=!g?'Needs PiFire':!g.control?.online?'Pi offline, holding its last setting':g.error?g.error:'Tap to change';
-    if(g&&g.mode==='Error')cls+='" style="background:var(--maroon);border-color:var(--maroon)';
-    inner=z==='L'?`<span class="lab" style="flex:none">Smoker control</span><span style="font-weight:600">${esc(w)}</span><span class="sub" style="flex:1;text-align:right">${esc(sub)}</span>`:z==='M'?`<div class="lab">Smoker control</div><div class="big" style="font-size:24px;white-space:normal">${esc(w)}</div><div class="sub" style="white-space:normal">${esc(sub)}</div>`:`<span class="lab">Control</span><span style="font-weight:600;white-space:normal;text-align:center">${esc(w)}</span>`;}
   else if(k==='public'){attr='data-public';inner=z==='L'?`${I.eye}<span style="font-weight:600">Public view</span><span class="sub" style="flex:1;text-align:right">What anyone sees</span>`:`${I.eye}<span class="lab">Public</span>`;}
   else if(k==='friends'){const nb=D.st?.friendsBadge?'<i style="width:9px;height:9px;border-radius:50%;background:var(--ember);flex:none" aria-label="Something new"></i>':'';attr='data-friends';inner=z==='L'?`${I.friends}<span style="font-weight:600">Friends</span>${nb}<span class="sub" style="flex:1;text-align:right">${D.st?.friendsBadge?'Something new':'What friends shared'}</span>`:`${I.friends}<span class="lab">Friends</span>${nb}`;}
   else if(k==='cookbook'){attr='data-cookbook';inner=z==='L'?`${I.book}<span style="font-weight:600">Cookbook</span><span class="sub" style="flex:1;text-align:right">Your recipes</span>`:`${I.book}<span class="lab">Cookbook</span>`;}
+  else if(k==='smokers'){const sm=s.smoker;attr='data-smokers';inner=z==='L'?`${I.flame}<span style="font-weight:600">${esc(sm?.name||'Smokers')}</span><span class="sub" style="flex:1;text-align:right">Calibration, pellets, upkeep</span>`:`${I.flame}<span class="lab">${esc(sm?.name||'Smokers')}</span>`;}
+  else if(k==='crosscheck'){const ps=s.crossCheck?.pairs||[];attr='data-smokers';const v=ps.map(p=>p.this_cook?.enough?(p.this_cook.diff>0?'+':'')+p.this_cook.diff+'°':'…');
+    inner=z==='L'?`<span class="lab" style="flex:none">Cross-check</span><span class="big" style="font-size:22px">${esc(v.join(' / '))}</span><span class="sub" style="flex:1;text-align:right">${esc(ps.map(p=>p.label).join(' / '))} vs Signals</span>`
+      :`<div class="lab">Cross-check</div>${ps.map((p,i)=>`<div class="rowb"><span class="sub">${esc(p.label)}</span><b>${esc(v[i])}</b></div>`).join('')}<div class="sub" style="white-space:normal">PiFire minus Signals, steady minutes only</div>`;}
   else if(k==='claude'){cls+=' claude';attr='data-claude';inner=z==='L'?`${I.chat}<span>Ask Claude how it's going</span>`:`${I.chat}<span class="lab">Claude</span>`;}
   else if(k==='alarms'){const a=alarmList(),off=alarmsOff();attr='data-sheet="alarms"';const txt=off?'All alarms off':a.length?a[0]:'No alarms';
     if(a.length&&!off)cls+='" style="background:var(--maroon);border-color:var(--maroon)';
@@ -525,22 +534,21 @@ function grillPage(){
   const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,inz=a=>pc&&pc.low!=null&&pc.high!=null&&a.length?Math.round(100*a.filter(v=>v>=pc.low&&v<=pc.high).length/a.length):null;
   const cfg={start:s.cook?.started_at||clock()-12*3600e3,allLabel:s.cook?'Whole cook':'12 h',build:from=>({series:[{name:'Pit',pts:pitHist(from),color:'#C9672F',w:2.2,dot:true}],
     steps:(s.setpoints||[]).map(x=>[x.t,x.temp]),band:pc&&pc.low!=null&&pc.high!=null?{lo:pc.low,hi:pc.high,label:'safe zone'}:null,pins:pinsFor('grill')})};
-  const graph=chartBox(cfg);
+  const graph=chartBox(cfg), live=!RP&&!SH()&&!!window.GrillPanel;if(live)GrillPanel.sync(s);
   const by=s.setpointStats?.by_setting||[];
   return `<div class="screen"><div class="pad">
    <button class="back" data-view="">‹ Home</button>
-   <div class="top"><div><h3 class="title">Grill${ii('pit')}</h3><span class="note">${esc(grillWords())} · pit probe: ${esc(probeLabel(s.pit))}</span></div></div>
-   <div class="chips"><div class="chip"><small>Pit now</small><b style="color:var(--ember2)">${deg(pitNow())}</b></div><div class="chip"><small>10-min avg${ii('pitAvg')}</small><b>${deg(av(ten))}</b></div><div class="chip"><small>Hour avg</small><b>${deg(av(last))}</b></div>
-    <div class="chip"><small>Set to</small><b>${sp?sp+'°':'—'}</b></div><div class="chip"><small>Low / high</small><b style="font-size:19px">${last.length?Math.round(Math.min(...last))+' / '+Math.round(Math.max(...last))+'°':'—'}</b></div><div class="chip"><small>In safe zone</small><b>${inz(last)==null?'—':inz(last)+'%'}</b></div></div>
+   <div class="top"><div><h3 class="title">${esc(smName())}${ii('pit')}</h3><span class="note">${esc(grillWords())} · pit probe: ${esc(probeLabel(s.pit))}</span></div></div>
+   ${live?`<div id="gp-root">${GrillPanel.html(s,{name:smName(),hideName:true,noSpark:true})}</div>`:''}
+   <div class="chips"${live?' style="grid-template-columns:repeat(2,1fr)"':''}>${live?'':`<div class="chip"><small>Pit now</small><b style="color:var(--ember2)">${deg(pitNow())}</b></div>`}<div class="chip"><small>10-min avg${ii('pitAvg')}</small><b>${deg(av(ten))}</b></div><div class="chip"><small>Hour avg</small><b>${deg(av(last))}</b></div>
+    ${live?'':`<div class="chip"><small>Set to</small><b>${sp?sp+'°':'—'}</b></div>`}<div class="chip"><small>Low / high</small><b style="font-size:19px">${last.length?Math.round(Math.min(...last))+' / '+Math.round(Math.max(...last))+'°':'—'}</b></div><div class="chip"><small>In safe zone</small><b>${inz(last)==null?'—':inz(last)+'%'}</b></div></div>
    <p class="note" style="font-size:13px;text-align:center">Averages, low, high and safe zone are for the last hour.${ii('inRange')}${pc&&inz(whole)!=null&&s.cook?' Whole cook: '+inz(whole)+'% in the safe zone ('+pc.low+' to '+pc.high+'°).':''}</p>
    ${graph}
-   <div class="setrow"><label for="sp-inline">Smoker heat setting${ii('heat')}</label><input class="in" id="sp-inline" type="number" inputmode="numeric" min="100" max="700" value="${sp||''}" placeholder="225" aria-describedby="sp-help"><button class="btn" data-setinline>Save</button></div>
-   <p class="note" id="sp-help" style="font-size:13px">Type what the dial is on. Or tell Claude and it logs it for you.</p>
    <details data-d="gnotes"><summary>Notes on this graph</summary><div id="gpins">${pinList()}</div><p><button class="btn" data-sheet="note">Add a note</button></p></details>
-   ${g?`<div class="dev"><header><div><b>From ${esc(g.label)}</b><span class="s">${g.minutes_old<1?'just now':g.minutes_old+' min ago'}</span></div></header>${g.mode?`<div class="prow"><i>M</i><div>Mode</div><b style="font-size:18px">${esc(g.mode)}</b></div>`:''}${g.pellets!=null||s.pellets?.tracking?`<div class="prow"><i>P</i><div>Pellets${ii('pellets')}${s.pellets?.empty_at&&!RP?'<br><span class="sub">'+esc(s.pellets.words)+'</span>':''}</div><b>${g.pellets!=null?g.pellets+'%':s.pellets?.lb_left!=null?s.pellets.lb_left+' lb':'—'}</b></div>`:''}</div>`:''}
+   ${g&&!live?`<div class="dev"><header><div><b>From ${esc(g.label)}</b><span class="s">${g.minutes_old<1?'just now':g.minutes_old+' min ago'}</span></div></header>${g.mode?`<div class="prow"><i>M</i><div>Mode</div><b style="font-size:18px">${esc(g.mode)}</b></div>`:''}${g.pellets!=null||s.pellets?.tracking?`<div class="prow"><i>P</i><div>Pellets${ii('pellets')}${s.pellets?.empty_at&&!RP?'<br><span class="sub">'+esc(s.pellets.words)+'</span>':''}</div><b>${g.pellets!=null?g.pellets+'%':s.pellets?.lb_left!=null?s.pellets.lb_left+' lb':'—'}</b></div>`:''}</div>`:''}
    <details data-d="stats"><summary><span>How each setting has been running${ii('runsHot')}</span></summary>${by.filter(b=>b.stats).length?`<ul>${by.filter(b=>b.stats).map(b=>`<li>On ${b.temp}°: usually ${Math.round(b.stats.usual_low)} to ${Math.round(b.stats.usual_high)}°, average ${Math.round(b.stats.average)}°${b.typical_reach_min!=null?', reached in about '+b.typical_reach_min+' min':''}.</li>`).join('')}</ul>`:'<p>Log a setting during a cook and its numbers show here.</p>'}</details>
    <details data-d="palarm"><summary><span>Pit alarms${ii('setPit')}</span></summary><p>Rings after ${s.settings.sustainMin} minutes outside ${c.low??'—'} to ${c.high??'—'}°. Rings right away under ${c.hardLow??'—'}° or over ${c.hardHigh??'—'}°.</p><p><a class="btn" href="/?classic=1">Change limits in Desktop view</a></p></details>
-   ${ctl()&&!RP?`<div class="setrow"><label>Smoker control${ii('control')}</label><b style="flex:1;text-align:right">${esc(ctlWords(ctl()))}</b><button class="btn" data-sheet="control">Change</button></div>`:''}
+   ${live?`<a class="btn" style="text-decoration:none;display:flex;justify-content:center" href="/smokers#${s.smoker?.active||''}/probes">Calibration, pellets, upkeep and the build</a>`:''}
   </div></div>`;
 }
 const probeLabel=p=>{if(!p)return '—';const s=S();const d=(s.devices||[]).find(x=>x.id===p.device_id);return (p.device_id===s.primaryId?s.primaryLabel||'Smoker':d?.name||'Thermometer')+' CH '+p.channel};
@@ -552,7 +560,7 @@ function probePage(dev,ch){
    <div class="top"><div><h3 class="title">${esc(probeName(dev,+ch))}</h3><span class="note">${esc(probeLabel({device_id:dev,channel:+ch}))}</span></div></div>
    <div class="remain"><small>Now</small><b>${deg(d?.vals?.[ch])}</b></div>
    ${graph}
-   <button class="btn pri" data-sheet="start">Put this probe in a piece of meat</button></div></div>`;
+   ${S().cook&&!RP&&!SH()?`<div class="f"><span class="note">What is this probe in?</span><div class="fchips">${pieces().map(p=>`<button data-inpiece="${p.id}" data-dev="${esc(dev)}" data-ch="${ch}">${esc(p.name)}</button>`).join('')}<button data-inpiece="new" data-dev="${esc(dev)}" data-ch="${ch}">+ New piece</button></div></div>`:`<button class="btn pri" data-sheet="start">Put this probe in a piece of meat</button>`}</div></div>`;
 }
 const meatIcon=t=>/chicken|turkey|bird|wing|duck/i.test(t)?['bird','bird']:/pork|butt|rib|belly|ham|bacon|sausage/i.test(t)?['pig','pig']:/salmon|fish|trout/i.test(t)?['fish','fish']:['cow',''];
 function historyPage(){
@@ -567,7 +575,8 @@ function historyPage(){
 function devicesPage(){
   const o=D.therm;
   return `<div class="screen"><div class="pad"><div class="top"><h3 class="title">Devices${ii('thermometers')}</h3><a class="cook" href="/thermometers" style="text-decoration:none;display:grid;place-items:center">+ ADD</a></div>
-   ${!o?'<p class="note">Loading…</p>':o.devices.map(d=>`<div class="dev"><header><div><b>${esc(d.label)}</b><span class="s">${esc(d.source)}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · main':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
+   ${!o?'<p class="note">Loading…</p>':o.devices.map(d=>`<div class="dev"><header><div><b>${esc(d.label)}</b><span class="s">${esc(d.source)}${d.battery!=null?' · battery '+Math.round(d.battery)+'%':''}${d.main?' · the smoker\'s own':inCook(d.device_id||d.id)?' · in this cook':''}</span></div><span class="badge ${d.live?'b-live':'b-idle'}">${d.live?'Live':'Idle'}</span></header>
+     ${d.main||SH()?'':inCook(d.device_id||d.id)?`<button class="btn" data-thermo-out="${esc(d.device_id||d.id)}" style="margin:6px 0">Take out of this cook</button>`:d.live?`<button class="btn pri" data-thermo-add="${esc(d.device_id||d.id)}" style="margin:6px 0">Add to this cook</button>`:''}
      ${d.probes.map(p=>`<div class="prow"><i>${p.channel}</i><div>${esc(probeName(d.id,p.channel))}<small>${p.minutes_old==null?'no reading yet':p.minutes_old<1?'just now':p.minutes_old<60?p.minutes_old+' min ago':Math.round(p.minutes_old/60)+' h ago'}</small></div><b>${deg(p.value)}</b></div>`).join('')}</div>`).join('')}
    ${o&&o.grill?`<div class="dev"><header><div><b>Grill</b><span class="s">From ${esc(o.grill.label)}</span></div><span class="badge b-live">Live</span></header>${o.grill.setpoint!=null?`<div class="prow"><i>°</i><div>Set to</div><b>${o.grill.setpoint}°</b></div>`:''}${o.grill.pellets!=null?`<div class="prow"><i>P</i><div>Pellets</div><b>${o.grill.pellets}%</b></div>`:''}</div>`:o?`<div class="dev" style="border:1.5px dashed var(--line);background:none"><header><div><b>Grill controller</b><span class="s">Connect a PiFire to see set temp and pellets here</span></div></header></div>`:''}
    <a class="btn" href="/thermometers">Add or remove thermometers</a>
@@ -636,25 +645,8 @@ function sheetHtml(){
      <label class="f"><span>Target temperature${ii('probing')}</span><input class="in" id="pe-target" type="number" inputmode="numeric" value="${p.target}"></label>
      <label class="f">Weight in pounds (optional)<input class="in" id="pe-weight" type="number" inputmode="decimal" step="0.1" value="${p.weight_lb??''}"></label>
      <p class="err" id="pe-err" hidden></p><button class="btn pri" data-piecesave="${p.id}">Save</button>`;}}
-  if(sh==='control'){const g=ctl(),c=g?.control||{online:false,commands:[]};
-    if(!g)b=head('Smoker control','control')+'<p class="note">No grill controller is linked. This runs a PiFire grill once its Pi is set up.</p>';
-    else{const on=ctlOn(g),last=c.commands.at(-1),how={waiting:'waiting for the grill',sent:'the grill is doing it',done:'done',failed:'did not happen',expired:'dropped, the grill never checked in',unconfirmed:'no answer from the grill'};
-      const facts=[g.grill_temp!=null?'Grill reads '+g.grill_temp+'°':'',g.after_start?'Going to '+g.after_start+'° after lighting':'',g.startup_left?'About '+Math.ceil(g.startup_left/60)+' min of lighting left':'',g.pellets!=null?'Pellets '+g.pellets+'%':''].filter(Boolean).join(' · ');
-      b=head('Smoker control','control')+`<p style="font-size:26px;font-weight:700;margin:4px 0">${esc(ctlWords(g))}</p>${facts?`<p class="note">${esc(facts)}</p>`:''}
-       ${g.error?`<p class="err">${esc(g.error)}</p>`:''}
-       ${!c.online?`<p class="err">The grill's Pi last checked in ${c.minutes_old??g.minutes_old} min ago. The grill keeps its last setting on its own. Changes can't reach it until the Pi is back.</p>`
-        :!g.can_control?'<p class="note">This grill\'s link is set to read only.</p>'
-        :g.set_only?`<label class="f">Set temperature<input class="in" id="gc-temp" type="number" inputmode="numeric" value="${g.setpoint||''}" placeholder="225"></label><button class="btn pri" data-gc="set_temp">Set it</button>`
-        :g.mode==='Stop'?`<label class="f">Temperature to go to after lighting (blank for Smoke)<input class="in" id="gc-temp" type="number" inputmode="numeric" placeholder="225" value="${U.gcStart>0?U.gcStart:''}"></label>
-          ${U.gcStart?`<p class="err" style="color:inherit">Start the grill${U.gcStart>0?' at '+U.gcStart+'°':' in Smoke'}? Pellets in, lid closed, nothing on or against it?</p><div class="btns"><button class="btn" data-gc="startno">No</button><button class="btn pri" data-gc="startyes">Yes, start it</button></div>`:`<button class="btn pri" data-gc="startask">Start the grill</button>`}`
-        :g.mode==='Error'?`<div class="btns"><button class="btn pri" data-gc="stop">Clear the error</button><button class="btn" data-gc="relight">Relight</button></div>`
-        :on?`<label class="f">Set temperature<input class="in" id="gc-temp" type="number" inputmode="numeric" value="${g.setpoint||''}" placeholder="225"></label><button class="btn pri" data-gc="set_temp">Set it</button>
-          <div class="fchips" style="margin-top:12px"><button data-gc="smoke">Smoke</button><button data-gc="smoke_plus" class="${g.smoke_plus?'on':''}">Smoke Plus ${g.smoke_plus?'on':'off'}</button><button data-gc="relight">Relight</button><button data-gc="shutdown">Shut down</button></div>`
-        :`<button class="btn" data-gc="stop">Stop</button>`}
-       ${last?`<p class="note" style="margin-top:12px">Last change: ${esc(last.words)}, ${last.by==='claude'?'by Claude':'from here'}: <b>${how[last.status]||last.status}</b>${last.error?'. '+esc(last.error):''}</p>`:''}
-       <p class="note">Changes reach the grill in about 15 seconds and go in the cook log. The buttons on the grill still work.</p>`;}}
   if(sh==='setpoint'){b=head('Smoker setting')+`<label class="f">What is the smoker set to now?<input class="in" id="sp-temp" type="number" inputmode="numeric" placeholder="250"></label><button class="btn pri" data-setpointgo>Log it</button>`;}
-  if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Grill','Pit temp and setting'],['wrapped','Wrapped','Log a wrap with the time'],['pulled','Pulled','Log a pull with the time and temp'],['addnote','Note','Add a timed note'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['cookbook','Cookbook','Your recipes, built from your cooks'],['friends','Friends','What friends shared, updated when you press Refresh'],['public','Public view','See your page the way anyone sees it'],['pellets','Pellets','Hopper level and when it runs out'],['control','Smoker control','Start, set temp, shut down (needs PiFire)'],
+  if(sh==='addtile'){const have=new Set(tiles().map(t=>t.k));const opts=[['grill','Smoker','Its temperature, setting and panel'],['wrapped','Wrapped','Log a wrap with the time'],['pulled','Pulled','Log a pull with the time and temp'],['addnote','Note','Add a timed note'],['alarms','Alarms','What is ringing, or all clear'],['notes','Notes','Latest timed notes'],['plan','Plan','Eating time and pull-by'],['claude','Ask Claude','Opens Claude with the question typed'],['smokers','Smokers','Calibration, pellets, upkeep, the build'],['cookbook','Cookbook','Your recipes, built from your cooks'],['friends','Friends','What friends shared, updated when you press Refresh'],['public','Public view','See your page the way anyone sees it'],['pellets','Pellets','Hopper level and when it runs out'],
       ...pieces().map(p=>[pieceKey(p),p.name,'Piece on the smoker']),...allProbes().map(q=>['probe|'+q.dev+'|'+q.ch,probeName(q.dev,q.ch)+' probe',probeLabel({device_id:q.dev,channel:q.ch})+' · '+deg(q.value)])].filter(o=>!have.has(o[0]));
     b=head('Add a tile','tiles')+`<div class="list">${opts.map(o=>`<button class="rowi" data-addtile="${esc(o[0])}"><span class="mid"><b>${esc(o[1])}</b><span>${esc(o[2])}</span></span><span class="end">＋</span></button>`).join('')||'<p class="note">Every tile is already on the home screen.</p>'}</div>`;}
   return `<div class="sheetbg" data-bg><div class="sheet" role="dialog" aria-modal="true">${b}</div></div>`;
@@ -675,8 +667,11 @@ function render(){
   h+=sheetHtml();if(U.toast)h+=`<div class="toast" role="status">${esc(U.toast)}</div>`;
   app.innerHTML=h;const n=app.querySelector('.screen');n.dataset.key=key;n.scrollTop=keep;
   open.forEach(d=>{const x=app.querySelector(`details[data-d="${d}"]`);if(x)x.open=true});const ns=app.querySelector('.sheet');if(ns)ns.scrollTop=sheetScroll;
+  const gpr=app.querySelector('#gp-root');if(gpr)GrillPanel.bind(gpr,panelHost);
   
 }
+const panelState=()=>S();
+const panelHost={state:panelState,redraw:()=>go(),post,refresh:async()=>{try{await refresh()}catch{}go();},toast};
 const go=()=>{render.force=true;render()};
 
 // ---------- actions ----------
@@ -709,9 +704,13 @@ document.addEventListener('click',async e=>{
   if(U.edit&&t.closest('.grid')&&!('sheet' in d))return;
   if('tab' in d){U.tab=d.tab;U.view=null;U.sheet=null;U.edit=false;U.range='all';go();if(d.tab==='history')fetch('/api/cooks').then(r=>r.json()).then(c=>{D.cooks=c;go()}).catch(()=>{});if(d.tab==='devices')fetch('/api/thermometers',{cache:'no-store'}).then(r=>r.json()).then(o=>{D.therm=o;go()}).catch(()=>{});return;}
   if('view' in d){U.view=d.view||null;U.range='all';U.gz=0;return go();}
+  // Tap a probe, say what it's in (9.26). A new piece gets a plain name; rename it on its own page.
+  if('inpiece' in d){const r=await act('/api/pieces/probe',{device_id:d.dev,channel:+d.ch,piece_id:d.inpiece},d.inpiece==='new'?'New piece made. Tap it to name it.':'Done.');if(r&&r.piece){U.view='piece:'+r.piece.id;go();}return;}
   if('go' in d){U.view=d.go==='grill'?'grill':d.go;U.range='all';U.gz=0;return go();}
   if('public' in d){location.href='/public';return;}
   if('cookbook' in d){location.href='/cookbook';return;}
+  if('smokers' in d){location.href='/smokers#'+(S().smoker?.active||'');return;}
+  if('thermoAdd' in d||'thermoOut' in d){const add=d.thermoAdd;act('/api/cook/thermometers',{action:add?'add':'remove',device_id:add||d.thermoOut},add?'Added to this cook':'Taken out of this cook');return;}
   if('friends' in d){location.href='/feed';return;}
   if('claude' in d){window.open('https://claude.ai/new?q='+encodeURIComponent(CLAUDE_Q),'_blank','noopener');return;}
   if('done' in d){U.edit=false;return go();}
@@ -735,7 +734,6 @@ document.addEventListener('click',async e=>{
   if('fit' in d){U.gz=0;const sl=$('[data-gz]');if(sl)sl.value=0;return redrawChart();}
   if('allnotes' in d){U.allNotes=!U.allNotes;return redrawChart();}
   if('about' in d){t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return;}
-  if('setinline' in d){const v=Math.round(+$('#sp-inline').value);if(!(v>=100&&v<=700))return toast('Type a temperature between 100 and 700.');document.activeElement?.blur?.();return act('/api/setpoint',{temp:v},'Smoker heat setting logged: '+v+'°');}
   if('cat' in d){startCat=d.cat;return go();}
   if('cut' in d){startCut=d.cut||null;return go();}
   if('pick' in d){t.classList.toggle('on');return;}
@@ -755,17 +753,6 @@ document.addEventListener('click',async e=>{
   if('setpoint' in d)return act('/api/setpoint',{temp:+d.setpoint},'Setting logged: '+d.setpoint+'°');
   // Smoker control. Starting asks once in the sheet (lighting a fire from away); shutting down asks once so a slip
   // of the thumb cannot end a cook. Everything else goes straight through. The sheet stays open to show the result.
-  if('gc' in d){const a=d.gc,g=ctl()||{},tv=Math.round(+($('#gc-temp')?.value||0));
-    if(a==='startask'){if($('#gc-temp').value&&!(tv>=100&&tv<=600))return toast('Type a temperature in °F, or leave it blank for Smoke.');U.gcStart=tv||-1;return go();}
-    if(a==='startno'){U.gcStart=null;return go();}
-    const body={action:a};
-    if(a==='startyes'){body.action='start';body.confirmed=true;if(U.gcStart>0)body.temp=U.gcStart;U.gcStart=null;}
-    if(a==='set_temp'){if(!(tv>=100&&tv<=600))return toast('Type a temperature in °F.');body.temp=tv;}
-    if(a==='smoke_plus')body.on=!g.smoke_plus;
-    if(a==='shutdown'&&!confirm('Shut the grill down? The fan runs for a few minutes, then it turns off.'))return;
-    if(a==='stop'&&g.mode!=='Error'&&!confirm('Stop the grill right now? Everything turns off with no cool-down.'))return;
-    document.activeElement?.blur?.();
-    return act('/api/grill/command',body,'Sent to the grill. It answers in about 15 seconds.');}
   if('setpointgo' in d){const v=+$('#sp-temp').value;if(!v)return toast('Type the temperature first.');U.sheet=null;return act('/api/setpoint',{temp:v},'Setting logged: '+v+'°');}
   if('do' in d){
     if(d.do==='edit'){U.tab='home';U.view=null;U.sheet=null;U.edit=true;return go();}

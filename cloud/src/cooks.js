@@ -25,6 +25,10 @@ async function endCook(env,id,rating,outcome) {
   try { await learnFromCook(env,ended); } catch (e) { console.log('Smoker profile was not updated',e); }
   // Pounds and cost for this cook, and the pellet burn model learns from it (pellets.js).
   try { await pelletEndCook(env,ended); } catch (e) { console.log('Pellet record was not saved',e); }
+  // Thermometers added to this cook are kept on it; the live list starts empty for the next one (pieces.js).
+  try { await closeAddedDevices(env,ended); } catch (e) { console.log('Added thermometers were not closed',e); }
+  // The Signals cross-check result for this cook, if pairs were set (crosscheck.js).
+  try { await crossCheckEndCook(env,ended); } catch (e) { console.log('Cross-check was not saved',e); }
   return saveSummary(env,id);
 }
 // Start a new cook from a saved one: same name and the same pieces (cut, target, weight, wrap plan, rub). Probes are left off
@@ -34,6 +38,8 @@ async function cookAgain(env,id) {
   if (!old) throw Error('That cook was not found.');
   if (await activeCook(env)) throw Error('Finish the cook that is running first.');
   const cook=await startCook(env,old.title,null);
+  // The same extra thermometers as last time (Signals, for example), when they are reporting.
+  try { const ids=JSON.parse(old.extra_devices||'[]'); if (ids.length) await setAddedDevices(env,cook,ids); } catch {}
   const pieces=(await getPieces(env,id)).map(p=>({name:p.name,cut:p.cut,weight_lb:p.weight_lb,thickness_in:p.thickness_in,target:p.target,probe_tender_start:p.probe_tender_start,
     wrap_plan:p.wrap_plan,planned_rest:p.planned_rest,rub:p.rub??'',spritz:p.spritz??'',injection:p.injection??'',probes:[]}));
   if (pieces.length) await savePieces(env,cook,pieces);

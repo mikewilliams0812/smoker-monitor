@@ -80,7 +80,7 @@ async function ensureSchema(env) {
   await readyDatabases.get(env.DB);
 }
 async function kvGet(env, k, d) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r ? JSON.parse(r.v) : d; }
-async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, JSON.stringify(v)).run(); }
+async function kvSet(env, k, v) { if (k === 'smokers') smokerMemo = null; await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, JSON.stringify(v)).run(); }
 async function getSettings(env) { const s = await kvGet(env, 'settings', null); return s && s.ch ? s : JSON.parse(JSON.stringify(DEFAULTS)); }
 async function logEvent(env, text, ts = Date.now()) { await env.DB.prepare('INSERT INTO events (ts,text) VALUES (?,?)').bind(ts, String(text).slice(0, 500)).run(); }
 let TZ = 'America/Chicago'; // set the TIMEZONE variable to change
@@ -284,6 +284,8 @@ async function tick(env) {
   // Questions are a nice-to-have: never let them stop the alarm bookkeeping below.
   // Pellets: weather while cooking, and the refill alarm. Never let it stop the rest of the minute job.
   try { await pelletTick(env); } catch (e) { console.log('Pellets failed', e); }
+  // Signals cross-check (crosscheck.js): every 10 minutes while pairs are set and a cook runs.
+  try { await crossCheckTick(env); } catch (e) { console.log('Cross-check failed', e); }
   try { await askQuestions(env,await activeCook(env),S,d?.id,!!(alarms.ch1||alarms.fire)); } catch (e) { console.log('Questions failed', e); }
   if (r) await env.DB.prepare('UPDATE readings SET alarms=? WHERE ts=?').bind(Object.values(alarms).join(' | '), r.ts).run();
   // hourly status to the phone, quiet
@@ -306,8 +308,11 @@ async function state(env, since) {
   const pieces=(await getPieces(env,cook?.id)).map(p=>({...p,...pieceTemperature(p.probes,devices,Date.now())}));
   for (const p of pieces) p.estimate=(await kvGet(env,'estimate/'+p.id,{})).estimate;
   const primaryId=(await primaryDevice(env,devices))?.id;
-  const od=await otherDevices(env,devices,primaryId);
-  return {devices,primaryId,others:od.tabs,spotChecks:od.spot,primaryLabel:od.primaryLabel,pieces,pit:await pitProbe(env,devices),
+  const od=await otherDevices(env,devices,primaryId,cook);
+  // Thermometers reporting in the last hour that are not in this cook: the "Add a thermometer" list.
+  const shown=new Set([primaryId,...od.tabs.map(d=>d.id),...od.spot.map(d=>d.id)]);
+  const addable=devices.filter(d=>!shown.has(d.id)&&d.ts>Date.now()-3600e3).map(d=>({id:d.id,name:d.name||'Thermometer',signals:!!d.signals,probes:Object.keys(d.vals||{}).length}));
+  return {devices,primaryId,others:od.tabs,spotChecks:od.spot,addable,primaryLabel:od.primaryLabel,pieces,pit:await pitProbe(env,devices),
     settings: S, rows: rows.map(r => [new Date(r.ts).toISOString(), r.c1, r.c2, r.c3, r.c4, r.alarms || '']),
     notes: notes.map(n => ({ id: n.id, t: n.ts, text: n.text, source: n.source })), events: events.map(e => ({ id: e.id, t: e.ts, text: e.text })),
     latest: latest ? { ts: latest.ts, 1: latest.c1, 2: latest.c2, 3: latest.c3, 4: latest.c4 } : null,
@@ -318,7 +323,7 @@ async function state(env, since) {
     friendsBadge: await friendBadge(env),
     // The recipe this cook was started from, so the dashboard can offer the way back to it. One row, only while cooking.
     cookRecipe: cook ? await env.DB.prepare('SELECT r.id,r.title FROM recipe_cooks rc JOIN recipes r ON r.id=rc.recipe_id WHERE rc.cook_id=?').bind(cook.id).first() : null,
-    grill: await grillState(env), pellets: await pelletView(env), phoneLayout: await kvGet(env,'phoneLayout',null),
+    grill: await grillState(env), pellets: await pelletView(env), crossCheck: (await crossBook(env)).pairs.length ? await crossCheckView(env) : null, phoneLayout: await kvGet(env,'phoneLayout',null),
     status: await kvGet(env, 'status', null), pushover: !!(env.PUSHOVER_USER && env.PUSHOVER_TOKEN), ntfyTopic: env.NTFY_TOPIC || null, pinRequired: !!env.ADMIN_PIN,
   };
 }
@@ -358,7 +363,7 @@ function cleanSettings(body, S) {
 }
 
 // ---------- Claude connector (MCP over HTTP) ----------
-const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,...GRILL_TOOLS,...PELLET_TOOLS,...PROBECAL_TOOLS,
+const TOOLS = [...EXTRA_TOOLS,...RECIPE_TOOLS,...GRILL_TOOLS,...PELLET_TOOLS,...PROBECAL_TOOLS,...CROSSCHECK_TOOLS,
   { name: 'get_status', description: 'Current smoker temperatures for all 4 channels (names, latest reading, time of reading), active alarms, warnings, alarm limits, and recent pit average and per-channel rate of rise (°F/hr).', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_readings', description: 'Minute-by-minute readings between two times. Returns rows of [ISO time, ch1, ch2, ch3, ch4, alarms]. Defaults to the last 3 hours. Use to analyze the cook, find events, or build a log.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'ISO time, default 3 hours ago' }, to: { type: 'string', description: 'ISO time, default now' }, every_minutes: { type: 'number', description: 'Return one row every N minutes (default 1)' } } } },
   { name: 'add_note', description: 'Add a time-stamped note to the cook log. It shows as a numbered pin on the graph and in the log. Use for anything the cook tells you: lid opened, flipped the meat, moved a probe, added pellets, changed the smoker setting, spritzed, wrapped, pulled, etc. Set time when the event happened earlier than now.', inputSchema: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string', description: 'ISO time or HH:MM (local time today). Default now.' } }, required: ['text'] } },
@@ -380,6 +385,7 @@ async function callTool(env, name, a = {}) {
   if(GRILL_TOOLS.some(t=>t.name===name))return grillTool(env,name,a);
   if(PELLET_TOOLS.some(t=>t.name===name))return pelletTool(env,name,a);
   if(name==='calibrate_probe'){try{return await calibrateProbe(env,a);}catch(e){return {error:e.message};}}
+  if(CROSSCHECK_TOOLS.some(t=>t.name===name))return crossTool(env,name,a);
   if(RECIPE_TOOLS.some(t=>t.name===name)){try{return await recipeTool(env,name,a);}catch(e){return {error:e.message};}}
   if (name === 'get_status') {
     const rows = await recent(env, 125); const last = rows[rows.length - 1]; const st = await kvGet(env, 'alarmState', { alarms: {}, warn: {} });
@@ -387,7 +393,8 @@ async function callTool(env, name, a = {}) {
     const pit10 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 10 * 60e3).map(r => r.c1); const pit60 = rows.filter(r => r.c1 != null && r.ts >= Date.now() - 60 * 60e3).map(r => r.c1);
     const av = xs => xs.length ? +(xs.reduce((p, q) => p + q, 0) / xs.length).toFixed(0) : null;
     return { now: new Date().toISOString(), lastReading: last ? new Date(last.ts).toISOString() : null, channels: [1, 2, 3, 4].map(n => ({ ch: n, name: S.ch[n].name, role: S.ch[n].role, value: last ? last['c' + n] : null, ratePerHour30m: rate(n, 30), ratePerHour2h: rate(n, 120), limits: S.ch[n] })), pitAvg10m: av(pit10), pitAvg60m: av(pit60), smokerSetting: await (async()=>{const sp=(await listSetpoints(env,Date.now())).at(-1);return sp?{id:sp.id,temp:sp.temp,since:new Date(sp.ts).toISOString(),local:tstr(sp.ts)}:null;})(), alarms: st.alarms, warnings: st.warn, silencedUntil: await kvGet(env, 'silencedUntil', 0) || null, alarmSwitch: await alarmSwitch(env), grill: await grillState(env), api: await kvGet(env, 'status', null), thermometers: await (async()=>{const devs=(await kvGet(env,'deviceHealth',{devices:[]})).devices, pid=(await primaryDevice(env,devs))?.id, labels=await deviceLabels(env), now=Date.now();
-      return devs.filter(d=>d.id===pid||d.ts>now-864e5).map(d=>({device_id:d.id,label:labels[d.id]||(d.id===pid?'Smoker':d.name),main:d.id===pid,source:d.pushed?(SOURCE_KINDS[d.kind]||'push'):'ThermoWorks Cloud',spot_check:isSpotCheck(d),battery:d.battery??null,wifi:d.wifi??null,channels:Object.fromEntries(Object.entries(d.vals).map(([n,v])=>[n,{value:v,minutes_old:d.times[n]?Math.round((now-d.times[n])/60000):null}]))}));})() };
+      const inCook=new Set(await addedDevices(env,await activeCook(env)));
+      return devs.filter(d=>d.id===pid||d.ts>now-864e5).map(d=>({device_id:d.id,label:labels[d.id]||(d.id===pid?'Smoker':d.name),main:d.id===pid,in_cook:d.id===pid||inCook.has(d.id),source:d.pushed?(SOURCE_KINDS[d.kind]||'push'):'ThermoWorks Cloud',spot_check:isSpotCheck(d),battery:d.battery??null,wifi:d.wifi??null,channels:Object.fromEntries(Object.entries(d.vals).map(([n,v])=>[n,{value:v,minutes_old:d.times[n]?Math.round((now-d.times[n])/60000):null}]))}));})() };
   }
   if (name === 'get_readings') {
     const from = a.from ? parseTime(a.from) : Date.now() - 3 * 3600e3, to = a.to ? parseTime(a.to) : Date.now(), every = Math.max(1, +a.every_minutes || 1);
@@ -427,7 +434,7 @@ async function mcp(req, env) {
   const handle = async m => {
     if (m.id === undefined || m.id === null) return null; // notification
     const ok = result => ({ jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'smoker-monitor', version: '1.0.0' }, instructions: 'Live data and cook log for a ThermoWorks Signals smoker thermometer. When the cook mentions anything they did (opened the lid, flipped, moved a probe, added pellets, changed the setting), log it with add_note so it shows on the graph. Pellets going in: log_pellet_fill. After a cook summary, run calibration_check. Times use the TIMEZONE setting (default US Central).' });
+    if (m.method === 'initialize') return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'smoker-monitor', version: '1.0.0' }, instructions: 'Live data and cook log for the smoker. The smoker\'s own thermometer (PiFire on a PiFire grill, otherwise Signals) runs the dashboard; other thermometers (Signals, DOT) are in a cook only once added (cook_thermometers). When the cook mentions anything they did (opened the lid, flipped, moved a probe, added pellets, changed the setting), log it with add_note so it shows on the graph. Pellets going in: log_pellet_fill. While a Signals cross-check is set (cross_check), mention its numbers in cook updates. After a cook summary, run calibration_check and cross_check view. Times use the TIMEZONE setting (default US Central).' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: TOOLS });
     if (m.method === 'tools/call') { try { const out = await callTool(env, m.params.name, m.params.arguments || {}); return ok({ content: [{ type: 'text', text: JSON.stringify(out) }], isError: !!out.error }); } catch (e) { return ok({ content: [{ type: 'text', text: 'Error: ' + (dbLimit(e)?.error || e.message) }], isError: true }); } }
@@ -461,6 +468,8 @@ export default {
       if (p === '/logo.svg') return new Response(LOGO_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
       if (p.startsWith('/mcp/')) { if (!env.MCP_TOKEN || p !== '/mcp/' + env.MCP_TOKEN) return new Response('Not found', { status: 404 }); return mcp(req, env); }
       if (p === '/phone') return new Response(PHONE_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p === '/smokers') return new Response(SMOKERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
+      if (p === '/api/smokers/page' && req.method === 'GET') { await ensureSchema(env); try { return json(await smokerPage(env,url.searchParams.get('id'))); } catch(e) { return json({error:e.message},400); } }
       if (p === '/thermometers') return new Response(THERMOMETERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/api/thermometers' && req.method === 'GET') { await ensureSchema(env); return json(await thermometerOverview(env)); }
       if (/^\/ingest\/[0-9a-f]+\/commands$/.test(p) && req.method === 'GET') { await ensureSchema(env); const { status, ...rest } = await ingestCommands(env, p.split('/')[2]); return json(rest, status); }
@@ -517,6 +526,7 @@ export default {
         }
         if (p === '/api/questions/answer') { try { return json(await answerQuestion(env,body.id,body.answer)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/questions/dismiss') { try { return json(await dismissQuestion(env,body.id)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/pieces/probe') { try { return json(await assignProbe(env,await activeCook(env),body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/pulled') { try { return json(await markPulled(env,await activeCook(env),body.id,body.time?parseTime(body.time):null)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pieces/seasoning') { try { return json(await setPieceSeasoning(env,Number(body.id),body.seasoning)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/cook/served') { try { return json(await markServed(env,await activeCook(env))); } catch(e) { return json({error:e.message},400); } }
@@ -528,6 +538,9 @@ export default {
         if (p === '/api/pellets/settings') { try { return json(await updatePelletSettings(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/pellets/plan') { try { return json(await planPellets(env,body)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/smokers') { try { return json(await updateSmokers(env,body)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/cook/thermometers') { try { return json(await cookThermometers(env,body)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/crosscheck') { try { return json(await crossCheck(env,body)); } catch(e) { return json({error:e.message},400); } }
+        if (p === '/api/probecal') { const out = await calibrateProbe(env,body); return json(out, out.error ? 400 : 200); }
         if (p === '/api/sources') { try { return json(await createSource(env,body.kind,body.label)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/connections') { try { return json(await createConnection(env,body.brand,body.label,body.email,body.password)); } catch(e) { return json({error:e.message},400); } }
         if (p === '/api/sources/delete') { try { return json(await deleteSource(env,Number(body.id))); } catch(e) { return json({error:e.message},400); } }

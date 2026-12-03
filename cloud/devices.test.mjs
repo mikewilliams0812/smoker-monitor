@@ -27,7 +27,13 @@ for(let i=0;i<10;i++){now+=60000;await tick();}
 both=true;
 for(let i=0;i<20;i++){now+=60000;await tick();}
 const call=async(path,body)=>W.fetch(new Request('https://example.invalid'+path,body?{method:'POST',body:JSON.stringify(body)}:{}),env,{});
-const st=await (await call('/api/state')).json();
+let st=await (await call('/api/state')).json();
+// Other thermometers join a cook only when added (PiFire-first, 9.25): none show until then, and both are offered.
+assert.equal(st.others.length,0,'nothing else shows until it is added');assert.equal(st.spotChecks.length,0);
+assert.deepEqual(st.addable.map(d=>d.id).sort(),['00:a0:dot','7c:9e:oven']);
+for(const id of ['7c:9e:oven','00:a0:dot'])assert.equal((await call('/api/cook/thermometers',{action:'add',device_id:id})).status,200);
+st=await (await call('/api/state')).json();
+assert.equal(st.addable.length,0,'nothing left to add');
 assert.equal(st.primaryId,'7c:9e:smoker','the smoker stays the main thermometer after a second Signals appears');
 assert.equal(st.latest[1],228,'pit stays the smoker CH 1, not the oven');
 assert.equal(st.others.length,1,'BlueDOT is not a tab');
@@ -58,6 +64,10 @@ assert.deepEqual(round.past_probes.map(x=>x.channel),[3],'smoker probe kept in i
 assert.notEqual(round.estimate?.state,'Off the smoker','a pulled piece that moved to the oven keeps its live status');
 const ended=await tool('end_cook',{rating:4});
 assert.match(ended.summary,/ROUND/);
+// The cook keeps its list; the live one empties, and "Cook again" would bring it back.
+assert.deepEqual(JSON.parse(db.prepare('SELECT extra_devices FROM cooks ORDER BY id DESC LIMIT 1').get().extra_devices).sort(),['00:a0:dot','7c:9e:oven']);
+assert.equal((await (await call('/api/state')).json()).others.length,0,'an ended cook takes its added thermometers with it');
+await call('/api/cook/thermometers',{action:'add',device_id:'7c:9e:oven'});
 // Tabs can be renamed, on the site and by Claude.
 assert.equal((await (await call('/api/device-label',{id:'7c:9e:oven',label:'Kitchen oven'})).json()).ok,true);
 assert.equal((await tool('rename_thermometer',{device_id:'7c:9e:smoker',label:'Traeger'})).ok,true);

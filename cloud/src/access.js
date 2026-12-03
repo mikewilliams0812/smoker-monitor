@@ -65,7 +65,7 @@ async function unlockDevice(req, env, pin) {
 function lockDevice(req) { const res = json({ ok: true }); res.headers.append('set-cookie', deviceCookie(req, '', 0)); return res; }
 // Runs before every request. Returns a response when the visitor may not have what they asked for, otherwise null.
 const ACCESS_OPEN = new Set(['/public', '/api/unlock', '/api/lock', '/manifest.webmanifest', '/icon.svg', '/logo.svg']);
-const ACCESS_PAGES = new Set(['/index.html', '/phone', '/cooks', '/log', '/thermometers', '/cookbook', '/feed']);
+const ACCESS_PAGES = new Set(['/index.html', '/phone', '/cooks', '/log', '/thermometers', '/smokers', '/cookbook', '/feed']);
 async function accessGate(req, env, p) {
   if (!env.ADMIN_PIN || ACCESS_OPEN.has(p) || p.startsWith('/mcp/') || p.startsWith('/ingest/') || p.startsWith('/recipe-photo/') || p.startsWith('/profile-photo/') || p.startsWith('/bridge/') || p.startsWith('/api/public')) return null;
   await ensureSchema(env);

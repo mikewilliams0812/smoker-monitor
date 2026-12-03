@@ -29,6 +29,7 @@ const state=async e=>(await call('/api/state?since='+(now-10*60000),undefined,e)
 
 for(let i=0;i<3;i++){now+=60000;await tick();}
 await tool('start_cook',{title:'Long cook',pieces:[{name:'Brisket',cut:'brisket'}]});
+await tool('cook_thermometers',{action:'add',device_id:'7c:9e:oven'});
 await tool('set_smoker_temp',{temp:225});
 for(let i=0;i<180;i++){now+=60000;await tick();}
 
