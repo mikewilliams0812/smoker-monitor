@@ -25,7 +25,7 @@ const DEFAULTS = {
   },
   sustainMin: 10, staleMin: 10, flameout: true, v4: true,
 };
-const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...PELLET_SCHEMA,...CONNECT_SCHEMA,...RECIPE_SCHEMA,...BRIDGE_SCHEMA,
+const SCHEMA = [...PIECE_SCHEMA,...PHASE2_SCHEMA,...SETPOINT_SCHEMA,...SOURCE_SCHEMA,...PELLET_SCHEMA,...PIBACKUP_SCHEMA,...CONNECT_SCHEMA,...RECIPE_SCHEMA,...BRIDGE_SCHEMA,
   'CREATE TABLE IF NOT EXISTS piece_stalls(piece_id INTEGER NOT NULL,started_at INTEGER NOT NULL,start_temp REAL,ended_at INTEGER,end_temp REAL,duration_ms INTEGER,PRIMARY KEY(piece_id,started_at))',
   'CREATE TABLE IF NOT EXISTS cooks(id INTEGER PRIMARY KEY,title TEXT NOT NULL,started_at INTEGER NOT NULL,ended_at INTEGER,eat_at INTEGER,notes TEXT,rating INTEGER CHECK(rating BETWEEN 1 AND 5),outcome TEXT)',
   'CREATE UNIQUE INDEX IF NOT EXISTS cooks_one_active ON cooks((1)) WHERE ended_at IS NULL',
@@ -472,6 +472,9 @@ export default {
       if (p === '/api/smokers/page' && req.method === 'GET') { await ensureSchema(env); try { return json(await smokerPage(env,url.searchParams.get('id'))); } catch(e) { return json({error:e.message},400); } }
       if (p === '/thermometers') return new Response(THERMOMETERS_HTML,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store'}});
       if (p === '/api/thermometers' && req.method === 'GET') { await ensureSchema(env); return json(await thermometerOverview(env)); }
+      // Card backup from the PiFire Pi (pibackup.js): POST saves one, GET hands the newest to pi/restore-settings.sh.
+      if (/^\/ingest\/[0-9a-f]+\/backup$/.test(p)) { await ensureSchema(env); const tok = p.split('/')[2]; const { status, ...rest } = req.method === 'POST' ? await ingestBackup(env, tok, await req.json().catch(() => null)) : await latestBackup(env, tok); return json(rest, status); }
+      if (p === '/api/pibackup/download' && req.method === 'GET') { await ensureSchema(env); return (await backupDownload(env, url.searchParams.get('id'))) || json({ error: 'That backup was not found.' }, 404); }
       if (/^\/ingest\/[0-9a-f]+\/commands$/.test(p) && req.method === 'GET') { await ensureSchema(env); const { status, ...rest } = await ingestCommands(env, p.split('/')[2]); return json(rest, status); }
       if (p.startsWith('/ingest/')) {
         if (req.method !== 'POST') return json({ error: 'Send readings here with POST.' }, 405);

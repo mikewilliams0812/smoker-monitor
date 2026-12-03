@@ -33,16 +33,45 @@ Update: `git -C smoker-monitor pull && bash smoker-monitor/pi/install.sh` (press
 | About every second | Looks at the auger pin and counts the seconds it is on (pellet tracking). |
 | Every minute (fire on), every 2 minutes (off) | Sends readings, mode, set temperature, pellets, auger seconds. |
 | Right away | Sends a change made on the grill's own screen and buttons. |
+| Every 10 minutes | Looks at PiFire's settings and pellet list. Sends them when changed (at most every 30 minutes) and once a day. |
 
 A change from Smoke Book or Claude is done on PiFire, read back to check, and reported. Each one that lands is a note in the cook log.
 
 ## What it will not do
 
+- Turn off the Pi while a fire is on. Shut the grill down first. ("Turn off the Pi" on the panel is the same as the knob's Power Menu > Shutdown, and sends a last card backup first.)
 - Set a temperature on a grill that is off. That would feed pellets with no fire. Start it instead.
 - Cut ignition short. A temperature asked for during startup is applied when startup finishes.
 - Act on anything late. Smoke Book drops a change the Pi did not pick up within 5 minutes.
 
 If the Pi loses Wi-Fi, or Smoke Book is down, PiFire keeps its last setting. The grill's own screen and buttons always work.
+
+## Card backup
+
+Turning the grill off at its switch is fine, but now and then it can corrupt the memory card. So:
+
+- **Once, after setup works:** make an image of the whole card (below). Keep it on your computer and in your cloud drive.
+- **Every day after that, nothing to do:** the link sends PiFire's `settings.json` and `pelletdb.json` (plus a few small setup files) to Smoke Book when they change, at most every 30 minutes, and once a day either way. See them on Smokers > Upkeep > Card backup. The last 10 different ones are kept.
+
+Make the image (Mac):
+1. Grill: Shut down, wait for Off. Then Turn off the Pi (the panel, or the knob's Power Menu > Shutdown). Wait 30 seconds, then the switch.
+2. Card into the Mac.
+3. `brew install --cask applepi-baker`, open ApplePi-Baker, pick the card, Backup, with Shrink on and a .zip file.
+4. Copy the .zip to your cloud drive.
+
+Make a new image after big changes (a PiFire update, new drivers). Settings changes don't need one.
+
+### If the memory card dies
+
+1. Flash the image to a card with Raspberry Pi Imager (Use custom).
+2. Card into the Pi, turn the grill on.
+3. On the Pi:
+   ```
+   git -C ~/smoker-monitor pull && bash ~/smoker-monitor/pi/restore-settings.sh
+   ```
+   It uses the address already on the Pi, pulls the newest backup, and puts it back. Old files are kept as `*.before-restore`.
+
+No image at all? Start over with `pi/pifire-setup/` (the steps used on the first Pi), then `install.sh`, then `restore-settings.sh`.
 
 ## Try it with no grill
 

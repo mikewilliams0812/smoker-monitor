@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.28 — Card backup for the PiFire Pi
+
+- **The link backs up PiFire's settings to Smoke Book.** Every 10 minutes it looks at `settings.json` and `pelletdb.json` (plus `config.txt`, the watchdog drop-in and the venv's package list). Changed: sent, at most every 30 minutes. Unchanged: sent once a day, which only marks it checked. Why (owner, 2026-12-03): he turns the grill off at its power switch and accepts that the card may corrupt now and then; he wants to swap in a new card fast.
+- **Smokers > Upkeep > Card backup** lists the last 10 with Download, and the restore command with Copy.
+- **`pi/restore-settings.sh`**: for a card flashed from the saved image. Uses the address already on the Pi, pulls the newest backup, keeps the old files as `.before-restore`, restarts PiFire. Why only two files: the image already holds PiFire, the drivers, the link and the address.
+- **The whole-card image** stays on the owner's computer and cloud drive (steps in `pi/README.md`). Why: a few GB, too big for the free Cloudflare plan.
+- **`pi/pifire-setup/`**: the scripts and steps used to set up the first Pi (from-scratch fallback). They were only in the project folder.
+- Backups never leave the owner's pages: not in `/api/state`, public routes or the bridge, and `query_db` can't read `pi_backups` (PiFire's settings can hold notification keys).
+- **Turn off the Pi** on the smoker panel (grill off only), with one "are you sure". New action `pi_off` = PiFire's `/api/cmd/shutdown`, the same as the knob's Power Menu > Shutdown; the link sends a last backup first and refuses while a fire is on. Why (owner): "put it in the app too... be able to shut it down", so the card is quiet before he flips the switch.
+- Tests: `pi/e2e.test.mjs` covers the backup and `pi_off`; `grillcontrol.test.mjs` checks `pi_off` needs the yes. `restore-settings.sh` is not yet run on a real Pi.
+
 ## 9.27 — The smoker panel from the owner's drawing, "How it runs" retired, pellets by the cup
 
 - **Panel redrawn** from the owner's mockup (2026-12-03): pit temperature large, a real last-hour graph with degrees and minutes and the target as a dashed line, a dial for the target (drag it or use the arrow keys; − and + and 180/225/250 beside it), one row for cook mode (Temperature or Smoke), Smoke Plus as a switch, Relight and Shut down, then meat probes as a table with Assign, and the hopper as a bar. Why: "use this to redesign the dashboard"; it reads like the front of a smoker. The dial only moves the target; Set or Start sends it, so a slip never changes the fire.

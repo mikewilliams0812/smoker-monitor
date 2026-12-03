@@ -65,7 +65,7 @@ smoker-monitor/
 │   ├── src/icon.svg        ← app icon
 │   ├── build.mjs           ← stitches the above + shared/monitor.js into worker.js
 │   └── test.mjs            ← offline test with a fake ThermoWorks and fake database
-├── pi/                     ← the link that runs on PiFire's Raspberry Pi, a pretend PiFire, and their test
+├── pi/                     ← the link that runs on PiFire's Raspberry Pi, a pretend PiFire, their test, restore-settings.sh, pifire-setup/
 ├── shared/monitor.js       ← THE dashboard (cards, graph, notes, log). Used by both options.
 ├── extension/              ← Chrome extension. monitor.js here is a copy of shared/monitor.js
 ├── mac-helpers/            ← "Smoker Monitor.app" and "Install Extension.app"
@@ -249,6 +249,7 @@ PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this s
 | `relight` | `/api/set/mode/reignite` | From Smoke, Hold or Error. The link puts the set temperature back after. |
 | `prime` | `/api/set/mode/prime/<grams>` | Only from Stop. |
 | `smoke_plus`, `p_mode` | `/api/set/splus/<bool>`, `/api/set/pmode/<n>` | |
+| `pi_off` | `/api/cmd/shutdown` | Turns the Pi itself off (the knob's Power Menu > Shutdown). Needs `confirmed: true`, because nothing reaches the grill until its switch is cycled. Refused by the link while a fire is on. Sends a last card backup first. Owner asked for it 2026-12-03 so the card is quiet before he flips the switch. |
 
 **What the link reports** (`grill` in the body, cleaned by `cleanGrillStatus` into `kv` `grill`): `controller:'pifire'`, `can_control`, `mode` (PiFire's: Stop, Startup, Smoke, Hold, Shutdown, Reignite, Prime, Error; or `No answer`), `setpoint` (Hold only), `pellets`, `smoke_plus`, `p_mode`, `outputs`, `grill_temp`, `max_temp`, `after_start`, `startup_left`, `error`, `version`. PiFire does not say why it went to Error, so the link words it from the last reading it saw.
 
@@ -261,6 +262,24 @@ PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this s
 **Reads and writes.** The 15-second ask is two row reads and no write. A reading is about six writes. A day with the link running is about 15,000 reads and 5,000 writes. A page refresh adds one `kv` read, only when a controller is linked.
 
 **Tests.** `node cloud/grillcontrol.test.mjs` (site side, pretend link). `node pi/e2e.test.mjs` (the real link, a pretend PiFire `pi/mock_pifire.py` built from PiFire v1.10.10 source, the real worker). **Not yet run against a real PiFire.** When PiFire is updated, check `blueprints/api/routes.py` and `process_command` in `common/common.py` for changes to `/api/current` and `/api/set/...`.
+
+## Card backup (PiFire Pi)
+
+`cloud/src/pibackup.js` (built after `pellets.js`), `Backup` in `pi/smokebook_pifire.py`, `pi/restore-settings.sh`.
+
+**Why.** The owner turns the grill off at its switch (2026-12-03), so the Pi's card can corrupt. A whole-card image is GBs, too big for the free plan, and goes stale. So: one image on the owner's computer and cloud drive, made once after setup, plus what changes after it (PiFire's `settings.json` and `pelletdb.json`) kept here.
+
+| Path | What |
+|---|---|
+| `POST /ingest/<token>/backup` | The link, every 10 minutes it looks; sends when the files changed (at most every 30 minutes, `BACKUP_GAP`) and once a day. Body `{files:{name:text}, info:{pifire, link, host, reason}}`. At most 20 files, 1.5 MB. |
+| `GET /ingest/<token>/backup` | The newest one with its files, for `restore-settings.sh` (which reads the address from `/etc/smokebook-pifire.env`). |
+| `GET /api/pibackup/download?id=` | The owner's copy as one JSON file (Smokers > Upkeep). |
+
+- Table `pi_backups`. The same content only moves `checked_at` (one write a day). The newest 10 different ones per Pi are kept. Only the first one is logged as an event.
+- `settings.json` can hold the owner's notification keys. So a backup is never in `/api/state`, a public route or the bridge, and `pi_backups` is on `query_db`'s deny list (`connector.js`). The Smokers page gets names, sizes and times only (`backupSummary`).
+- The link reads the files from `PIFIRE_DIR` (default `/usr/local/bin/pifire`); if `settings.json` can't be read it asks PiFire's `GET /api/settings`. `setup/` files (`config.txt`, the watchdog drop-in, the venv's package list) are for a rebuild by hand; restore puts back only the two PiFire files, then restarts `control` and `webapp` so PiFire's Redis copy is refreshed.
+- A backup never stops the link: errors are logged and tried again in 10 minutes.
+- Tests: `node pi/e2e.test.mjs` (stored, not stored twice, changed, wrong address, download, not in `/api/state`, closed to `query_db`). **`restore-settings.sh` has not been run on a real Pi.**
 
 ## The Connect box (brand accounts)
 

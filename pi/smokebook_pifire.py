@@ -21,9 +21,17 @@ Uses only the Python standard library. Settings come from environment variables
     SMOKEBOOK_ADDRESS   your PiFire address from Smoke Book > Thermometers (https://.../ingest/...). Keep it private.
     PIFIRE_URL          where PiFire answers on this Pi. Default http://127.0.0.1
     ALLOW_CONTROL       yes (default) lets Smoke Book and Claude change the grill. no = read only.
+    PIFIRE_DIR          where PiFire is installed, for the card backup. Default /usr/local/bin/pifire
+
+Card backup: every 10 minutes it looks at PiFire's settings.json and pelletdb.json (and a few small setup files).
+When they changed it sends them to Smoke Book (at most every 30 minutes), and once a day either way, so a dead
+memory card can be rebuilt from the card image plus pi/restore-settings.sh. See cloud/src/pibackup.js.
 """
+import glob
+import hashlib
 import json
 import os
+import socket
 import random
 import sys
 import threading
@@ -47,6 +55,10 @@ AUGER_EVERY = float(os.environ.get("AUGER_EVERY", "1"))     # how often the auge
 AFTER_START_MAX = 45 * 60                                    # a "then go to 225" older than this is forgotten
 
 RUNNING = ("Startup", "Reignite", "Smoke", "Hold", "Recipe")
+PIFIRE_DIR = os.environ.get("PIFIRE_DIR", "/usr/local/bin/pifire").rstrip("/")
+BACKUP_LOOK = float(os.environ.get("BACKUP_LOOK", "600"))    # look for changed settings
+BACKUP_GAP = float(os.environ.get("BACKUP_GAP", "1800"))     # at most one changed backup this often (the pellet sensor changes pelletdb a lot)
+BACKUP_DAILY = 24 * 3600                                     # send even when nothing changed, so Smoke Book shows it was checked
 
 
 def log(*words):
@@ -324,6 +336,18 @@ def run_command(cmd, grill, memory):
             res["ok"] = not err and wait_for(grill, lambda m, s: s.get("smoke_plus") == on)
             if not res["ok"]:
                 res["error"] = err or "PiFire did not show Smoke Plus %s." % ("on" if on else "off")
+        elif action == "pi_off":
+            # Same as the knob's Power Menu > Shutdown, which PiFire only offers with the grill off.
+            if mode in RUNNING or mode == "Shutdown":
+                res["error"] = "The fire is still on (%s). Shut the grill down first, then turn off the Pi." % where
+            else:
+                BACKUP.run(time.time(), force=True)     # last settings out before the card goes quiet
+                out = pifire("/api/cmd/shutdown")
+                res["ok"] = out.get("result") == "OK"
+                if res["ok"]:
+                    res["note"] = "The Pi turns off in a few seconds"
+                else:
+                    res["error"] = str(out.get("message") or "PiFire refused it.")
         elif action == "p_mode":
             err = pifire_set("pmode/%d" % int(cmd.get("value")))
             res["ok"] = not err
@@ -383,10 +407,82 @@ class Memory:
             self.set_after_start(None)
 
 
+# ---------- Card backup (cloud/src/pibackup.js) ----------
+# What only this card has, apart from what the card image already holds. restore-settings.sh puts the first two back;
+# the setup/ files are for reading when rebuilding by hand.
+BACKUP_FILES = [
+    ("settings.json", lambda: PIFIRE_DIR + "/settings.json"),
+    ("pelletdb.json", lambda: PIFIRE_DIR + "/pelletdb.json"),
+    ("setup/config.txt", lambda: "/boot/firmware/config.txt"),
+    ("setup/watchdog.conf", lambda: "/etc/systemd/system.conf.d/watchdog.conf"),
+]
+
+
+def gather_backup():
+    """The files to keep, as text. A file that cannot be read is left out (and named in the log)."""
+    files, missing = {}, []
+    for name, where in BACKUP_FILES:
+        try:
+            with open(where(), encoding="utf-8") as f:
+                files[name] = f.read()
+        except Exception:
+            missing.append(name)
+    if "settings.json" not in files:
+        # Not readable from here: ask PiFire for it instead.
+        try:
+            files["settings.json"] = json.dumps(pifire("/api/settings")["settings"], indent=2, sort_keys=True)
+            missing.remove("settings.json")
+        except Exception:
+            pass
+    # Which Python packages PiFire's venv had (the hand-installed drivers are the hard part of a rebuild).
+    pkgs = sorted(os.path.basename(d)[:-len(".dist-info")] for d in glob.glob(PIFIRE_DIR + "/.venv/lib/python3*/site-packages/*.dist-info"))
+    if pkgs:
+        files["setup/python-packages.txt"] = "\n".join(pkgs) + "\n"
+    version = None
+    try:
+        version = json.loads(files["settings.json"]).get("versions", {}).get("server")
+    except Exception:
+        pass
+    return files, missing, version
+
+
+class Backup:
+    def __init__(self):
+        self.looked = 0
+        self.sent = 0
+        self.hash = None
+
+    def due(self, now):
+        return now - self.looked >= BACKUP_LOOK
+
+    def run(self, now, force=False):
+        """Look, and send when changed (or once a day). Never raises: a backup must not stop the grill link."""
+        self.looked = now
+        try:
+            files, missing, version = gather_backup()
+            if "settings.json" not in files:
+                log("BACKUP: cannot read PiFire's settings.json, nothing sent.")
+                return
+            h = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+            changed = h != self.hash
+            if not force and not (changed and now - self.sent >= BACKUP_GAP) and now - self.sent < BACKUP_DAILY:
+                return
+            body = {"files": files, "info": {"pifire": version, "link": VERSION, "host": socket.gethostname(), "reason": "changed" if changed else "daily"}}
+            answer = smokebook(body, timeout=30, path="/backup")
+            self.sent, self.hash = now, h
+            log("BACKUP:", "saved" if answer.get("stored") else "unchanged, checked", "(" + ", ".join(sorted(files)) + ")",
+                ("missing: " + ", ".join(missing)) if missing else "")
+        except Exception as e:
+            log("BACKUP: could not send:", e)
+
+
+BACKUP = Backup()
+
+
 # ---------- Smoke Book ----------
-def smokebook(body=None, timeout=15):
-    """POST a reading, or GET the waiting changes when body is None."""
-    url = ADDRESS if body is not None else ADDRESS + "/commands"
+def smokebook(body=None, timeout=15, path=""):
+    """POST a reading (or a backup, path="/backup"), or GET the waiting changes when body is None."""
+    url = ADDRESS + path if body is not None else ADDRESS + "/commands"
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, headers={"content-type": "application/json", "user-agent": "smokebook-pifire/" + VERSION})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -399,7 +495,7 @@ def main():
         log("SMOKEBOOK_ADDRESS is not set. Reading PiFire at", PIFIRE, "and printing only.")
     else:
         log("Smoke Book link for PiFire, version", VERSION, "| PiFire at", PIFIRE, "| control", "on" if ALLOW_CONTROL else "off (read only)")
-    grill, memory = Grill(), Memory()
+    grill, memory, backup = Grill(), Memory(), BACKUP
     threading.Thread(target=AUGER.run, daemon=True).start()
     last_send = last_ask = 0
     last_key = None
@@ -454,6 +550,8 @@ def main():
         except Exception as e:
             # No internet, or Smoke Book is down. PiFire carries on with its last setting; so do we.
             log("Could not reach Smoke Book:", e)
+        if backup.due(now) and not commands:
+            backup.run(now)
         if commands:
             for cmd in commands:
                 results.append(run_command(cmd, grill, memory))

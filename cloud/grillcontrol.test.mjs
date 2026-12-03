@@ -46,6 +46,10 @@ r=await tool('start_grill',{temp:225});
 assert.equal(r.needs_confirmation,true);assert.match(r.error,/Pellets in, lid closed/);
 r=await (await call('/api/grill/command',{action:'start',temp:225})).json();assert.equal(r.needs_confirmation,true);
 assert.deepEqual(await ask(),[],'nothing was queued without the yes');
+// Turning off the Pi takes one yes too (owner, 2026-12-03): nothing can reach the grill until the switch is cycled.
+r=await (await call('/api/grill/command',{action:'pi_off'})).json();assert.equal(r.needs_confirmation,true);
+r=await tool('grill_command',{action:'pi_off',reason:'x'});assert.equal(r.needs_confirmation,true);
+assert.deepEqual(await ask(),[],'no Pi shutdown without the yes');
 r=await tool('start_grill',{temp:225,confirmed:true,reason:'Mike said light it'});
 assert.equal(r.ok,true);assert.equal(r.command.status,'waiting');
 step(10);let cmds=await ask();

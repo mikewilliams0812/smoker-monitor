@@ -23,7 +23,9 @@ const GRILL_CMD_TTL_MS = 5 * 60000;        // a change not picked up (or not ans
 const GRILL_LINK_FRESH_MS = 5 * 60000;     // the link counts as reachable if it called in this recently
 const GRILL_KEEP = 10;                     // finished changes kept for the pages and for Claude
 const GRILL_BY = { web: 'from Smoke Book', claude: 'by Claude' };
-const GRILL_ACTIONS = ['start', 'set_temp', 'smoke', 'shutdown', 'stop', 'relight', 'prime', 'smoke_plus', 'p_mode'];
+// pi_off turns the Pi itself off (PiFire /api/cmd/shutdown), the same as the knob's Power Menu > Shutdown. Owner asked for it
+// (2026-12-03) so the card is not mid-write when he flips the grill's switch. It takes one yes, like start.
+const GRILL_ACTIONS = ['start', 'set_temp', 'smoke', 'shutdown', 'stop', 'relight', 'prime', 'smoke_plus', 'p_mode', 'pi_off'];
 const GRILL_RUNNING = ['Startup', 'Reignite', 'Smoke', 'Hold', 'Recipe'];   // PiFire modes with a fire going or coming
 
 // ---------- pure helpers (tested on their own) ----------
@@ -41,6 +43,7 @@ function commandNote(c) {
     prime: `primed ${c.grams} g of pellets ${who}`,
     smoke_plus: `Smoke Plus ${c.on ? 'on' : 'off'} ${who}`,
     p_mode: `P-mode ${c.value} ${who}`,
+    pi_off: `Pi turned off ${who}. Turn it back on with the grill's switch`,
   }[c.action];
   // A calibrated grill probe: the number PiFire was given differs from the one asked for (probecal.js grillCal).
   const sent = c.send != null && t != null && Math.round(c.send) !== t ? `. Sent ${Math.round(c.send)}° to PiFire, because its grill probe reads ${Math.abs(t - Math.round(c.send))}° ${c.send < t ? 'low' : 'high'}` : '';
@@ -122,7 +125,7 @@ async function grillExpire(env, book, label, now) {
   }
   return changed;
 }
-const grillWords = c => ({ start: 'start the grill' + (c.temp ? ' at ' + c.temp + '°' : ''), set_temp: 'set ' + c.temp + '°', smoke: 'Smoke mode', shutdown: 'shut down', stop: 'stop', relight: 'relight', prime: 'prime ' + c.grams + ' g', smoke_plus: 'Smoke Plus ' + (c.on ? 'on' : 'off'), p_mode: 'P-mode ' + c.value }[c.action] || c.action);
+const grillWords = c => ({ start: 'start the grill' + (c.temp ? ' at ' + c.temp + '°' : ''), set_temp: 'set ' + c.temp + '°', smoke: 'Smoke mode', shutdown: 'shut down', stop: 'stop', relight: 'relight', prime: 'prime ' + c.grams + ' g', smoke_plus: 'Smoke Plus ' + (c.on ? 'on' : 'off'), p_mode: 'P-mode ' + c.value, pi_off: 'turn off the Pi' }[c.action] || c.action);
 
 // A change asked for on the site (by 'web') or by Claude (by 'claude').
 async function requestGrill(env, a = {}, by = 'web') {
@@ -144,6 +147,7 @@ async function requestGrill(env, a = {}, by = 'web') {
   }
   // The grill probe reads off by a known amount: send PiFire the raw number that reads as what was asked.
   if (c.temp != null && g.controller === 'pifire') { const pts = await grillCal(env, g.source_id); if (pts) { const raw = Math.round(calInverse(pts, c.temp)); if (raw !== c.temp && raw >= 100 && raw <= 600) c.send = raw; } }
+  if (action === 'pi_off' && a.confirmed !== true) return { ok: false, needs_confirmation: true, error: 'Turning off the Pi means Smoke Book and Claude cannot reach the grill until someone flips its switch off and on. Ask the cook once, then send this again with confirmed: true.' };
   if (action === 'prime') { c.grams = Math.round(+a.grams); if (!Number.isFinite(c.grams) || c.grams < 1 || c.grams > 500) throw Error('Give the prime amount in grams, 1 to 500.'); }
   if (action === 'smoke_plus') { if (typeof a.on !== 'boolean') throw Error('Say on: true or on: false.'); c.on = a.on; }
   if (action === 'p_mode') { c.value = Math.round(+a.value); if (!Number.isInteger(c.value) || c.value < 0 || c.value > 9) throw Error('P-mode is a number from 0 to 9.'); }
@@ -234,7 +238,7 @@ async function grillControlView(env, g) {
 const GRILL_TOOLS = [
   { name: 'get_grill', description: 'The grill controller (PiFire) as last reported by the Pi at the grill: mode (Stop, Startup, Smoke, Hold, Shutdown, Reignite, Error), set temperature, grill probe, pellets %, Smoke Plus, P-mode, fan/auger/igniter, whether the Pi is reachable, and the last few changes with how each went. Changes made on the grill\'s own screen and buttons show here too. Returns linked:false when no controller is linked.', inputSchema: { type: 'object', properties: {} } },
   { name: 'set_grill_temp', description: 'Change the grill\'s set temperature (PiFire Hold mode), in °F. You may do this on your own judgment during a cook, without asking first: check get_status and get_grill, make the change, then tell the cook what you did and why. Always pass reason; the change is written into the cook log as a note with it. Only works while the fire is running (during startup the new temperature is applied when startup finishes). The answer says whether the grill confirmed it.', inputSchema: { type: 'object', properties: { temp: { type: 'number', description: '°F' }, reason: { type: 'string', description: 'Short, plain words. Goes in the cook note.' } }, required: ['temp', 'reason'] } },
-  { name: 'grill_command', description: 'Other fire controls on the PiFire grill. action: smoke (Smoke mode, lowest fire), shutdown (normal cool-down: fan runs, then off), stop (everything off right now; also clears a PiFire Error), relight (PiFire Reignite cycle when the fire went out), prime (feed `grams` of pellets into the firepot; only while the grill is off), smoke_plus (`on` true/false), p_mode (`value` 0-9, the Smoke-mode auger pause). Like set_grill_temp: your own judgment, no asking first, always pass reason, and tell the cook afterwards. To light the grill use start_grill.', inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['smoke', 'shutdown', 'stop', 'relight', 'prime', 'smoke_plus', 'p_mode'] }, grams: { type: 'integer' }, on: { type: 'boolean' }, value: { type: 'integer' }, reason: { type: 'string' } }, required: ['action', 'reason'] } },
+  { name: 'grill_command', description: 'Other fire controls on the PiFire grill. action: smoke (Smoke mode, lowest fire), shutdown (normal cool-down: fan runs, then off), stop (everything off right now; also clears a PiFire Error), relight (PiFire Reignite cycle when the fire went out), prime (feed `grams` of pellets into the firepot; only while the grill is off), smoke_plus (`on` true/false), p_mode (`value` 0-9, the Smoke-mode auger pause), pi_off (turn the Pi itself off so the grill switch can be flipped safely; only while the grill is off; needs confirmed: true after the cook says yes, because nothing can reach the grill until the switch is cycled). Like set_grill_temp: your own judgment, no asking first, always pass reason, and tell the cook afterwards. To light the grill use start_grill.', inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['smoke', 'shutdown', 'stop', 'relight', 'prime', 'smoke_plus', 'p_mode', 'pi_off'] }, confirmed: { type: 'boolean' }, grams: { type: 'integer' }, on: { type: 'boolean' }, value: { type: 'integer' }, reason: { type: 'string' } }, required: ['action', 'reason'] } },
   { name: 'start_grill', description: 'Light the grill from away (PiFire Startup). This is the one control that needs the cook\'s yes first, every time: ask once, in one line, whether pellets are in, the lid is closed and nothing is on or against the grill. Pass confirmed: true only after they say yes in this conversation. temp (°F) is where it goes after startup; leave it out for Smoke mode.', inputSchema: { type: 'object', properties: { temp: { type: 'number' }, confirmed: { type: 'boolean' }, reason: { type: 'string' } }, required: ['confirmed'] } },
 ];
 async function grillTool(env, name, a = {}) {
