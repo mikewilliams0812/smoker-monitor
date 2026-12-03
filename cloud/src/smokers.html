@@ -110,7 +110,7 @@ let ST=null, stTimer=null, fresh=true; // fresh: the tab was just opened, so its
 // the setting and the mode, so the picker's name line and the tabs are the whole header.
 function aboutCard(){
   const s=P.smoker;
-  return `<section class="card"><h2>This smoker</h2><p class="muted">${s.cooks} cook${s.cooks===1?'':'s'} · ${s.burn_hours} hours cooked${s.first_cook?' · since '+esc(day(s.first_cook)):''}</p>
+  return `<section class="card"><h2>This smoker${smokeInfo('thisSmoker')}</h2><p class="muted">${s.cooks} cook${s.cooks===1?'':'s'} · ${s.burn_hours} hours cooked${s.first_cook?' · since '+esc(day(s.first_cook)):''}</p>
     <div class="row" style="margin-top:10px">${s.active?'':'<button data-act="select">Cook on this one</button>'}<button data-act="rename">Rename</button>${P.list.length>1?'<button class="quiet" data-act="delete">Remove</button>':''}</div></section>`;
 }
 function thermoCard(){
@@ -142,7 +142,7 @@ function probesCard(){
       <div class="row">${grill?`<span class="muted" style="font-size:14px">The grill probe can't go in water. Calibrate it with the Signals cross-check below.</span>`:`<details style="border:0;margin:0;flex:1"><summary>Ice and boiling water${ice?' · ice done':''}${hi?' · boil done':''}</summary>
         <ol class="steps"><li>Fill a glass with ice, top it up with water, stir. Probe tip in the middle, not touching the glass. Wait 30 seconds.</li><li>Tap <b>Ice water now</b>.</li><li>Bring water to a rolling boil. Tip in the water, not touching the pot. Wait 30 seconds.</li><li>Tap <b>Boiling now</b>. The true boiling point comes from your air pressure today.</li></ol>
         <div class="row"><button data-cal="ice" data-ch="${p.channel}">Ice water now</button><button data-cal="boil" data-ch="${p.channel}">Boiling now</button>${c?`<button class="quiet" data-cal="clear" data-ch="${p.channel}">Clear</button>`:''}</div></details>`}</div></div>`;};
-  return `<section class="card"><h2>Probes and calibration</h2>${pr.map(row).join('')}</section>`;
+  return `<section class="card"><h2>Probes and calibration${smokeInfo('probeCal')}</h2>${pr.map(row).join('')}</section>`;
 }
 function crossCard(){
   const t=P.smoker.thermometer; if(!t||!P.probes.some(p=>p.calibratable))return '';
@@ -185,12 +185,12 @@ function maintCard(){
       <td class="num"><input type="number" min="1" max="999" value="${m.every_hours}" data-every="${m.key}" aria-label="Every how many hours"> hr</td><td><button data-done="${m.key}">Done</button></td></tr>`).join('')}</tbody></table></section>`;
 }
 function notesCard(){
-  return `<section class="card"><h2>Hardware and build</h2><textarea id="notes" aria-label="Hardware and build notes" placeholder="Grill model, controller board, Pi, screen, probes, wiring pins, parts and where they came from.">${esc(P.notes)}</textarea>
+  return `<section class="card"><h2>Hardware and build${smokeInfo('buildNotes')}</h2><textarea id="notes" aria-label="Hardware and build notes" placeholder="Grill model, controller board, Pi, screen, probes, wiring pins, parts and where they came from.">${esc(P.notes)}</textarea>
     <div class="row" style="margin-top:8px"><button data-act="notes">Save notes</button><span class="muted" id="notes-saved"></span></div></section>`;
 }
 function historyCard(){
   const h=P.history;
-  return `<section class="card"><h2>History</h2>${h.length?`<ul class="hist">${h.map(x=>`<li><time>${esc(day(x.t))} ${esc(time(x.t))}</time><span class="k-${x.kind}">${x.cook_id?`<a href="/cooks?id=${x.cook_id}">${esc(x.text)}</a>`:esc(x.text)}</span></li>`).join('')}</ul>`:'<p class="muted">Nothing yet.</p>'}
+  return `<section class="card"><h2>History${smokeInfo('smokerHistory')}</h2>${h.length?`<ul class="hist">${h.map(x=>`<li><time>${esc(day(x.t))} ${esc(time(x.t))}</time><span class="k-${x.kind}">${x.cook_id?`<a href="/cooks?id=${x.cook_id}">${esc(x.text)}</a>`:esc(x.text)}</span></li>`).join('')}</ul>`:'<p class="muted">Nothing yet.</p>'}
     <div class="row" style="margin-top:10px"><input type="text" id="logtext" placeholder="Something done to it, like: new grill probe fitted" aria-label="Add to the history" style="flex:1"><button data-act="log">Add</button></div></section>`;
 }
 

@@ -60,7 +60,7 @@
 .gp-chips button{min-height:40px;padding:4px 14px}
 .gp-bar{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;background:#070806;border:1px solid #2B3123;border-radius:16px;padding:12px 18px}
 .gp-bar h3{font-size:15px}.gp-bar .gp-sp{flex:1}
-.gp-grp{display:flex;align-items:center;gap:12px}
+.gp-grp{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gp-end{margin-left:auto}
 .gp-seg{display:inline-flex;border:1px solid #4a513e;border-radius:10px;overflow:hidden}
 .gp-seg button{border:0;border-radius:0;background:transparent;min-width:104px}
 .gp-seg button[aria-pressed=true]{background:#2a1a10;color:#fff;box-shadow:inset 0 0 0 2px #E0651F;border-radius:10px}
@@ -139,6 +139,7 @@
     power:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.5 7a8 8 0 1 0 11 0"/></svg>',
     ok:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/></svg>'};
   function setNow(st){const g=st.grill;if(g&&(g.controller==='pifire'||g.can_control))return g.mode==='Hold'?g.setpoint:null;const s=(st.setpoints||[]).slice().sort((a,b)=>a.t-b.t).at(-1);return s?Math.round(s.temp):null;}
+  const ii=k=>window.smokeInfo?window.smokeInfo(k):'';
   function html(st,o={}){
     css();
     const g=st.grill, ctl=!!(g&&(g.controller==='pifire'||g.can_control)), m=g?.mode||'', on=ctl&&ON.includes(m), online=!ctl||g.control?.online!==false;
@@ -153,11 +154,11 @@
       const words={start:`Start the grill at ${want}°? Pellets in, lid closed, nothing on or against it.`,shutdown:'Shut the grill down? The fan runs for a few minutes, then it turns off.',stop:'Stop the grill right now? Everything turns off with no cool-down.'}[U.confirm];
       bar=`<div class="gp-ask" role="alertdialog" aria-label="Are you sure"><b>${esc(words)}</b><div class="gp-row"><button class="gp-go" data-gp="yes">${U.confirm==='start'?'Yes, start it':U.confirm==='shutdown'?'Yes, shut down':'Yes, stop'}</button><button data-gp="no">Cancel</button></div></div>`;
     }else if(canCmd){
-      bar=m==='Stop'?`<button class="gp-go" data-gp="start">${ICON.fire}Start at ${want}°</button><span class="gp-sp"></span><button data-gp="prime">Prime 30 g</button>`
+      bar=m==='Stop'?`<button class="gp-go" data-gp="start">${ICON.fire}Start at ${want}°</button><span class="gp-sp"></span><div class="gp-grp"><button data-gp="prime">Prime 30 g</button>${ii('prime')}</div>`
         :m==='Error'?`<button data-gp="clear">Clear the error</button><button data-gp="relight">${ICON.fire}Relight</button>`
-        :on?`<div class="gp-grp"><h3>Cook mode</h3><div class="gp-seg" role="group" aria-label="Cook mode"><button data-gp="hold" aria-pressed="${m!=='Smoke'}">Temperature</button><button data-gp="smoke" aria-pressed="${m==='Smoke'}">Smoke</button></div></div>
-          <div class="gp-grp"><h3 id="gp-spl">Smoke Plus</h3><button class="gp-sw" role="switch" aria-checked="${!!g.smoke_plus}" aria-labelledby="gp-spl" data-gp="smoke_plus" data-on="${g.smoke_plus?0:1}"><i></i></button><span>${g.smoke_plus?'On':'Off'}</span></div>
-          <span class="gp-sp"></span><button data-gp="relight">${ICON.fire}Relight</button><button data-gp="shutdown">${ICON.power}Shut down</button>`
+        :on?`<div class="gp-grp"><h3>Cook mode${ii('cookMode')}</h3><div class="gp-seg" role="group" aria-label="Cook mode"><button data-gp="hold" aria-pressed="${m!=='Smoke'}">Temperature</button><button data-gp="smoke" aria-pressed="${m==='Smoke'}">Smoke</button></div></div>
+          <div class="gp-grp"><h3 id="gp-spl">Smoke Plus${ii('smokePlus')}</h3><button class="gp-sw" role="switch" aria-checked="${!!g.smoke_plus}" aria-labelledby="gp-spl" data-gp="smoke_plus" data-on="${g.smoke_plus?0:1}"><i></i></button><span>${g.smoke_plus?'On':'Off'}</span></div>
+          <div class="gp-grp gp-end"><button data-gp="relight">${ICON.fire}Relight</button><button data-gp="shutdown">${ICON.power}Shut down</button>${ii('relight')}</div>`
         :`<span class="gp-sp"></span><button data-gp="stopnow">${ICON.power}Stop</button>`;
       bar=`<div class="gp-bar">${bar}</div>`;
     }
@@ -167,7 +168,7 @@
     const pts=o.noSpark?[]:hour(st,o), hv=pts.map(p=>p[1]);
     const held=m==='Hold'&&hv.length>20?`${Math.round(Math.min(...hv))}° to ${Math.round(Math.max(...hv))}°`:'';
     const lb=pel?.lb_left, lvl=pel?.level!=null?pel.level:lb!=null&&pel?.hopper_lb?Math.round(100*lb/pel.hopper_lb):null, brand=pel?.cfg?.brand||'';
-    const hopper=pel?.tracking||lvl!=null?`<div class="gp-win"><div class="gp-chead"><h3>Pellet hopper</h3><span class="gp-sub">${pel?.left_from==='last fill'?'Counted since the last fill':pel?.level!=null?'Level sensor':''}</span></div>
+    const hopper=pel?.tracking||lvl!=null?`<div class="gp-win"><div class="gp-chead"><h3>Pellet hopper${ii('hopper')}</h3><span class="gp-sub">${pel?.left_from==='last fill'?'Counted since the last fill':pel?.level!=null?'Level sensor':''}</span></div>
       <div class="gp-hbig"><b>${lvl!=null?lvl+'% full':lb!=null?lb+' lb':'—'}</b>${lvl!=null&&lb!=null?`<span>${lb} lb remaining</span>`:''}</div>
       <div class="gp-lvl" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,lvl??0))}%"></i></div>
       <div class="gp-kv">${pel?.burning_lb_hr?`<span>Burn rate<b>${pel.burning_lb_hr} lb/hr</b></span>`:''}${pel?.refill_by?`<span>Refill by<b>${esc(tm(pel.refill_by))}</b></span>`:pel?.empty_at?`<span>Empty about<b>${esc(tm(pel.empty_at))}</b></span>`:''}</div>
@@ -175,15 +176,15 @@
         :`<div class="gp-kv"><span>${brand?esc(brand):'Pellets unnamed'}</span><button class="gp-quiet" data-gp="brand">${brand?'Change':'Name pellets'}</button></div>`}</div>`:'';
     const prow=(p,i)=>`<span class="n">${ICON.probe}${String(i+1).padStart(2,'0')}</span><span class="f"><b>${p.piece?esc(p.name):'Unassigned'}</b>${p.piece?'':`<small>${esc(p.name)}</small>`}</span><span class="v">${f0(p.v)}°F</span><span class="v tg">${p.target?p.target+'°F':'—'}</span><span>${canAssign&&!p.piece&&U.assign!==p.n?`<button data-gp-assign="${p.n}">Assign</button>`:''}</span>
       ${U.assign===p.n?`<span class="wide"><select data-gp-piece="${p.n}" aria-label="What this probe is in"><option value="">Pick the food…</option>${st.pieces.filter(x=>!x.pulled_at).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="new">+ New piece</option></select><button class="gp-quiet" data-gp="assignno">Cancel</button></span>`:''}`;
-    const meat=probes.length?`<div class="gp-win"><h3>Meat probes</h3><div class="gp-tbl"><span class="h">Probe</span><span class="h">Food</span><span class="h">Current</span><span class="h t">Target</span><span class="h"></span>${probes.map(prow).join('')}</div></div>`:'';
+    const meat=probes.length?`<div class="gp-win"><h3>Meat probes${ii('panelProbes')}</h3><div class="gp-tbl"><span class="h">Probe</span><span class="h">Food</span><span class="h">Current</span><span class="h t">Target</span><span class="h"></span>${probes.map(prow).join('')}</div></div>`:'';
     return `<section class="gp" aria-label="${esc(name)} panel">
       ${o.hideName?'':`<p class="gp-name">${esc(name)}</p>`}
       ${g?.error?`<div class="gp-warn" role="alert"><b>${esc(g.error)}</b></div>`:''}
       ${ctl&&!online?`<div class="gp-warn" role="status"><b>The grill's Pi last checked in ${g.control.minutes_old} min ago.</b> The grill keeps its last setting on its own. Changes can't reach it until the Pi is back.</div>`:''}
       <div class="gp-top">
         <div class="gp-win gp-pit"><h3>Pit temperature</h3><div class="gp-num">${f0(pit)}<sup>°F</sup></div>${[o.noSpark?mode:'',held?'Held '+held+' this hour':'',g?.after_start?'going to '+g.after_start+'° after lighting':'',g?.startup_left?'about '+Math.ceil(g.startup_left/60)+' min of lighting left':''].filter(Boolean).map(t=>`<span class="gp-sub">${esc(t)}</span>`).join('')}</div>
-        ${o.noSpark?'':`<div class="gp-win gp-chartw"><div class="gp-chead"><span><b>Pit temperature</b> · Last hour</span><span class="gp-mode"><span class="gp-led ${led}"></span>${esc(mode)}</span></div>${chart(pts,set)}</div>`}
-        <div class="gp-win gp-target"><h3>${ctl?'Target pit temp':'Dial setting'}${window.smokeInfo?window.smokeInfo('control'):''}</h3><div class="gp-num">${f0(want)}<sup>°F</sup></div>
+        ${o.noSpark?'':`<div class="gp-win gp-chartw"><div class="gp-chead"><span><b>Pit temperature</b> · Last hour${ii('panelGraph')}</span><span class="gp-mode"><span class="gp-led ${led}"></span>${esc(mode)}</span></div>${chart(pts,set)}</div>`}
+        <div class="gp-win gp-target"><h3>${ctl?'Target pit temp':'Dial setting'}${ii('control')}</h3><div class="gp-num">${f0(want)}<sup>°F</sup></div>
           <div class="gp-dialrow"><button class="gp-round" data-gp="down" aria-label="5 degrees lower">−</button>
             <div class="gp-knob" data-gp-knob role="slider" tabindex="0" aria-label="Target temperature" aria-valuemin="150" aria-valuemax="500" aria-valuenow="${want}" aria-valuetext="${want} degrees"><svg viewBox="0 0 104 104" stroke="#8d8873" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">${TICKS}</svg><div class="gp-cap" style="transform:rotate(${ang(want).toFixed(1)}deg)"></div></div>
             <button class="gp-round" data-gp="up" aria-label="5 degrees higher">+</button></div>

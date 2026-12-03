@@ -7,6 +7,7 @@
 - **Dashboard heat-setting fold hidden when the smoker has a controller.** Why: same reason, and the setting already lives on the panel. It stays for a smoker with no controller.
 - **Pellets by the cup.** "Filled it to the top" and "Add cups" on the Pellets tab; `log_pellet_fill` and `/api/pellets/fill` take `cups` (a level cup is about a third of a pound). Grams per second is off the page. Why: weighing is not something anyone keeps doing; the auger already counts what is fed.
 - Smokers header is one line (title, smokers, Look), and the page is wide enough for the panel.
+- **Info bubbles on the panel and the Smokers tabs** (owner: "put those notes as info bubbles... throughout the whole site"): Cook mode, Smoke Plus, Relight and Shut down, Prime, the last-hour graph, meat probes, the hopper, probes and calibration, this smoker, hardware and build, history. Smoke and Smoke Plus are worded from PiFire's own code: Smoke is the auger on 15 s and off 45 s plus 10 s per P-mode with no target; Smoke Plus cycles the fan 5 s on, 5 s off only between 160 and 220° (PiFire's defaults), so it does nothing at 225. Relight and Shut down stay together when the bar wraps.
 
 ## 9.26 — One place for each thing: the smoker panel, tabs, one row of probes
 Why: the owner checked the 9.25 preview and asked for usability first: "I don't want more stuff... Try to get rid of any redundant information. I don't want things to be on multiple pages... think the Traeger website."
