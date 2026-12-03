@@ -66,6 +66,30 @@ async function savePieces(env,cook,input,pit){
   if(statements.length)await env.DB.batch(statements);
   return getPieces(env,cook.id);
 }
+// Tap a probe, pick its piece (9.26). Why (owner, 2026-12-02): "When I select each probe, I should just be able to say what
+// it's in." Moves one probe to a piece, to a new piece, or off every piece, and keeps the rest of the cook as it is.
+// a: {device_id, channel, piece_id (a piece id, 'new', or null), name (for a new piece), cut}
+async function assignProbe(env,cook,a={}){
+  if(!cook)throw Error('Start a cook first.');
+  const ch=+a.channel, dev=String(a.device_id||'');
+  if(!dev||!Number.isInteger(ch))throw Error('Pick a probe.');
+  const pit=await pitProbe(env,(await kvGet(env,'deviceHealth',{devices:[]})).devices);
+  if(pit&&pit.device_id===dev&&pit.channel===ch)throw Error('That is the pit probe. It reads the smoker, not a piece.');
+  const list=await getPieces(env,cook.id), same=x=>x.device_id===dev&&x.channel===ch;
+  const old=list.find(p=>p.probes.some(same)), spot=old?.probes.find(same)?.spot;
+  const input=list.map(p=>({...p,probes:p.probes.filter(x=>!same(x)).map(({device_id,channel,spot})=>({device_id,channel,spot}))}));
+  let target=null;
+  if(a.piece_id==='new'){
+    const name=String(a.name||'').trim()||'Piece '+(list.length+1);
+    target={name,cut:a.cut||'other',probes:[]};input.push(target);
+  }else if(a.piece_id!=null&&a.piece_id!==''){
+    target=input.find(p=>String(p.id)===String(a.piece_id));
+    if(!target)throw Error('That piece is not in this cook.');
+  }
+  if(target)target.probes.push({device_id:dev,channel:ch,spot:spot&&!/^Probe \d+$/.test(spot)?spot:(target.probes.length?'Probe '+(target.probes.length+1):target.name)});
+  const out=await savePieces(env,cook,input);
+  return {ok:true,pieces:out,piece:target?out.find(p=>p.probes.some(same))||null:null};
+}
 // The smoker's thermometer. Pinned the first time it is seen, so a second Signals on the account
 // (for example one in the oven) can never take its place.
 //

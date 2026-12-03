@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.26 — One place for each thing: the smoker panel, tabs, one row of probes
+Why: the owner checked the 9.25 preview and asked for usability first: "I don't want more stuff... Try to get rid of any redundant information. I don't want things to be on multiple pages... think the Traeger website."
+- **New: the smoker panel** (`cloud/src/grillpanel.js`). The front of the smoker: grill temperature with the last hour, set temperature with − / + and 180 / 225 / 250, start, Smoke, relight, shut down, the probes, the hopper and pellet brand. It is the same panel on the Smokers page (first tab), in the dashboard's **Control** pop-up and at the top of the phone's smoker page. Questions ("Start the grill?") are asked inside the panel, not in browser pop-ups.
+- **Removed, because the panel does it:** the dashboard's Smoker control fold, the Smokers section on the Settings page, the phone's Smoker control tile and sheet, and the phone's heat-setting box. The "Change" button on the heat-setting fold opens the panel.
+- **Smokers page is tabs, not one long page:** Panel, How it runs, Probes, Pellets, Upkeep, Build & history. The summary card on top is gone (it repeated the panel). "Type in a setting" moved here from Settings. The drift and pellet charts are redrawn with labelled points and bars.
+- **Dashboard: one row of probe cards, one graph.** The thermometer tabs are gone. Every probe in the cook (PiFire's and any added Signals) is a card; click one to graph it, or **All probes** to graph them together. The smoker strip no longer repeats the pit.
+- **Tap a probe, pick its piece.** Each meat card has an "In" dropdown (a piece, a new piece, or nothing). `POST /api/pieces/probe`. Same on the phone's probe page.
+- **Phone:** the grill tile carries the smoker's name and opens its page: panel on top, then the pit graph. Why: the owner couldn't find the smoker on the phone.
+- **Small motion only:** the fire light pulses while the grill runs, a tab's content fades in when opened, the hopper level slides. Nothing plays on the timed refresh, and all of it is off with "reduce motion".
+- Reads: the Smokers page's Panel tab reads `/api/state?since=` every 30 seconds while it is on screen, and not while hidden.
+- Tests: `smokerfirst.test.mjs` covers `/api/pieces/probe` and that all three pages carry the panel. **Not yet tried on the real grill.**
+
 ## 9.25 — Smoker first: the smoker runs the dashboard, a Smokers page, and Signals as an add-in
 - **The smoker's own thermometer is the main one.** Each smoker names its thermometer (Smokers page, or `update_smoker action thermometer`). `primaryDevice` and `pitProbe` follow it. Why: with PiFire on the grill, most cooks are the grill probe plus PiFire's two meat probes, and the owner wants the dashboard built around that.
 - **Other thermometers join a cook only when added** ("+ Add a thermometer" under the smoker strip, the phone Devices page, or `cook_thermometers`). They last for that cook; "Cook again" brings them back (`cooks.extra_devices`). Why (owner): "I don't want this to get chaotic... simplify it and be able to add Signals back in when I want." Nothing is lost: tabs, pieces on any thermometer, estimates, alarms and the oven move all work as before once added. A thermometer a piece uses always shows.

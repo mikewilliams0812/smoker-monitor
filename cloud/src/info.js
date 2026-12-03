@@ -32,13 +32,12 @@
     drift: ['How it runs, cook by cook', 'Each dot is one cook at that setting: how far the real pit ran from the dial. A line that creeps up or down usually means a dirty grill probe, a full firepot or a new pellet brand.'],
     // ---- settings ----
     setPit: ['Pit alarms', 'A pellet grill swings 30° or more on its own, and the meat follows the average. So this alarm waits before it rings. The "right away" limits are for a fire that is out or running away.'],
-    control: ['Smoker control', 'Run the grill from here: start it, change the temperature, shut it down. Each change takes about 15 seconds to reach the grill and is written in the cook log. If the grill loses Wi-Fi it keeps its last setting.'],
+    control: ['Smoker panel', 'The front of the smoker: start it, set the temperature, shut it down. With PiFire a change reaches the grill in about 15 seconds and goes in the cook log. Without a controller it only notes what the dial is on.'],
     pellets: ['Pellets and run out', 'Pounds come from how long the auger runs, so set grams per second with one weigh test. The run-out time uses your past cooks, the set temperature and the outside cold and wind. Pellets can bridge over the auger, so the fire-out alarm stays on.'],
     fireOut: ['Fire going out', 'A pit that drops 30° or more in 10 minutes and keeps falling usually means the fire is dying or the pellets ran out. This warns you before the low alarm would.'],
     signal: ['Signal, battery and Wi-Fi', 'If the thermometer stops reporting, no temperature alarm can ring. These warn you when the signal, the battery or the Wi-Fi is the real problem.'],
     setPhone: ['Phone alerts', 'Pushover can ring through silent mode and Sleep focus, and it repeats until you answer. ntfy is a free backup that may not ring through silent. Send a test before an overnight cook.'],
     setProbe: ['Probe limits', '"Alarm right away" is for emergencies. On a meat probe, the "above" number is your reminder to start probing. The finish temperature only feeds the estimate. It does not ring.'],
-    setSmokers: ['Smokers', 'Each cook teaches Smoke Book how this smoker really runs at each dial setting. Recipes use that to suggest which setting gives the real temperature a step calls for.'],
     setMeat: ['Cut profiles', 'Starting numbers for each cut: target, when to start probing, how long the stall usually runs and how long to rest. They fill in a new piece and shape its finish estimate.'],
     // ---- past cooks ----
     pastCooks: ['Past cooks', 'Every cook saves itself as it goes. Open one to see it the way it was that day: the graph, your notes, the numbers and your review.'],

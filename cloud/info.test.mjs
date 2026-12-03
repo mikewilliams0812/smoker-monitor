@@ -20,7 +20,7 @@ for(const k of keys){const [title,text]=INFO[k];
 
 // Every key a page asks for exists, and every bubble is used somewhere.
 const used=new Set();
-for(const f of ['../shared/monitor.js','./src/phone.html','./src/cookbook.html','./src/feed.html','./src/thermometers.html','./src/smokers.html','./src/cooks.html','./src/log.html','./src/recipe-view.js']){
+for(const f of ['../shared/monitor.js','./src/phone.html','./src/cookbook.html','./src/feed.html','./src/thermometers.html','./src/smokers.html','./src/cooks.html','./src/log.html','./src/recipe-view.js','./src/grillpanel.js']){
   const t=r(f);
   for(const m of t.matchAll(/(?:\bii|smokeInfo)\('([A-Za-z]+)'\)/g))used.add(m[1]);
   for(const m of t.matchAll(/head\([^()]*(?:\([^()]*\)[^()]*)*,'([A-Za-z]+)'\)/g))used.add(m[1]);}

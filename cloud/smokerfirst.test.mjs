@@ -158,6 +158,20 @@ await tool('set_pieces',{pieces:[{name:'Ribs',cut:'ribs',probes:[{device_id:'7c:
 assert.match((await tool('cook_thermometers',{action:'remove',device_id:'7c:9e:signals'})).error,/piece still uses/);
 assert.ok(ck);
 
+// 9.26: tap a probe, pick its piece.
+const pp=async b=>(await call('/api/pieces/probe',b)).json();
+let ap=await pp({device_id:PID,channel:2,piece_id:'new'});
+assert.equal(ap.ok,true,JSON.stringify(ap));assert.equal(ap.piece.name,'Piece 2');
+const ribsId=ap.pieces.find(p=>p.name==='Ribs').id;
+ap=await pp({device_id:PID,channel:2,piece_id:ribsId});
+assert.deepEqual(ap.piece.probes.map(x=>[x.device_id,x.channel]).sort(),[['7c:9e:signals',2],[PID,2]].sort(),'Ribs has both probes');
+assert.equal(ap.pieces.find(p=>p.name==='Piece 2').probes.length,0,'moved off the new piece');
+ap=await pp({device_id:PID,channel:2,piece_id:null});assert.equal(ap.piece,null);
+assert.equal(ap.pieces.find(p=>p.name==='Ribs').probes.length,1);
+assert.match((await pp({device_id:PID,channel:1,piece_id:ribsId})).error,/pit probe/);
+// The smoker panel is on every page that draws it.
+for(const path of ['/','/smokers','/phone'])assert.match(await (await call(path)).text(),/window\.GrillPanel=/,path+' has the smoker panel');
+
 // The connector lists the new tools.
 const names=(await (await call('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:1,method:'tools/list'})).json()).result.tools.map(t=>t.name);
 for(const n of ['cross_check','cook_thermometers'])assert.ok(names.includes(n),n);
