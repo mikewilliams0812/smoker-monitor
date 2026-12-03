@@ -28,6 +28,7 @@
     smokersPage: ['Your smokers', 'Everything about each smoker that lasts beyond one cook: how it really runs at each setting, its probes and calibration, pellets, upkeep, the build and its history.'],
     smokerThermo: ['The smoker\'s thermometer', 'The thermometer that reads this smoker\'s pit and runs the dashboard. PiFire on a PiFire grill, Signals on one without. Other thermometers can still be added to any cook.'],
     crossCheck: ['Signals cross-check', 'A trusted Signals probe beside a PiFire probe, for the first few cooks. Only steady stretches count: no lid opens, nothing in the first 20 minutes after a change. Once three cooks agree within 5°, the offset can be applied.'],
+    cardBackup: ['Card backup', 'The Pi sends PiFire\'s settings and pellet list here when they change, and once a day. If the memory card dies: flash the card image you saved, then run the restore command on the Pi. It puts these settings back.'],
     upkeep: ['Upkeep', 'Counted in hours the smoker cooked since the job was last done. The hours are a starting point you can change. Tap Done when you do it.'],
     // ---- settings ----
     setPit: ['Pit alarms', 'A pellet grill swings 30° or more on its own, and the meat follows the average. So this alarm waits before it rings. The "right away" limits are for a fire that is out or running away.'],

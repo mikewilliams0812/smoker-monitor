@@ -184,6 +184,20 @@ function maintCard(){
     ${P.maint.map(m=>`<tr><td>${esc(m.name)}<div class="muted" style="font-size:12px">${m.never?'not logged yet':'done '+esc(day(m.last_done))}</div></td><td class="num ${m.due?'bad':''}">${m.hours_since} hr${m.lb_since?'<div class="muted" style="font-size:12px">'+m.lb_since+' lb burned</div>':''}${m.due?'<div style="font-size:12px">due</div>':''}</td>
       <td class="num"><input type="number" min="1" max="999" value="${m.every_hours}" data-every="${m.key}" aria-label="Every how many hours"> hr</td><td><button data-done="${m.key}">Done</button></td></tr>`).join('')}</tbody></table></section>`;
 }
+// Card backup (pibackup.js): what the PiFire Pi has sent, newest first. Only on the smoker PiFire runs.
+function backupCard(){
+  const b=P.backups;
+  if(!b)return '';
+  const kb=n=>n<1000?n+' bytes':Math.round(n/100)/10+' KB', cmd='git -C ~/smoker-monitor pull && bash ~/smoker-monitor/pi/restore-settings.sh';
+  const last=b[0];
+  return `<section class="card"><h2>Card backup${smokeInfo('cardBackup')}</h2>
+    ${last?`<p>Last change saved <b>${esc(day(last.at))} ${esc(time(last.at))}</b>. Checked ${esc(day(last.checked_at))} ${esc(time(last.checked_at))}.</p>
+    <table style="margin-top:6px"><thead><tr><th>Saved</th><th>Files</th><th></th></tr></thead><tbody>${b.map(x=>`<tr><td>${esc(day(x.at))} ${esc(time(x.at))}${x.pifire?'<div class="muted" style="font-size:12px">PiFire '+esc(x.pifire)+'</div>':''}</td><td><span class="muted" style="font-size:13px">${x.files.map(f=>esc(f.name)).join(', ')} · ${kb(x.size)}</span></td><td><a href="/api/pibackup/download?id=${x.id}" download>Download</a></td></tr>`).join('')}</tbody></table>`
+    :'<p class="muted">Nothing yet. The Pi sends its first backup a few minutes after the link starts.</p>'}
+    <p style="margin-top:10px"><b>If the card dies</b></p>
+    <ol class="muted" style="margin:4px 0 0 18px;padding:0"><li>Flash the card image from your computer with Raspberry Pi Imager.</li><li>Put the card in the Pi and turn the grill on.</li><li>On the Pi, run:</li></ol>
+    <div class="row" style="margin-top:6px"><code style="flex:1;overflow-wrap:anywhere">${esc(cmd)}</code><button data-copy="${esc(cmd)}">Copy</button></div></section>`;
+}
 function notesCard(){
   return `<section class="card"><h2>Hardware and build${smokeInfo('buildNotes')}</h2><textarea id="notes" aria-label="Hardware and build notes" placeholder="Grill model, controller board, Pi, screen, probes, wiring pins, parts and where they came from.">${esc(P.notes)}</textarea>
     <div class="row" style="margin-top:8px"><button data-act="notes">Save notes</button><span class="muted" id="notes-saved"></span></div></section>`;
@@ -205,7 +219,7 @@ function tabBody(){
   if(t==='panel')return panelTab();
   if(t==='probes')return probesCard()+crossCard()+holdCard()+thermoCard();
   if(t==='pellets')return pelletsCard()||'<section class="card"><p class="muted">Pellets are counted when PiFire runs this smoker.</p></section>';
-  if(t==='upkeep')return maintCard();
+  if(t==='upkeep')return maintCard()+backupCard();
   return aboutCard()+notesCard()+historyCard();
 }
 function drawPanel(){const r=document.getElementById('gp-root');if(!r||!ST)return;r.innerHTML=GrillPanel.html(ST,{name:P.smoker.name,hideName:true});GrillPanel.bind(r,panelHost);}
@@ -238,6 +252,7 @@ async function act(path,body,ok){const j=await post(path,body);flash=j.error?'!'
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-act]');if(!b||!P)return;
   const s=P.smoker, a=b.dataset.act;
+  if(b.dataset.copy!=null){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied';}catch{b.textContent='Select and copy';}setTimeout(()=>{b.textContent='Copy';},2000);return;}
   if(a==='add'){e.preventDefault();const name=prompt('Name for the new smoker');if(!name)return;const j=await post('/api/smokers',{action:'add',name,select:false});flash=j.error?'!'+j.error:'';if(!j.error){const n=j.list.at(-1);location.hash='#'+n.id;}await load();return;}
   if(a==='rename'){const name=prompt('Name for this smoker',s.name);if(name)await act('/api/smokers',{action:'rename',id:s.id,name},'Renamed.');return;}
   if(a==='select')return act('/api/smokers',{action:'select',id:s.id},'New cooks go on '+s.name+'.');

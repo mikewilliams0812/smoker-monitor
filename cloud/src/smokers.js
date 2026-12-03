@@ -172,5 +172,5 @@ async function smokerPage(env,idArg){
       cooks:cooks.length,burn_hours:Math.round(cooks.reduce((s,c)=>s+hoursOf(c),0)*10)/10,first_cook:cooks.at(-1)?.started_at||null,last_cook:cooks[0]||null},
     thermometers:devices.filter(d=>now-d.ts<864e5).map(d=>({id:d.id,label:label(d),name:d.name,signals:!!d.signals,pushed:!!d.pushed,probes:Object.keys(d.vals||{}).length,minutes_old:Math.round((now-d.ts)/60000),
       channels:Object.keys(d.vals||{}).map(Number).sort((x,y)=>x-y).map(n=>({n,name:d.names?.[n]||(d.signals&&n===1?'Pit clip (CH 1)':'CH '+n),value:d.vals[n]??null}))})),
-    runs,probes,cross,pellets,maint,notes:await kvGet(env,'smokerNotes/'+sm.id,''),history};
+    runs,probes,cross,pellets,maint,backups:pifire?await backupSummary(env,grill.source_id):null,notes:await kvGet(env,'smokerNotes/'+sm.id,''),history};
 }

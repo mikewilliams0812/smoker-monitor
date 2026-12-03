@@ -6,6 +6,9 @@ import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import W from '../worker.js';
 
 const here=p=>fileURLToPath(new URL(p,import.meta.url));
@@ -34,7 +37,7 @@ const made=await (await call('/api/sources',{kind:'pifire',label:'Tailgater'})).
 
 const kids=[];const out=[];
 const run=(file,args,extra)=>{const k=spawn('python3',['-u',here(file),...args],{env:{...process.env,...extra}});k.stdout.on('data',d=>out.push(String(d)));k.stderr.on('data',d=>out.push(String(d)));kids.push(k);return k;};
-const done=code=>{for(const k of kids)k.kill();site.close();if(code)console.log(out.join(''));process.exit(code);};
+const done=code=>{for(const k of kids)k.kill();try{fs.rmSync(pfDir,{recursive:true,force:true});}catch{}site.close();if(code)console.log(out.join(''));process.exit(code);};
 process.on('uncaughtException',e=>{console.error(e);done(1);});process.on('unhandledRejection',e=>{console.error(e);done(1);});
 
 run('./mock_pifire.py',[String(mockPort)],{MOCK_SPEED:'5'});
@@ -42,13 +45,34 @@ const M='http://127.0.0.1:'+mockPort;
 const mock=async body=>(await realFetch(M+'/mock',body?{method:'POST',body:JSON.stringify(body)}:{})).json();
 await until('the pretend PiFire to answer',async()=>{try{return (await mock()).mode==='Stop';}catch{return false;}});
 await mock({startup_seconds:15,shutdown_seconds:10});   // 3 and 2 real seconds at MOCK_SPEED 5
+// A pretend PiFire install folder for the card backup.
+const pfDir=fs.mkdtempSync(path.join(os.tmpdir(),'pifire-'));
+fs.writeFileSync(path.join(pfDir,'settings.json'),JSON.stringify({versions:{server:'1.10.10'},globals:{grill_name:'Tailgater'},safety:{reigniteretries:1}}));
+fs.writeFileSync(path.join(pfDir,'pelletdb.json'),JSON.stringify({current:{hopper_level:74}}));
 const link=()=>run('./smokebook_pifire.py',[],{SMOKEBOOK_ADDRESS:'http://127.0.0.1:'+sitePort+'/ingest/'+made.token,PIFIRE_URL:M,
-  LOOK_EVERY:'0.2',ASK_EVERY:'0.4',AUGER_EVERY:'0.1',SEND_RUNNING:'6',SEND_IDLE:'6',CONFIRM_FOR:'3',DOWN_AFTER:'1',STATE_FILE:here('./.e2e-state.json')});
+  LOOK_EVERY:'0.2',ASK_EVERY:'0.4',AUGER_EVERY:'0.1',SEND_RUNNING:'6',SEND_IDLE:'6',CONFIRM_FOR:'3',DOWN_AFTER:'1',STATE_FILE:here('./.e2e-state.json'),PIFIRE_DIR:pfDir,BACKUP_LOOK:'0.5',BACKUP_GAP:'0'});
 let agent=link();
 
 // The link reports the idle grill, pellets and all.
 let g=await until('the grill to show in Smoke Book',async()=>{const x=await tool('get_grill');return x.linked&&x;});
 assert.equal(g.mode,'Stop');assert.equal(g.pellets,74);assert.equal(g.can_control,true);assert.equal(g.max_temp,550);assert.equal(g.version,'1.10.0');
+
+// Card backup: the link sends PiFire's settings and pellet list; the newest comes back for restore-settings.sh.
+const backups=()=>db.prepare('SELECT id,size,info FROM pi_backups ORDER BY id').all();
+await until('the first card backup',async()=>backups().length===1);
+let bk=await (await call('/ingest/'+made.token+'/backup')).json();
+assert.deepEqual(Object.keys(bk.files).filter(n=>!n.startsWith('setup/')).sort(),['pelletdb.json','settings.json']);
+assert.equal(JSON.parse(bk.files['settings.json']).safety.reigniteretries,1);assert.equal(bk.info.pifire,'1.10.10');
+await sleep(1500);assert.equal(backups().length,1,'unchanged files are not saved twice');
+fs.writeFileSync(path.join(pfDir,'settings.json'),JSON.stringify({versions:{server:'1.10.10'},globals:{grill_name:'Tailgater'},safety:{reigniteretries:2}}));
+await until('the changed settings to be backed up',async()=>backups().length===2);
+bk=await (await call('/ingest/'+made.token+'/backup')).json();assert.equal(JSON.parse(bk.files['settings.json']).safety.reigniteretries,2);
+assert.equal((await call('/ingest/'+'0'.repeat(48)+'/backup')).status,404,'a wrong address gets nothing');
+const dl=await call('/api/pibackup/download?id='+bk.id);assert.match(dl.headers.get('content-disposition'),/pifire-backup-/);assert.equal((await dl.json()).files['settings.json'],bk.files['settings.json']);
+const sp=await (await call('/api/smokers/page')).json();assert.ok(sp.backups===null||Array.isArray(sp.backups));
+assert.ok(!JSON.stringify(await (await call('/api/state')).json()).includes('reigniteretries'),'backups never ride on /api/state');
+const q=await (await call('/mcp/'+env.MCP_TOKEN,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'query_db',arguments:{sql:'SELECT files FROM pi_backups'}}})).json();
+assert.match(q.result.content[0].text,/Only read-only cook data/,'query_db cannot read backups');
 
 // A set temperature on a grill that is off is refused by the link, in plain words. Nothing reaches PiFire.
 let r=await tool('set_grill_temp',{temp:225,reason:'test'});
