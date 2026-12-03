@@ -156,4 +156,6 @@ assert.equal(db.prepare('SELECT value FROM samples WHERE device_id=? AND channel
 assert.ok(events().some(e=>/Probe 1: calibrated in boiling water/.test(e)));
 assert.ok(!(await tool('calibration_check')).to_do.some(t=>/Meat probes not calibrated/.test(t)),'calibrated probes drop off the to-do list');
 await tool('calibrate_probe',{step:'clear',device_id:dev.device_id,channel:2});
+// Cups (9.27): a level cup is about a third of a pound, so nobody has to weigh a top-up.
+{const c=await tool('log_pellet_fill',{cups:6});assert.ok(c.ok&&Math.abs(c.added_lb-2)<0.05,'6 cups is about 2 lb');}
 console.log('pellets: all checks passed');

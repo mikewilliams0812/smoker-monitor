@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.27 — The smoker panel from the owner's drawing, "How it runs" retired, pellets by the cup
+
+- **Panel redrawn** from the owner's mockup (2026-12-03): pit temperature large, a real last-hour graph with degrees and minutes and the target as a dashed line, a dial for the target (drag it or use the arrow keys; − and + and 180/225/250 beside it), one row for cook mode (Temperature or Smoke), Smoke Plus as a switch, Relight and Shut down, then meat probes as a table with Assign, and the hopper as a bar. Why: "use this to redesign the dashboard"; it reads like the front of a smoker. The dial only moves the target; Set or Start sends it, so a slip never changes the fire.
+- **"How it runs" tab removed.** Why: it was built when the dial was a guess. With a controller the grill holds what it is set to. What is left is one small card on Probes, "How steady the pit holds": plus or minus and hot or cool at each setting, measured from that smoker's own cooks, never built in, because other people connect other grills. Claude measures it again with `update_smoker` relearn after looking at a test burn or cook.
+- **Dashboard heat-setting fold hidden when the smoker has a controller.** Why: same reason, and the setting already lives on the panel. It stays for a smoker with no controller.
+- **Pellets by the cup.** "Filled it to the top" and "Add cups" on the Pellets tab; `log_pellet_fill` and `/api/pellets/fill` take `cups` (a level cup is about a third of a pound). Grams per second is off the page. Why: weighing is not something anyone keeps doing; the auger already counts what is fed.
+- Smokers header is one line (title, smokers, Look), and the page is wide enough for the panel.
+
 ## 9.26 — One place for each thing: the smoker panel, tabs, one row of probes
 Why: the owner checked the 9.25 preview and asked for usability first: "I don't want more stuff... Try to get rid of any redundant information. I don't want things to be on multiple pages... think the Traeger website."
 - **New: the smoker panel** (`cloud/src/grillpanel.js`). The front of the smoker: grill temperature with the last hour, set temperature with − / + and 180 / 225 / 250, start, Smoke, relight, shut down, the probes, the hopper and pellet brand. It is the same panel on the Smokers page (first tab), in the dashboard's **Control** pop-up and at the top of the phone's smoker page. Questions ("Start the grill?") are asked inside the panel, not in browser pop-ups.

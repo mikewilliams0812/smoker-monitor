@@ -30,6 +30,7 @@ const PELLET_PRIOR_HOURS = 4;          // the starting guess counts as this many
 const SMOKE_MODE_TEMP = 170;           // PiFire Smoke mode has no set temperature; it runs about here
 const DEFAULT_OUTSIDE = 60;            // used only when no weather is known
 const WINDOW_MIN = 30, AFTER_START_MIN = 20, LOG_EVERY_MIN = 5;
+const CUP_LB = 0.33;                   // one level US cup of pellets, in pounds
 const REFILL_RESERVE = 0.1;            // plan a refill when the hopper gets down to 10%
 const STARTUP_LB_GUESS = 0.4;
 
@@ -166,8 +167,10 @@ async function pelletIngest(env, g, raw, now) {
 async function logPelletFill(env, a = {}) {
   const b = await pelletBook(env), now = a.time ? parseTime(a.time) : Date.now();
   const left = (await pelletLeft(env, b, now)).lb;
-  let lb = a.full ? b.cfg.hopper_lb - (left ?? 0) : Number(a.lb);
-  if (!(lb > 0 && lb <= 100)) throw Error('Say how many pounds went in (lb), or full: true for a full hopper.');
+  // cups (2026-12-03, owner: "weight is not sustainable... maybe cups?"): a level US cup of pellets is about a third
+  // of a pound (40 lb per cubic foot). Close enough for pounds left; the auger count does the exact part.
+  let lb = a.full ? b.cfg.hopper_lb - (left ?? 0) : a.cups != null ? Number(a.cups) * CUP_LB : Number(a.lb);
+  if (!(lb > 0 && lb <= 100)) throw Error('Say how much went in: cups, pounds (lb), or full: true for a full hopper.');
   if (a.brand) b.cfg.brand = String(a.brand).trim().slice(0, 60);
   const after = a.full ? b.cfg.hopper_lb : Math.min(b.cfg.hopper_lb * 1.2, (left ?? 0) + lb);
   b.live.fill = { at: now, lb: after, total_s: b.live.total_s || 0 }; b.live.alarm_for = null;
@@ -419,7 +422,7 @@ async function calibrationCheck(env) {
 const PELLET_TOOLS = [
   { name: 'get_pellets', description: 'Pellets right now: pounds left in the hopper (from the level sensor, or the last fill minus what burned), burn rate, when the hopper will be empty (expected time and a window), the time to refill by, when the refill alarm will ring, outside weather, and the pellet settings. Use for any "how long will my pellets last" question.', inputSchema: { type: 'object', properties: {} } },
   { name: 'plan_pellets', description: 'Plan pellets for a cook ahead of time, for example an overnight cook: pounds needed, when to refill (set alarms for these times), cost. setpoint °F; start (ISO or HH:MM, default now); end or hours; start_lb (default: what is in the hopper now, or a full hopper for a later cook); lighting true to add the startup burn; outside_f and wind_mph to override the forecast.', inputSchema: { type: 'object', properties: { setpoint: { type: 'number' }, start: { type: 'string' }, end: { type: 'string' }, hours: { type: 'number' }, start_lb: { type: 'number' }, lighting: { type: 'boolean' }, outside_f: { type: 'number' }, wind_mph: { type: 'number' } }, required: ['setpoint'] } },
-  { name: 'log_pellet_fill', description: 'Record pellets going into the hopper: lb, or full: true. Use whenever the cook says they added or topped up pellets (instead of a plain add_note; it adds the note too). brand: a new bag\'s brand and wood. time for an earlier fill.', inputSchema: { type: 'object', properties: { lb: { type: 'number' }, full: { type: 'boolean' }, brand: { type: 'string' }, time: { type: 'string' } } } },
+  { name: 'log_pellet_fill', description: 'Record pellets going into the hopper: cups (a level cup is about a third of a pound), lb, or full: true. Use whenever the cook says they added or topped up pellets (instead of a plain add_note; it adds the note too). brand: a new bag\'s brand and wood. time for an earlier fill.', inputSchema: { type: 'object', properties: { cups: { type: 'number' }, lb: { type: 'number' }, full: { type: 'boolean' }, brand: { type: 'string' }, time: { type: 'string' } } } },
   { name: 'pellet_settings', description: 'Pellet settings. hopper_lb (Tailgater about 8), bag_lb and bag_price (for cost), brand (the bag in the hopper now), location (US ZIP or "lat,lon"; for outside temperature and wind), alarm (refill alarm on/off), alarm_lead_min (how long before empty it rings, default 60). Calibration: prime_test {asked_g or seconds, weighed_g} sets grams per second from a weigh test; grams_per_sec sets it directly; level_point {pct, lb} maps a sensor reading to weighed pounds; clear_level_points.', inputSchema: { type: 'object', properties: { hopper_lb: { type: 'number' }, bag_lb: { type: 'number' }, bag_price: { type: 'number' }, brand: { type: 'string' }, location: { type: 'string' }, alarm: { type: 'boolean' }, alarm_lead_min: { type: 'number' }, grams_per_sec: { type: ['number', 'null'] }, prime_test: { type: 'object', properties: { asked_g: { type: 'number' }, seconds: { type: 'number' }, weighed_g: { type: 'number' } } }, level_point: { type: 'object', properties: { pct: { type: 'number' }, lb: { type: 'number' } } }, clear_level_points: { type: 'boolean' } } } },
   { name: 'calibration_check', description: 'The system calibration check. Run it after every cook summary, and whenever the cook asks to calibrate. Reviews pellet burn (model misses by cook, auger count vs level sensor, brands, wind), grams per second, the level map, startup burn, and how each dial setting really runs on the smoker. Returns findings and a to_do list of tests or settings still missing. Explain the results plainly; change settings only after the cook agrees.', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_pellet_history', description: 'Pellets per cook: pounds, cost, hours, brand, weather, lid opens, refills, measured by auger or estimated. limit default 20.', inputSchema: { type: 'object', properties: { limit: { type: 'integer' } } } },

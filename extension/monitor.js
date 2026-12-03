@@ -338,7 +338,7 @@ ${SMOKE_SHELL_CSS}
 #bm[data-shell] .bm-alarmctl{gap:8px;color:var(--brass)}#bm[data-shell] .bm-alarmctl select{border-radius:999px;padding:8px 12px;min-height:40px;color:var(--text)}
 #bm[data-shell] select{border-radius:10px;padding:8px 10px}
 #bm .bm-devrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;font-size:14px;color:var(--muted)}#bm .bm-devrow>span{display:inline-flex;align-items:center;gap:8px}#bm .bm-devrow b{color:var(--text);font-weight:600}#bm .bm-inpiece{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-top:6px}#bm .bm-inpiece select{flex:1 1 auto;min-width:0;text-overflow:ellipsis;font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 8px;min-height:32px;max-width:100%}
-.bm-gpdlg{border:0;padding:0;background:transparent;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}.bm-gpdlg::backdrop{background:#000a}.bm-gpbar{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.bm-gpbar a,.bm-gpbar button{font:600 15px Barlow,system-ui,sans-serif;color:#ECE6D6;background:#23281C;border:1px solid #394030;border-radius:12px;padding:9px 14px;min-height:42px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.bm-gpdlg{border:0;padding:0;background:transparent;width:min(1120px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}.bm-gpdlg::backdrop{background:#000a}.bm-gpbar{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.bm-gpbar a,.bm-gpbar button{font:600 15px Barlow,system-ui,sans-serif;color:#ECE6D6;background:#23281C;border:1px solid #394030;border-radius:12px;padding:9px 14px;min-height:42px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 #bm .bm-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 18px}#bm .bm-stripname{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;margin-right:auto}#bm .bm-stripname:hover b{text-decoration:underline;text-underline-offset:3px}#bm .bm-stripname .bm-ic{width:26px;height:26px;color:var(--ember,#C9672F)}#bm .bm-stripname span,#bm .bm-stripbit{display:flex;flex-direction:column;line-height:1.2}#bm .bm-stripname b{font-size:18px}#bm .bm-strip small{color:var(--muted);font-size:12px}#bm .bm-stripbit b{font-size:17px}#bm .bm-addthermo{position:relative}#bm .bm-addthermo summary{cursor:pointer;color:var(--muted);font-size:14px;list-style:none;padding:4px 8px}#bm .bm-addthermo summary::-webkit-details-marker{display:none}#bm .bm-addthermo[open] summary{color:var(--text)}#bm .bm-addthermo>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#bm .bm-addthermo small{color:var(--muted);font-weight:400}
 #bm[data-shell] .bm-devrow{gap:8px 14px}#bm[data-shell] .bm-rename{border:0;padding:4px 8px;min-height:30px;min-width:0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:500}
 #bm[data-shell] .bm-devhead{font-size:13px}
@@ -777,7 +777,7 @@ ${SMOKE_SHELL_CSS}
     // the dashboard. Why (owner): "You hit Control... it pops up that same dashboard... as if you're looking at the front
     // of a smoker panel." It replaced the Smoker control fold under the pit graph.
     let panelDlg=null;
-    const panelState=()=>({grill:R.grill,pellets:R.pellets,latest:R.latest,pit:R.pit,primaryId:R.primaryId,devices:R.devices,pieces:R.pieces,setpoints:R.setpoints,smoker:R.smoker,settings:{ch:S.ch}});
+    const panelState=()=>({cook:R.cook,grill:R.grill,pellets:R.pellets,latest:R.latest,pit:R.pit,primaryId:R.primaryId,devices:R.devices,pieces:R.pieces,setpoints:R.setpoints,smoker:R.smoker,settings:{ch:S.ch}});
     const panelHost={state:panelState,redraw:()=>drawPanel(),refresh:()=>pollRemote(),post:async(p,b)=>{const r=await R.post(p,b);return r.json().catch(()=>({}));}};
     function drawPanel(){
       const box=panelDlg?.querySelector('#gp-root');if(!box||!R||!window.GrillPanel)return;
@@ -1216,6 +1216,9 @@ ${SMOKE_SHELL_CSS}
     const GRILL_MODE = { Stop: 'Off', Startup: 'Lighting', Reignite: 'Relighting', Smoke: 'Smoke', Hold: 'Holding', Shutdown: 'Shutting down', Prime: 'Priming', Error: 'Error', Monitor: 'Monitor', Manual: 'Manual', Recipe: 'PiFire recipe', 'No answer': 'PiFire not answering' };
     function smokerPanel() {
       if (!R) return '';
+      // With a controller the setting lives on the smoker panel and the grill holds it, so this fold (built for a dial
+      // nobody could read) is not drawn. It stays for a smoker with no controller. (owner, 2026-12-03)
+      if (R.grill && (R.grill.controller === 'pifire' || R.grill.can_control)) return '';
       const sp = smokerSetting(), stats = R.setpointStats?.by_setting || [], segs = R.setpointStats?.segments || [];
       const row = g => { const s = g.stats; if (!s) return `<li><span><b>Set ${g.temp}°</b></span><small>Not enough settled readings yet.</small></li>`;
         const off = Math.round(s.offset), how = Math.abs(off) <= 3 ? 'right on it' : off > 0 ? off + '° hot' : -off + '° cool';

@@ -67,12 +67,13 @@ ul.hist{list-style:none;margin:0;padding:0}
 @keyframes tab-in{from{opacity:0;transform:translateY(6px)}}
 @media (prefers-reduced-motion:reduce){.tabbody.fresh{animation:none}}
 .chartbox{overflow-x:auto}.chart text{font-family:Barlow,system-ui,sans-serif}
-body.sb-shell main{margin:0;max-width:860px;padding:22px 34px 70px}body.sb-shell .top>a{display:none}
+.hdr{display:flex;align-items:center;gap:14px 26px;flex-wrap:wrap}.hdr h1{margin:0;padding-right:26px;border-right:1px solid var(--line)}.hdr .pick{margin:0}
+.tabbody>.card,.tabbody>section{max-width:860px}
+body.sb-shell main{margin:0;max-width:1240px;padding:22px 34px 70px}body.sb-shell .top>a{display:none}
 @media (max-width:520px){.hero{grid-template-columns:1fr}.hero .temp{text-align:left}.hist li{grid-template-columns:1fr}}
 </style></head><body><main>
-<div class="top"><a href="/">‹ Dashboard</a><label class="muted">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
-<h1>Smokers</h1>
-<nav class="pick" id="pick" aria-label="Your smokers"></nav>
+<div class="top"><a href="/">‹ Dashboard</a></div>
+<div class="hdr"><h1>Smokers</h1><nav class="pick" id="pick" aria-label="Your smokers"></nav><label class="muted" style="margin-left:auto">Look <select data-appearance-choice><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
 <p class="muted" id="lead">Loading…</p>
 <div id="page" style="display:grid;gap:14px"></div>
 </main>
@@ -97,8 +98,9 @@ const how=o=>o==null?'—':Math.abs(o)<=3?'right on it':o>0?Math.round(o)+'° ho
 const MODE={Stop:'Off',Startup:'Lighting',Reignite:'Relighting',Smoke:'Smoke',Hold:'Holding',Shutdown:'Shutting down',Prime:'Priming',Error:'Error','No answer':'PiFire not answering'};
 let P=null, flash='';
 // Address: #<smoker id>/<tab>. Tabs (9.26, owner: "this is way too long of a page... split this up into sections"):
-// the panel first, then how it runs, probes, pellets, upkeep, and the build with its history.
-const TABS=[['panel','Panel'],['runs','How it runs'],['probes','Probes'],['pellets','Pellets'],['upkeep','Upkeep'],['build','Build & history']];
+// the panel first, then probes, pellets, upkeep, and the build with its history. "How it runs" was a tab until
+// 2026-12-03: with a controller the grill holds what it is set to, so what is left of it is one small card on Probes.
+const TABS=[['panel','Panel'],['probes','Probes'],['pellets','Pellets'],['upkeep','Upkeep'],['build','Build & history']];
 const id=()=>{const h=+location.hash.slice(1).split('/')[0];return Number.isFinite(h)&&h>0?h:'';};
 const tab=()=>{const t=location.hash.split('/')[1];return TABS.some(x=>x[0]===t)?t:'panel';};
 let ST=null, stTimer=null, fresh=true; // fresh: the tab was just opened, so its content may fade in (never on the timed refresh)
@@ -117,27 +119,16 @@ function thermoCard(){
     <div class="row"><select id="thermo" aria-label="This smoker's thermometer"><option value="">Automatic (the first Signals seen)</option>${opts}</select><button data-act="thermo">Save</button></div>
     <p class="muted" style="margin-top:8px">${s.device_id?'The dashboard reads this smoker\'s pit and probes from it.':'Pick PiFire once it is reporting, so the dashboard follows the grill. Signals can still be added to any cook.'}</p></section>`;
 }
-// How far the pit ran from the dial, cook by cook. Above the dashed line is hot, below is cool. Every dot is labelled.
-function driftChart(h){
-  if(h.length<2)return '';
-  const W=720,H=170,L=60,R=30,T=22,B=30, vs=h.map(x=>x.offset), n=h.length, xs=h.map((_,i)=>L+(W-L-R)*(i/(n-1)));
-  const lo=Math.min(-5,...vs)-4, hi=Math.max(5,...vs)+4, y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo)), every=Math.ceil(n/7);
-  const ticks=[...new Set([Math.ceil(lo/5)*5,0,Math.floor(hi/5)*5])];
-  return `<div class="chartbox"><svg class="chart" viewBox="0 0 ${W} ${H}" style="min-width:420px" role="img" aria-label="How far from the dial it ran, cook by cook">
-    ${ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--muted)" stroke-opacity="${v===0?.55:.18}"${v===0?' stroke-dasharray="5 4"':''}/><text x="${L-8}" y="${(y(v)+4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="12">${v===0?'dial':(v>0?'+':'')+v+'°'}</text>`).join('')}
-    <polyline fill="none" stroke="var(--ember)" stroke-width="2" stroke-linejoin="round" points="${xs.map((x,i)=>x.toFixed(1)+','+y(vs[i]).toFixed(1)).join(' ')}"/>
-    ${xs.map((x,i)=>`<circle cx="${x.toFixed(1)}" cy="${y(vs[i]).toFixed(1)}" r="4.5" fill="var(--ember)" stroke="var(--panel)" stroke-width="2"><title>${esc(day(h[i].at))}: ${how(vs[i])}</title></circle>
-      <text x="${x.toFixed(1)}" y="${(y(vs[i])+(vs[i]<0?20:-10)).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">${(vs[i]>0?'+':'')+Math.round(vs[i])}°</text>
-      ${i%every===0||i===n-1?`<text x="${x.toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" fill="var(--muted)" font-size="12">${esc(day(h[i].at))}</text>`:''}`).join('')}</svg></div>`;
-}
-function runsCard(){
-  const r=P.runs;
-  if(!r.length)return `<section class="card"><h2>How it runs</h2><p class="muted">Nothing learned yet. Each cook teaches it how the pit really runs at each setting.</p><div class="row" style="margin-top:8px"><button data-act="relearn">Learn from past cooks</button></div><details><summary>Type in a setting yourself</summary><div class="row" style="margin:8px 0"><span class="muted">At</span><input type="number" id="off-temp" value="225" min="100" max="600" aria-label="Dial setting"><span class="muted">° it runs</span><input type="number" id="off-by" placeholder="0" aria-label="Degrees hot, minus for cool"><span class="muted">° hot (minus for cool, empty to clear)</span><button data-act="offset">Save</button></div><p class="muted">Your number is used until enough cooks have measured it.</p></details></section>`;
-  return `<section class="card"><h2>How it runs${smokeInfo('runsHot')}</h2>
-    <table><thead><tr><th>Setting</th><th>Runs</th><th>Average</th><th>Usually</th><th>Swing</th></tr></thead><tbody>
-    ${r.map(x=>`<tr><td class="num"><b>${x.temp}°</b></td><td>${how(x.offset)}<div class="muted" style="font-size:12px">${x.source==='learned'?x.cooks+' cook'+(x.cooks===1?'':'s'):x.source==='claude'?'set by Claude':x.source?'typed in':''}</div></td><td class="num">${f0(x.average)}</td><td class="num">${x.usual_low!=null?Math.round(x.usual_low)+'–'+Math.round(x.usual_high)+'°':'—'}</td><td class="num">${x.swing!=null?'±'+Math.round(x.swing)+'°':'—'}</td></tr>
-      ${x.history.length>1?`<tr><td colspan="5">${driftChart(x.history)}${x.history.some(h=>h.reach!=null)?`<div class="muted" style="font-size:13px">Gets there in about ${Math.round(x.history.filter(h=>h.reach!=null).reduce((s,h)=>s+h.reach,0)/x.history.filter(h=>h.reach!=null).length)} min</div>`:''}</td></tr>`:''}`).join('')}
-    </tbody></table><p class="muted" style="margin-top:8px">${smokeInfo('drift')} Measured from the pit probe, leaving out the first 20 minutes after each change. <button class="quiet" data-act="relearn">Learn again from past cooks</button></p><details><summary>Type in a setting yourself</summary><div class="row" style="margin:8px 0"><span class="muted">At</span><input type="number" id="off-temp" value="225" min="100" max="600" aria-label="Dial setting"><span class="muted">° it runs</span><input type="number" id="off-by" placeholder="0" aria-label="Degrees hot, minus for cool"><span class="muted">° hot (minus for cool, empty to clear)</span><button data-act="offset">Save</button></div><p class="muted">Your number is used until enough cooks have measured it.</p></details></section>`;
+// How steady the pit holds (owner, 2026-12-03): "we need to understand how steady it holds and what the plus or minus
+// is... not hard-coded, because other people might be connecting their grills." Measured from this smoker's own cooks
+// (smokers.js, relearned at the end of every cook or when Claude runs update_smoker relearn). It replaced the
+// "How it runs" tab, which mattered when the dial was a guess.
+function holdCard(){
+  const r=P.runs.filter(x=>x.swing!=null||x.offset!=null);
+  return `<section class="card"><h2>How steady the pit holds${smokeInfo('runsHot')}</h2>
+    ${r.length?`<table><thead><tr><th>Set to</th><th>Holds within</th><th>Runs</th><th>From</th></tr></thead><tbody>${r.map(x=>`<tr><td class="num"><b>${x.temp}°</b></td><td class="num">${x.swing!=null?'±'+Math.round(x.swing)+'°':'—'}</td><td>${how(x.offset)}</td><td class="muted">${x.source==='learned'?x.cooks+' cook'+(x.cooks===1?'':'s'):x.source==='claude'?'set by Claude':'typed in'}</td></tr>`).join('')}</tbody></table>`
+      :'<p class="muted">Nothing measured yet. It fills in after the first test burn or cook.</p>'}
+    <p class="muted" style="margin-top:8px">Measured from this smoker's own cooks, leaving out the first 20 minutes after each change. <button class="quiet" data-act="relearn">Measure again</button></p></section>`;
 }
 function probesCard(){
   const pr=P.probes, t=P.smoker.thermometer;
@@ -179,8 +170,10 @@ function pelletsCard(){
       ${cs.map((c,i)=>{const h=(H-T-B)*(c.lb||0)/max,x=x0+i*bw,cx=x+bw/2;return `<rect x="${(x+6).toFixed(1)}" y="${(H-B-h).toFixed(1)}" width="${(bw-12).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--brass)"${c.method==='estimate'?' fill-opacity=".45"':''}><title>${esc(c.title)}: ${c.lb} lb${c.method==='estimate'?' (estimate)':''}</title></rect>
         <text x="${cx.toFixed(1)}" y="${(H-B-h-7).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">${c.lb}</text><text x="${cx.toFixed(1)}" y="${H-10}" text-anchor="middle" fill="var(--muted)" font-size="12">${esc(day(c.at))}</text>`;}).join('')}</svg></div>`;};
   return `<section class="card"><h2>Pellets${smokeInfo('pellets')}</h2>
-    <div class="facts" style="margin-top:0">
-      <div class="fact"><small>Grams per second</small><b>${p.grams_per_sec}</b><div class="muted" style="font-size:13px">${esc(p.grams_per_sec_from)}</div></div>
+    <p class="muted" style="margin:0 0 8px">Nothing to weigh. The grill counts what it feeds. Tell it when pellets go in:</p>
+    <div class="row"><button class="pri" data-fill="full">Filled it to the top</button><span class="muted">or added</span><input type="number" id="fill-cups" min="1" max="60" step="1" placeholder="cups" aria-label="Cups of pellets added" style="width:90px"><button data-fill="cups">Add cups</button></div>
+    <p class="muted" style="margin-top:6px">${n.lb_left!=null?n.lb_left+' lb in the hopper now. ':''}A cup of pellets is about a third of a pound. With the hopper sensor fitted, refills are seen on their own.</p>
+    <div class="facts">
       ${m?`<div class="fact"><small>Usual burn</small><b>${m.lb_hr_225_50f} lb/hr</b><div class="muted" style="font-size:13px">at 225, 50° outside · ${m.lb_hr_180_70f} at 180, 70°</div></div>`:''}
     </div>
     ${cooks.length?`${bar()}<table style="margin-top:6px"><thead><tr><th>Cook</th><th>Pounds</th><th>Cost</th></tr></thead><tbody>${cooks.slice(0,6).map(c=>`<tr><td>${esc(c.title)}<div class="muted" style="font-size:12px">${esc(day(c.at))} · ${c.hours} hr${c.weather?.temp_f!=null?' · '+Math.round(c.weather.temp_f)+'° outside':''}${c.method==='estimate'?' · estimate':''}</div></td><td class="num">${c.lb}</td><td class="num">${c.cost!=null?'$'+c.cost.toFixed(2):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted" style="margin-top:8px">Pounds and cost per cook show here after the first cook with the PiFire link.</p>'}
@@ -210,8 +203,7 @@ function panelTab(){
 function tabBody(){
   const t=tab();
   if(t==='panel')return panelTab();
-  if(t==='runs')return runsCard();
-  if(t==='probes')return thermoCard()+probesCard()+crossCard();
+  if(t==='probes')return probesCard()+crossCard()+holdCard()+thermoCard();
   if(t==='pellets')return pelletsCard()||'<section class="card"><p class="muted">Pellets are counted when PiFire runs this smoker.</p></section>';
   if(t==='upkeep')return maintCard();
   return aboutCard()+notesCard()+historyCard();
@@ -250,13 +242,14 @@ document.addEventListener('click',async e=>{
   if(a==='rename'){const name=prompt('Name for this smoker',s.name);if(name)await act('/api/smokers',{action:'rename',id:s.id,name},'Renamed.');return;}
   if(a==='select')return act('/api/smokers',{action:'select',id:s.id},'New cooks go on '+s.name+'.');
   if(a==='delete'){if(confirm('Remove '+s.name+'? Its past cooks stay.')){await act('/api/smokers',{action:'delete',id:s.id},'Removed.');location.hash='';}return;}
-  if(a==='relearn')return act('/api/smokers',{action:'relearn',id:s.id},'Learned again from past cooks.');
-  if(a==='offset'){const v=$('#off-by').value.trim();return act('/api/smokers',{action:'offset',id:s.id,temp:+$('#off-temp').value,offset:v===''?null:+v},'Saved.');}
+  if(a==='relearn')return act('/api/smokers',{action:'relearn',id:s.id},'Measured again from past cooks.');
   if(a==='thermo')return act('/api/smokers',{action:'thermometer',id:s.id,device_id:$('#thermo').value||null},'Saved. The dashboard follows this thermometer.');
   if(a==='notes'){const j=await post('/api/smokers',{action:'notes',id:s.id,text:$('#notes').value});$('#notes-saved').textContent=j.error||'Saved.';return;}
   if(a==='log'){const text=$('#logtext').value.trim();if(text)await act('/api/smokers',{action:'log',id:s.id,text},'Added.');return;}
   if(a==='pair'){const [rid,rch]=$('#xc-ref').value.split('|');const ch=+$('#xc-probe').value;
     return act('/api/crosscheck',{action:'pair',probe:{device_id:s.thermometer.id,channel:ch},ref:{device_id:rid,channel:+rch},label:ch===1?'Grill probe':P.probes.find(p=>p.channel===ch)?.name},'Paired. The difference shows after about 20 steady minutes.');}
+  if(b.dataset.fill){const cups=+$('#fill-cups').value;if(b.dataset.fill==='cups'&&!(cups>0)){flash='!Type how many cups went in.';draw();return;}
+    const j=await post('/api/pellets/fill',b.dataset.fill==='full'?{full:true}:{cups});flash=j.error?'!'+j.error:`Logged ${j.added_lb} lb. About ${j.lb_left_now} lb in the hopper.`;await load();return;}
   if(b.dataset.done){const m=P.maint.find(x=>x.key===b.dataset.done);return act('/api/smokers',{action:'maintained',id:s.id,item:m.key},m.name+': logged.');}
   if(b.dataset.cal){const step=b.dataset.cal;if(step==='clear'&&!confirm('Clear this probe\'s calibration?'))return;
     const j=await post('/api/probecal',{step,device_id:s.thermometer.id,channel:+b.dataset.ch});flash=j.error?'!'+j.error:step==='clear'?'Cleared.':`Read ${j.read}°, true ${j.true_f}°. ${j.next||''}`;await load();return;}
