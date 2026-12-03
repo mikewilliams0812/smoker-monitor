@@ -8,7 +8,8 @@
 - **The whole-card image** stays on the owner's computer and cloud drive (steps in `pi/README.md`). Why: a few GB, too big for the free Cloudflare plan.
 - **`pi/pifire-setup/`**: the scripts and steps used to set up the first Pi (from-scratch fallback). They were only in the project folder.
 - Backups never leave the owner's pages: not in `/api/state`, public routes or the bridge, and `query_db` can't read `pi_backups` (PiFire's settings can hold notification keys).
-- Tests: `pi/e2e.test.mjs` covers the backup. `restore-settings.sh` is not yet run on a real Pi.
+- **Turn off the Pi** on the smoker panel (grill off only), with one "are you sure". New action `pi_off` = PiFire's `/api/cmd/shutdown`, the same as the knob's Power Menu > Shutdown; the link sends a last backup first and refuses while a fire is on. Why (owner): "put it in the app too... be able to shut it down", so the card is quiet before he flips the switch.
+- Tests: `pi/e2e.test.mjs` covers the backup and `pi_off`; `grillcontrol.test.mjs` checks `pi_off` needs the yes. `restore-settings.sh` is not yet run on a real Pi.
 
 ## 9.27 — The smoker panel from the owner's drawing, "How it runs" retired, pellets by the cup
 

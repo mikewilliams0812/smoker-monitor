@@ -249,6 +249,7 @@ PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this s
 | `relight` | `/api/set/mode/reignite` | From Smoke, Hold or Error. The link puts the set temperature back after. |
 | `prime` | `/api/set/mode/prime/<grams>` | Only from Stop. |
 | `smoke_plus`, `p_mode` | `/api/set/splus/<bool>`, `/api/set/pmode/<n>` | |
+| `pi_off` | `/api/cmd/shutdown` | Turns the Pi itself off (the knob's Power Menu > Shutdown). Needs `confirmed: true`, because nothing reaches the grill until its switch is cycled. Refused by the link while a fire is on. Sends a last card backup first. Owner asked for it 2026-12-03 so the card is quiet before he flips the switch. |
 
 **What the link reports** (`grill` in the body, cleaned by `cleanGrillStatus` into `kv` `grill`): `controller:'pifire'`, `can_control`, `mode` (PiFire's: Stop, Startup, Smoke, Hold, Shutdown, Reignite, Prime, Error; or `No answer`), `setpoint` (Hold only), `pellets`, `smoke_plus`, `p_mode`, `outputs`, `grill_temp`, `max_temp`, `after_start`, `startup_left`, `error`, `version`. PiFire does not say why it went to Error, so the link words it from the last reading it saw.
 

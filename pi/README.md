@@ -39,6 +39,7 @@ A change from Smoke Book or Claude is done on PiFire, read back to check, and re
 
 ## What it will not do
 
+- Turn off the Pi while a fire is on. Shut the grill down first. ("Turn off the Pi" on the panel is the same as the knob's Power Menu > Shutdown, and sends a last card backup first.)
 - Set a temperature on a grill that is off. That would feed pellets with no fire. Start it instead.
 - Cut ignition short. A temperature asked for during startup is applied when startup finishes.
 - Act on anything late. Smoke Book drops a change the Pi did not pick up within 5 minutes.
@@ -53,7 +54,7 @@ Turning the grill off at its switch is fine, but now and then it can corrupt the
 - **Every day after that, nothing to do:** the link sends PiFire's `settings.json` and `pelletdb.json` (plus a few small setup files) to Smoke Book when they change, at most every 30 minutes, and once a day either way. See them on Smokers > Upkeep > Card backup. The last 10 different ones are kept.
 
 Make the image (Mac):
-1. Grill: Shut down, wait for Off. On the knob: Power Menu > Shutdown. Then the switch.
+1. Grill: Shut down, wait for Off. Then Turn off the Pi (the panel, or the knob's Power Menu > Shutdown). Wait 30 seconds, then the switch.
 2. Card into the Mac.
 3. `brew install --cask applepi-baker`, open ApplePi-Baker, pick the card, Backup, with Shrink on and a .zip file.
 4. Copy the .zip to your cloud drive.

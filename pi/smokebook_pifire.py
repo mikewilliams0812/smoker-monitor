@@ -336,6 +336,18 @@ def run_command(cmd, grill, memory):
             res["ok"] = not err and wait_for(grill, lambda m, s: s.get("smoke_plus") == on)
             if not res["ok"]:
                 res["error"] = err or "PiFire did not show Smoke Plus %s." % ("on" if on else "off")
+        elif action == "pi_off":
+            # Same as the knob's Power Menu > Shutdown, which PiFire only offers with the grill off.
+            if mode in RUNNING or mode == "Shutdown":
+                res["error"] = "The fire is still on (%s). Shut the grill down first, then turn off the Pi." % where
+            else:
+                BACKUP.run(time.time(), force=True)     # last settings out before the card goes quiet
+                out = pifire("/api/cmd/shutdown")
+                res["ok"] = out.get("result") == "OK"
+                if res["ok"]:
+                    res["note"] = "The Pi turns off in a few seconds"
+                else:
+                    res["error"] = str(out.get("message") or "PiFire refused it.")
         elif action == "p_mode":
             err = pifire_set("pmode/%d" % int(cmd.get("value")))
             res["ok"] = not err
@@ -464,6 +476,9 @@ class Backup:
             log("BACKUP: could not send:", e)
 
 
+BACKUP = Backup()
+
+
 # ---------- Smoke Book ----------
 def smokebook(body=None, timeout=15, path=""):
     """POST a reading (or a backup, path="/backup"), or GET the waiting changes when body is None."""
@@ -480,7 +495,7 @@ def main():
         log("SMOKEBOOK_ADDRESS is not set. Reading PiFire at", PIFIRE, "and printing only.")
     else:
         log("Smoke Book link for PiFire, version", VERSION, "| PiFire at", PIFIRE, "| control", "on" if ALLOW_CONTROL else "off (read only)")
-    grill, memory, backup = Grill(), Memory(), Backup()
+    grill, memory, backup = Grill(), Memory(), BACKUP
     threading.Thread(target=AUGER.run, daemon=True).start()
     last_send = last_ask = 0
     last_key = None

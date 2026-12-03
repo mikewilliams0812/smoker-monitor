@@ -14,6 +14,7 @@ the Smoke Book link uses:
     GET  /api/set/psp/<temp>
     GET  /api/set/splus/<true|false>
     GET  /api/set/pmode/<0-9>
+    GET  /api/cmd/shutdown            powers the Pi off (here: stops answering)
 
 and behaves like the controller: Startup runs for a while and then goes to the "after startup" mode,
 Shutdown runs and then goes to Stop, the grill temperature drifts toward the fire it has, and a reading
@@ -196,6 +197,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"hopper_level": GRILL.pellets, "hopper_pellets": "Mock Hickory"}, 200)
         if parts[1:] == ["settings"]:
             return self.send({"settings": GRILL.settings})
+        if parts[1:] == ["cmd", "shutdown"]:
+            # The real one powers the Pi off 3 seconds later. Here it just stops answering.
+            with GRILL.lock:
+                GRILL.calls.append("cmd/shutdown")
+            threading.Timer(1.0, lambda: setattr(GRILL, "down", True)).start()
+            return self.send({"result": "OK", "message": "Command was accepted successfully.", "data": {}})
         if len(parts) > 2 and parts[1] == "set":
             return self.send(GRILL.command(parts[2:]))
         return self.send({"Error": "Received GET request, without valid action"}, 404)

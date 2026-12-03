@@ -151,10 +151,10 @@
     const last=g?.control?.commands?.at(-1);
     let bar='';
     if(U.confirm){
-      const words={start:`Start the grill at ${want}°? Pellets in, lid closed, nothing on or against it.`,shutdown:'Shut the grill down? The fan runs for a few minutes, then it turns off.',stop:'Stop the grill right now? Everything turns off with no cool-down.'}[U.confirm];
-      bar=`<div class="gp-ask" role="alertdialog" aria-label="Are you sure"><b>${esc(words)}</b><div class="gp-row"><button class="gp-go" data-gp="yes">${U.confirm==='start'?'Yes, start it':U.confirm==='shutdown'?'Yes, shut down':'Yes, stop'}</button><button data-gp="no">Cancel</button></div></div>`;
+      const words={start:`Start the grill at ${want}°? Pellets in, lid closed, nothing on or against it.`,shutdown:'Shut the grill down? The fan runs for a few minutes, then it turns off.',stop:'Stop the grill right now? Everything turns off with no cool-down.',pi_off:'Turn off the Pi? Wait about 30 seconds, then flip the grill\'s switch off. Smoke Book can\'t reach the grill until you switch it back on.'}[U.confirm];
+      bar=`<div class="gp-ask" role="alertdialog" aria-label="Are you sure"><b>${esc(words)}</b><div class="gp-row"><button class="gp-go" data-gp="yes">${U.confirm==='start'?'Yes, start it':U.confirm==='shutdown'?'Yes, shut down':U.confirm==='pi_off'?'Yes, turn off the Pi':'Yes, stop'}</button><button data-gp="no">Cancel</button></div></div>`;
     }else if(canCmd){
-      bar=m==='Stop'?`<button class="gp-go" data-gp="start">${ICON.fire}Start at ${want}°</button><span class="gp-sp"></span><div class="gp-grp"><button data-gp="prime">Prime 30 g</button>${ii('prime')}</div>`
+      bar=m==='Stop'?`<button class="gp-go" data-gp="start">${ICON.fire}Start at ${want}°</button><span class="gp-sp"></span><div class="gp-grp"><button data-gp="prime">Prime 30 g</button>${ii('prime')}</div><div class="gp-grp"><button data-gp="pioff">${ICON.power}Turn off the Pi</button>${ii('piOff')}</div>`
         :m==='Error'?`<button data-gp="clear">Clear the error</button><button data-gp="relight">${ICON.fire}Relight</button>`
         :on?`<div class="gp-grp"><h3>Cook mode${ii('cookMode')}</h3><div class="gp-seg" role="group" aria-label="Cook mode"><button data-gp="hold" aria-pressed="${m!=='Smoke'}">Temperature</button><button data-gp="smoke" aria-pressed="${m==='Smoke'}">Smoke</button></div></div>
           <div class="gp-grp"><h3 id="gp-spl">Smoke Plus${ii('smokePlus')}</h3><button class="gp-sw" role="switch" aria-checked="${!!g.smoke_plus}" aria-labelledby="gp-spl" data-gp="smoke_plus" data-on="${g.smoke_plus?0:1}"><i></i></button><span>${g.smoke_plus?'On':'Off'}</span></div>
@@ -211,8 +211,9 @@
       if(a==='start'){U.confirm='start';return o.redraw();}
       if(a==='shutdown'){U.confirm='shutdown';return o.redraw();}
       if(a==='stopnow'){U.confirm='stop';return o.redraw();}
+      if(a==='pioff'){U.confirm='pi_off';return o.redraw();}
       if(a==='no'){U.confirm=null;return o.redraw();}
-      if(a==='yes'){const c=U.confirm;return send(c==='start'?{action:'start',temp:U.want,confirmed:true}:{action:c==='shutdown'?'shutdown':'stop'});}
+      if(a==='yes'){const c=U.confirm;return send(c==='start'?{action:'start',temp:U.want,confirmed:true}:c==='pi_off'?{action:'pi_off',confirmed:true}:{action:c==='shutdown'?'shutdown':'stop'});}
       if(a==='set')return send({action:'set_temp',temp:U.want});
       if(a==='hold'){if(g.mode==='Smoke')return send({action:'set_temp',temp:U.want});return;}
       if(a==='smoke'){if(g.mode!=='Smoke')return send({action:'smoke'});return;}

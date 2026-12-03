@@ -153,5 +153,16 @@ r=await tool('set_grill_temp',{temp:225,reason:'x'});assert.match(r.error,/No gr
 await mock({down:false});
 await until('PiFire back',async()=>events().some(e=>/PiFire is answering again/.test(e)));
 
+// Turn off the Pi: refused by the link while a fire is on; with the grill off it sends a last backup, then PiFire's
+// /api/cmd/shutdown (the knob's Power Menu > Shutdown).
+await until('Smoke Book to show the fire again',async()=>['Startup','Smoke','Hold'].includes((await tool('get_grill')).mode));
+r=await tool('grill_command',{action:'pi_off',confirmed:true,reason:'x'});assert.equal(r.ok,false);assert.match(r.error,/fire is still on/);
+r=await tool('grill_command',{action:'stop',reason:'done for the day'});assert.equal(r.ok,true,JSON.stringify(r));
+const before=backups().length;fs.writeFileSync(path.join(pfDir,'pelletdb.json'),JSON.stringify({current:{hopper_level:40}}));
+r=await (await call('/api/grill/command',{action:'pi_off',confirmed:true})).json();assert.equal(r.ok,true,JSON.stringify(r));
+await until('the Pi to be told to shut down',async()=>(await mock()).calls.includes('cmd/shutdown'));
+await until('its note',async()=>/^Grill: Pi turned off from Smoke Book/.test(notes().at(-1)));
+assert.ok(backups().length>before,'a last backup went out first');
+
 console.log('grill link end to end: all checks passed');
 done(0);
