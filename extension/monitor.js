@@ -703,11 +703,11 @@ ${SMOKE_SHELL_CSS}
       const inPiece=R?.cook&&!RP&&!SH&&c.role!=='pit'?`<label class="bm-inpiece" onclick="event.stopPropagation()">${piece?`<span style="color:${pieceColor(piece)}">●</span>`:''}In <select data-inpiece="${n}" data-dev="${esc(R.primaryId)}" aria-label="What ${esc(c.name)} is in"><option value="">nothing yet</option>${(R.pieces||[]).filter(p=>!p.pulled_at||p===piece).map(p=>`<option value="${p.id}"${p===piece?' selected':''}>${esc(p.name)}${p===piece&&spotOf?' · '+esc(spotOf):''}</option>`).join('')}<option value="new">+ New piece</option></select></label>`:'';
       const tag=piece?`<div class="bm-tag">● ${esc(piece.name)}${(()=>{const sp=piece.probes.find(x=>x.device_id===R.primaryId&&x.channel===n)?.spot;return sp&&sp!==piece.name&&sp!==c.name?' · '+esc(sp):''})()}</div>`:'';
       return `<section class="bm-card ${cls} ${picked ? 'bm-sel' : ''} ${piece?'bm-haspiece':''}" ${piece?`style="--pc:${pieceColor(piece)}"`:''} data-card="${n}" data-dev="${VIEW?esc(VIEW.id):''}" tabindex="0" role="button" aria-pressed="${picked}">
-        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}><span class="bm-ch">${VIEW&&!String(c.name).includes(VIEW.label)?esc(VIEW.label)+' '+n:'CH '+n}</span>${R && (piece || !VIEW) ? `<button class="bm-bell" data-bell="${n}" ${piece ? `data-bellpiece="${piece.id}"` : ''} aria-pressed="${alertsOn}" aria-label="${alertsOn ? 'Turn off alarms for' : 'Turn on alarms for'} ${esc(piece ? piece.name : c.name)}" title="${alertsOn ? 'Alarms on. Tap to turn off.' : 'Alarms off. Tap to turn on.'}">${smokeIcon(alertsOn?'bell':'belloff','bm-ic')}</button>` : ''}</div>
+        <div class="bm-top"><input class="bm-nm" type="text" data-n="${n}" data-k="name" value="${esc(c.name)}" aria-label="Name for channel ${n}"${VIEW?' readonly':''}>${VIEW?'':`<span class="bm-ch">CH ${n}</span>`}${R && (piece || !VIEW) ? `<button class="bm-bell" data-bell="${n}" ${piece ? `data-bellpiece="${piece.id}"` : ''} aria-pressed="${alertsOn}" aria-label="${alertsOn ? 'Turn off alarms for' : 'Turn on alarms for'} ${esc(piece ? piece.name : c.name)}" title="${alertsOn ? 'Alarms on. Tap to turn off.' : 'Alarms off. Tap to turn on.'}">${smokeIcon(alertsOn?'bell':'belloff','bm-ic')}</button>` : ''}</div>
         <div class="bm-temp">${f1(v)}<small>°F</small></div>
         <span class="bm-chip">${esc(chip)}</span>${inPiece||tag}
         <div class="bm-line2">${esc(line2)}</div>
-        ${R?.latestTs ? `<small>${Math.max(0,Math.floor((clock()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.id===R.primaryId)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
+        ${R?.latestTs ? `<small>${VIEW?esc(VIEW.label)+' CH '+n+' · ':''}${Math.max(0,Math.floor((clock()-(n===1?(R.devices.find(d=>d.id===R.pit?.device_id)?.times[R.pit?.channel]||R.latestTs):(R.devices.find(d=>d.id===R.primaryId)?.times[n]||R.latestTs)))/60000))} min old</small>` : ''}
         ${mini(n)}
       </section>`;
     }
@@ -781,7 +781,7 @@ ${SMOKE_SHELL_CSS}
     const panelHost={state:panelState,redraw:()=>drawPanel(),refresh:()=>pollRemote(),post:async(p,b)=>{const r=await R.post(p,b);return r.json().catch(()=>({}));}};
     function drawPanel(){
       const box=panelDlg?.querySelector('#gp-root');if(!box||!R||!window.GrillPanel)return;
-      const s=panelState();GrillPanel.sync(s);box.innerHTML=GrillPanel.html(s,{name:R.smoker?.name,avg:avg(1,10)});GrillPanel.bind(box,panelHost);
+      const s=panelState();GrillPanel.sync(s);box.innerHTML=GrillPanel.html(s,{name:R.smoker?.name,avg:avg(1,10),spark:series(1,clock()-3600e3).map(p=>[p.t,p.v])});GrillPanel.bind(box,panelHost);
     }
     function openPanel(){
       if(!window.GrillPanel||!R)return;
