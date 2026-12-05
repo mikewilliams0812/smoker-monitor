@@ -1401,7 +1401,7 @@ async function grillState(env) {
   if (!g) return null;
   const age = Date.now() - g.at;
   if (age >= (g.can_control ? 864e5 : 15 * 60000)) return null;
-  const { hot_alarm_at, ...rest } = g;
+  const { hot_alarm_at, quiet_from, ...rest } = g;
   return { ...rest, minutes_old: Math.round(age / 60000), control: await grillControlView(env, g) };
 }
 // Everything the Thermometers page needs. Never includes a token.
@@ -1439,7 +1439,8 @@ async function thermometerOverview(env) {
 //   3. If the Pi loses this site, the grill holds its last setting. Nothing here can change that: PiFire keeps
 //      running on its own, and a change the link did not pick up within 5 minutes is dropped so it cannot land late.
 //   4. PiFire's own over-temperature Error stays as the hard stop. Smoke Book adds a phone alarm when PiFire reports
-//      Error, and when the grill probe itself reads at or over PiFire's max (grillWatch).
+//      Error, when the grill probe itself reads at or over PiFire's max, when PiFire goes quiet with a fire on,
+//      and when a fire mode drops to Stop or Monitor that nothing from here asked for (grillWatch, GRILL_IDLE).
 //   5. No other limits. No allowed range beyond "is this a temperature", no per-mode rules here.
 //      The link refuses only what would be a different action than the one asked (a set temp on a grill that is off
 //      would feed pellets with no fire; that is a start, and a start needs the confirmation).
@@ -1451,6 +1452,15 @@ const GRILL_BY = { web: 'from Smoke Book', claude: 'by Claude' };
 // (2026-12-03) so the card is not mid-write when he flips the grill's switch. It takes one yes, like start.
 const GRILL_ACTIONS = ['start', 'set_temp', 'smoke', 'shutdown', 'stop', 'relight', 'prime', 'smoke_plus', 'p_mode', 'pi_off'];
 const GRILL_RUNNING = ['Startup', 'Reignite', 'Smoke', 'Hold', 'Recipe'];   // PiFire modes with a fire going or coming
+// "The grill dropped out of cooking" (owner, 2026-12-04). PiFire never resumes a cook: after the Pi restarts (power
+// blip, watchdog, a crash) it comes back in Stop, or in Monitor when its boot_to_monitor setting is on, with the auger
+// and fan off, and the fire quietly dies. From here that looks like a fire mode turning into an idle one with no change
+// from Smoke Book behind it. That rings the phone. A person pressing Stop at the grill's own knob looks the same and
+// rings too; that is on purpose, the words say both. Past GRILL_DROP_ALARM_MS since the report before (the link was
+// silent that long) the fire is long dead and the pit and no-signal alarms have already rung, so it goes back to a plain note.
+const GRILL_IDLE = ['Stop', 'Monitor'];
+const GRILL_DROP_ALARM_MS = 3 * 3600000;
+const grillDropText = (was, now) => `Grill: went from ${was} to ${now === 'Stop' ? 'off' : now} and nothing from Smoke Book asked for it. If nobody did that at the grill, the Pi restarted. PiFire does not pick a cook back up: the auger and fan are off. Start the grill again.`;
 
 // ---------- pure helpers (tested on their own) ----------
 // One line for the cook log. `c` is a finished command; `g` the grill state after it.
@@ -1486,19 +1496,28 @@ function grillChanges(prev, g, explained) {
   const out = [];
   if (!prev || !g.mode) return out;
   const was = prev.mode, now = g.mode, sp = g.setpoint;
+  // How long since the report before this one. Reports with no times (the tests of this function alone) count as recent.
+  const recent = !(prev.at && g.at) || g.at - prev.at <= GRILL_DROP_ALARM_MS;
   if (now === 'Error' && was !== 'Error') {
     out.push({ kind: 'alarm', text: `Grill: PiFire stopped with an error${g.error ? ' (' + g.error + ')' : ''}. Auger, fan and igniter are off.` });
     return out;
   }
   // The link is up but PiFire itself stopped answering. With a fire going, that needs a person.
   if (now === 'No answer') { if (was !== now) out.push({ kind: GRILL_RUNNING.includes(was) ? 'alarm' : 'event', text: `Grill: PiFire stopped answering on the Pi${GRILL_RUNNING.includes(was) ? ' while the fire was on (' + was + '). Check the grill.' : ''}` }); return out; }
-  if (was === 'No answer') { out.push({ kind: 'event', text: `Grill: PiFire is answering again (${now})` }); return out; }
+  if (was === 'No answer') {
+    out.push({ kind: 'event', text: `Grill: PiFire is answering again (${now})` });
+    // It went quiet with a fire on and came back idle: that is a restart that lost the cook (quiet_from, grillWatch).
+    if (GRILL_RUNNING.includes(prev.quiet_from) && GRILL_IDLE.includes(now) && !explained && recent) out.push({ kind: 'alarm', title: 'Grill stopped cooking', text: grillDropText(prev.quiet_from, now) });
+    return out;
+  }
   if (was && now !== was) {
     // What PiFire does on its own.
     if (['Startup', 'Reignite'].includes(was) && ['Smoke', 'Hold'].includes(now)) out.push({ kind: 'event', text: `Grill: ${was === 'Startup' ? 'startup' : 'relight'} finished, now ${now === 'Hold' && sp ? 'holding ' + sp + '°' : 'in Smoke mode'}` });
     else if (was === 'Shutdown' && now === 'Stop') out.push({ kind: 'event', text: 'Grill: shutdown finished, the grill is off' });
     else if (was === 'Prime') out.push({ kind: 'event', text: `Grill: priming finished, now ${now}` });
     else if (now === 'Reignite') out.push({ kind: 'note', text: 'Grill: the fire dropped, PiFire is relighting it' });
+    // A fire mode straight to idle that nothing from here explains (see GRILL_IDLE above).
+    else if (GRILL_RUNNING.includes(was) && GRILL_IDLE.includes(now) && !explained && recent) out.push({ kind: 'alarm', title: 'Grill stopped cooking', text: grillDropText(was, now) });
     // Anything else was a person at the grill's own screen and buttons.
     else if (!explained) out.push({ kind: 'note', text: `Grill: ${{ Startup: 'started', Shutdown: 'shutdown started', Stop: 'stopped', Smoke: 'Smoke mode', Hold: sp ? 'set to ' + sp + '°' : 'Hold mode', Prime: 'priming pellets', Monitor: 'Monitor mode', Manual: 'Manual mode', Recipe: 'running a PiFire recipe' }[now] || now} at the grill` });
   } else if (now === 'Hold' && sp && prev.setpoint && sp !== prev.setpoint && !explained) {
@@ -1632,7 +1651,8 @@ async function grillResults(env, s, results, now) {
   return landed;
 }
 // Called on every report from the link, with the grill state before and after.
-// Writes what happened at the grill itself into the cook log, and rings the phone on an Error or an over-max reading.
+// Writes what happened at the grill itself into the cook log, and rings the phone on an Error, an over-max reading,
+// PiFire going quiet with a fire on, or a fire mode dropping to idle that nobody asked for.
 async function grillWatch(env, prev, g, landed, now) {
   const moved = !!prev && (prev.mode !== g.mode || prev.setpoint !== g.setpoint);
   const explained = moved && (await grillControlBook(env)).commands.some(c => grillExplains(c, g, now));
@@ -1640,8 +1660,10 @@ async function grillWatch(env, prev, g, landed, now) {
     if (ch.kind === 'event') await logEvent(env, ch.text, now);
     else await env.DB.prepare('INSERT INTO notes(ts,text,source) VALUES(?,?,?)').bind(now, ch.text, 'grill').run();
     // Rule 4. Sent even while alarms are switched off: it means the fire controller itself gave up.
-    if (ch.kind === 'alarm') { await logEvent(env, 'ALARM: ' + ch.text, now); await notify(env, 'Grill error', ch.text, 'alarm'); }
+    if (ch.kind === 'alarm') { await logEvent(env, 'ALARM: ' + ch.text, now); await notify(env, ch.title || 'Grill error', ch.text, 'alarm'); }
   }
+  // Remember which mode PiFire was in when it went quiet, for as long as it stays quiet (read by grillChanges).
+  g.quiet_from = g.mode === 'No answer' ? (prev?.mode === 'No answer' ? prev.quiet_from || null : prev?.mode || null) : null;
   // PiFire should have stopped at its max already. If the probe says we are there and it has not, say so, at most every 30 minutes.
   g.hot_alarm_at = prev?.hot_alarm_at || 0;
   if (g.max_temp && g.grill_temp != null && g.grill_temp >= g.max_temp && g.mode !== 'Error' && now - g.hot_alarm_at > 30 * 60000) {

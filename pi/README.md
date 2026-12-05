@@ -20,6 +20,8 @@ The link only calls out. PiFire has no password, so never open PiFire itself to 
    Paste the address when asked. It does not show, and it is saved where only root can read it.
 4. The grill shows in Smoke Book within a minute, with a Smoker control section.
 
+If the Pi restarts in the middle of a cook, PiFire does **not** pick the cook back up. It comes back with the auger and fan off. Smoke Book rings the phone ("Grill stopped cooking") as soon as the link reports again, so you can go start the grill. Two PiFire-side settings make that work well: turn on **boot to Monitor** in PiFire (Settings, or `globals.boot_to_monitor` in `settings.json`) so temperatures keep coming after a restart, and do not run updates or installs on the Pi during a cook.
+
 Watch it: `journalctl -u smokebook-pifire -f`
 Read only: set `ALLOW_CONTROL=no` in `/etc/smokebook-pifire.env`, then `sudo systemctl restart smokebook-pifire`.
 Update: `git -C smoker-monitor pull && bash smoker-monitor/pi/install.sh` (press Enter to keep the address).
