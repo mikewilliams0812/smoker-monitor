@@ -25,7 +25,7 @@ Lesson, now a rule: boot a new board bare first. Then add one group of wires at 
 - **Why:** Pimoroni `st7789` 1.0.1 claims RST as an output held LOW and never pulses it. A panel with RST wired (pin 22, GPIO25) stays in reset.
 - **Fix: patch the library, not PiFire.** PiFire's own files stay stock. `/usr/local/sbin/pifire-display-fix` adds `self.reset()` before `self._init()` in the library's `__init__`, in PiFire's venv.
 - **It re-applies itself.** `pifire-display-fix.service` runs it at boot (`Before=supervisor.service`), and `pifire-display-fix.path` runs it when the library file changes. So a PiFire update or a pip reinstall does not bring the blank screen back. Checked on a cold boot.
-- **Source:** `pifire-display-fix.py` and `install-display-fix.sh`. They are on the owner's computer beside the other setup scripts and are not in this repo yet.
+- **Source:** `pifire-display-fix.py` and `install-display-fix.sh`, in this folder. Run `bash install-display-fix.sh` from the computer. It enables the units by symlink and never calls `systemctl`, because of the watchdog trap below.
 - **Rotation:** the panel is mounted upside down in the case, so `settings.json` > `display.config.st7789_240x320e.rotation` is 180.
 - **Not a fault:** in Stop mode PiFire shows the splash for 3 s, then turns the screen off by design. Monitor mode keeps it lit.
 
