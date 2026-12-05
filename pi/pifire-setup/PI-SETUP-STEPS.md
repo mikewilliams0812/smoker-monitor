@@ -12,3 +12,23 @@
 5. **Settings on the Pi now:** pcb_3.01a, Active LOW, PiFire only, display `st7789_240x320e` (2" + knob), distance none, ADS1115 at 0x48 (`ads1115_adafruit`), ADC0 Grill rd 1000 PT-1000-Ideal, ADC1/ADC2 P1/P2 rd 10000 ThermoWorks Pro, ADC3 off, voltage_ref 3.30 (replace with the measured 3.3 V rail), reignite retries 1. control + webapp RUNNING in Stop.
 6. **After wiring:** `i2cdetect -y 1` should show 0x48. Then `sudo supervisorctl restart control`, because PiFire turns all probes off if the ADS1115 is missing at startup.
 7. **Smoke Book link:** `pi/install.sh` from PR 40, once that PR is merged and deployed.
+
+## Replacement board, 2026-12-04
+
+The Pi Zero 2 W died during the bench build (cause not proven; most likely header soldering). The grill now runs on a **Pi Zero W v1.1** with a factory header, on Raspberry Pi OS Lite **32-bit** (Trixie). Steps 1 to 6 above still describe the method; flash the 32-bit image for this board.
+
+Lesson, now a rule: boot a new board bare first. Then add one group of wires at a time (screen, knob, temperature board, box link), and check the pins before each power-on.
+
+## Screen stays blank (Waveshare 2 inch ST7789, display `st7789_240x320e`)
+
+- **Symptom:** backlight on, panel blank, nothing in the logs. `pinctrl get 25` shows `lo`.
+- **Why:** Pimoroni `st7789` 1.0.1 claims RST as an output held LOW and never calls `reset()`. A panel with RST wired (pin 22, GPIO25) stays in reset.
+- **Fix:** in PiFire's `display/st7789_240x320e.py`, right after `ST7789.ST7789(...)`, add `self.device.reset()` and `self.device._init()`.
+- **A PiFire update overwrites the fix.** Apply it again after any update. (A service that re-applies it is planned, not built.)
+- **Rotation:** the panel is mounted upside down in the case, so `settings.json` > `display.config.st7789_240x320e.rotation` is 180.
+- **Not a fault:** in Stop mode PiFire shows the splash for 3 s, then turns the screen off by design. Monitor mode keeps it lit.
+
+## Wiring facts the settings depend on
+
+- Probe jacks: top jack is ADC1 (A1, P1), bottom jack is ADC2 (A2, P2).
+- The 1k and both 10k divider resistors, the ADS1115 VDD and the knob + all share one soldered splice fed from Pi pin 17 (3.3 V).
