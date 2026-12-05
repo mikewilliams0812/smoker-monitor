@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.30 — Smoke Book look on the grill's own screen
+
+- **New: `pi/screen/`.** PiFire's 2 inch screen (ST7789, 320x240, knob) now looks like the site: same colors, Barlow and League Spartan, the logo, tiles. Dashboard: mode, fan/auger/igniter dots and pellets on top; a grill tile with a ring, words ("On target", "Too cool", "Lighting · 3:11") and the set temperature; two probe tiles with target and a bar; a banner for low pellets or a paused recipe. Why (owner, 2026-12-04): "customize the look so it matches our Smoke Book website colors and branding and the menus".
+- **Knob menus are a list** (5 rows, the chosen one in cream) instead of PiFire's one big icon per screen. Owner's call, 2026-12-04. Set-temp screen: a ring and the number, no quick-pick temperature buttons (owner said no).
+- **Add-on, not a fork.** One file, `smokebook_240x320e.py`, subclasses PiFire's `st7789_240x320e` and changes only the drawing. What every menu item does is still PiFire's code. Any drawing error falls back to PiFire's stock look for that screen, so the screen never goes blank because of this. PiFire's updater keeps untracked files.
+- **`pi/screen/install-screen.sh`** (on / off / status): copies the file and fonts into PiFire, switches `modules.display` in `settings.json` (keeping a `.before-screen` copy), restarts only PiFire's `control`. Refuses while a fire is on.
+- **`pi/screen/render_test.py`**: drives the real PiFire menu code with fake knob turns and saves every screen as PNG (needs a PiFire v1.10.10 folder). Checks the menu still writes Hold 235 after turning up twice.
+- **Bigger text** after the first look on the real screen (owner: "Text is small"): nothing under 16 px, status 21 px, menu rows 22 px, muted text brighter than the site's, letter-spaced small labels dropped, P1/P2 not printed twice, header shows only outputs that are on.
+- Fonts are SIL Open Font License (Google Fonts). Nothing secret in these files.
+
 ## 9.28 — Card backup for the PiFire Pi
 
 - **The link backs up PiFire's settings to Smoke Book.** Every 10 minutes it looks at `settings.json` and `pelletdb.json` (plus `config.txt`, the watchdog drop-in and the venv's package list). Changed: sent, at most every 30 minutes. Unchanged: sent once a day, which only marks it checked. Why (owner, 2026-12-03): he turns the grill off at its power switch and accepts that the card may corrupt now and then; he wants to swap in a new card fast.

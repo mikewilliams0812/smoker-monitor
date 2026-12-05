@@ -65,7 +65,7 @@ smoker-monitor/
 │   ├── src/icon.svg        ← app icon
 │   ├── build.mjs           ← stitches the above + shared/monitor.js into worker.js
 │   └── test.mjs            ← offline test with a fake ThermoWorks and fake database
-├── pi/                     ← the link that runs on PiFire's Raspberry Pi, a pretend PiFire, their test, restore-settings.sh, pifire-setup/
+├── pi/                     ← the link that runs on PiFire's Raspberry Pi, a pretend PiFire, their test, restore-settings.sh, pifire-setup/, screen/ (Smoke Book look for the grill's screen)
 ├── shared/monitor.js       ← THE dashboard (cards, graph, notes, log). Used by both options.
 ├── extension/              ← Chrome extension. monitor.js here is a copy of shared/monitor.js
 ├── mac-helpers/            ← "Smoker Monitor.app" and "Install Extension.app"
@@ -262,6 +262,25 @@ PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this s
 **Reads and writes.** The 15-second ask is two row reads and no write. A reading is about six writes. A day with the link running is about 15,000 reads and 5,000 writes. A page refresh adds one `kv` read, only when a controller is linked.
 
 **Tests.** `node cloud/grillcontrol.test.mjs` (site side, pretend link). `node pi/e2e.test.mjs` (the real link, a pretend PiFire `pi/mock_pifire.py` built from PiFire v1.10.10 source, the real worker). **Not yet run against a real PiFire.** When PiFire is updated, check `blueprints/api/routes.py` and `process_command` in `common/common.py` for changes to `/api/current` and `/api/set/...`.
+
+## Grill screen (PiFire's own screen and knob)
+
+`pi/screen/`: `smokebook_240x320e.py`, `assets/` (fonts, logo), `install-screen.sh`, `render_test.py`.
+
+**Why.** The owner wanted the screen on the grill to match the site (2026-12-04). It is also the one way to run the grill with no phone, so it must never break.
+
+**How PiFire draws.** `display/st7789_240x320e.py` drives the screen and KY-040 knob; `display/base_240x320.py` draws everything with Pillow and hard-codes colors, font (`trebuc.ttf`) and layout. The display loop redraws the dashboard about every 0.1 s. Knob turns call `_menu_display(action)`, which both acts (writes PiFire's control: Startup, Hold, Smoke, Prime, Power...) and draws.
+
+**How ours hooks in.** `Display(StockDisplay)` overrides `_display_splash`, `_display_text`, `_display_network`, `_display_current` and `_menu_display`.
+- Each draw goes through `_sb_guard`: an error is logged once ("Smoke Book screen: ... failed") and that screen uses PiFire's stock drawing from then on.
+- `_menu_display` sets `_sb_quiet`, calls PiFire's own `_menu_display` (so every action stays PiFire's), then draws our list from `self.menu['current']`. While quiet, `_display_canvas` does nothing and `_draw_text` returns a 1x1 blank, so the hidden stock drawing costs almost nothing and can't fail on a missing font.
+- Fonts and logo sizes are loaded once (`_sb_font` cache). Stock loads fonts every frame, so ours is cheaper on the Zero W.
+- Colors are the site's CSS values in `C`. Change them in both places. Owner's choices: list menus, no quick-pick temperatures on the set-temp screen, big text (nothing under 16 px; the 2 inch screen is about 200 dots per inch, so site sizes are unreadable).
+- The screen driver is not touched, so the blank-screen fix in `pi/pifire-setup/PI-SETUP-STEPS.md` (made in PiFire's driver) still applies, and must be redone after a PiFire update.
+
+**Turning it on.** `install-screen.sh` copies into `/usr/local/bin/pifire/display/` and `static/smokebook/`, gives `display.config.smokebook_240x320e` a copy of the stock module's config (control.py needs that entry or it loads no screen), sets `modules.display`, restarts `control`. `off` sets it back to `st7789_240x320e`. PiFire's `deep_update` keeps the extra config key across its own settings upgrades.
+
+**After a PiFire update** check `base_240x320.py` for renamed methods or menu keys (`_menu_display`, `self.menu[...]`, `in_data`/`status_data` fields). Run `python3 pi/screen/render_test.py <PiFire folder>`.
 
 ## Card backup (PiFire Pi)
 
