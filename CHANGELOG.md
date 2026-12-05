@@ -2,7 +2,8 @@
 
 ## 9.29 — PiFire setup notes: blank screen fix, replacement board (docs only)
 
-- **`pi/pifire-setup/PI-SETUP-STEPS.md`** gains the blank-screen fix for the Waveshare 2 inch ST7789 (the driver holds RST low; add `reset()` and `_init()` after the device is made), rotation 180, and the note that Stop mode turns the screen off on purpose. Why: it cost an evening to find, and a PiFire update silently undoes the fix.
+- **`pi/pifire-setup/PI-SETUP-STEPS.md`** gains the blank-screen fix for the Waveshare 2 inch ST7789: the `st7789` 1.0.1 library holds RST low, so a small script patches the library (adds `reset()` before `_init()`), and a systemd service and path unit re-apply it at boot and whenever the library changes. PiFire's files stay stock. Also rotation 180 and the note that Stop mode turns the screen off on purpose. Why: it cost an evening to find, and patching PiFire itself would be undone by every update.
+- **Watchdog trap:** the 15 s watchdog reboots the Pi Zero W during `systemctl daemon-reload` (about 17 s). Raise it to 1 min first. Bench readings and `voltage_ref` 3.29 recorded.
 - Records the replacement board (Pi Zero W v1.1, 32-bit Trixie), the boot-bare-first rule, which jack is which input, and the single pin-17 splice. Why: the first Pi died mid-build and the next person setting one up (the owner's dad) needs the same facts.
 - No app code changed.
 
