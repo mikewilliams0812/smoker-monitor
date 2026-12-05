@@ -7,6 +7,7 @@
 - **Add-on, not a fork.** One file, `smokebook_240x320e.py`, subclasses PiFire's `st7789_240x320e` and changes only the drawing. What every menu item does is still PiFire's code. Any drawing error falls back to PiFire's stock look for that screen, so the screen never goes blank because of this. PiFire's updater keeps untracked files.
 - **`pi/screen/install-screen.sh`** (on / off / status): copies the file and fonts into PiFire, switches `modules.display` in `settings.json` (keeping a `.before-screen` copy), restarts only PiFire's `control`. Refuses while a fire is on.
 - **`pi/screen/render_test.py`**: drives the real PiFire menu code with fake knob turns and saves every screen as PNG (needs a PiFire v1.10.10 folder). Checks the menu still writes Hold 235 after turning up twice.
+- **Bigger text** after the first look on the real screen (owner: "Text is small"): nothing under 16 px, status 21 px, menu rows 22 px, muted text brighter than the site's, letter-spaced small labels dropped, P1/P2 not printed twice, header shows only outputs that are on.
 - Fonts are SIL Open Font License (Google Fonts). Nothing secret in these files.
 
 ## 9.28 — Card backup for the PiFire Pi

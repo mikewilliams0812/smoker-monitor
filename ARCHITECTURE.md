@@ -275,7 +275,7 @@ PiFire on the grill's Pi  <-->  pi/smokebook_pifire.py ("the link")  -->  this s
 - Each draw goes through `_sb_guard`: an error is logged once ("Smoke Book screen: ... failed") and that screen uses PiFire's stock drawing from then on.
 - `_menu_display` sets `_sb_quiet`, calls PiFire's own `_menu_display` (so every action stays PiFire's), then draws our list from `self.menu['current']`. While quiet, `_display_canvas` does nothing and `_draw_text` returns a 1x1 blank, so the hidden stock drawing costs almost nothing and can't fail on a missing font.
 - Fonts and logo sizes are loaded once (`_sb_font` cache). Stock loads fonts every frame, so ours is cheaper on the Zero W.
-- Colors are the site's CSS values in `C`. Change them in both places. Owner's choices: list menus, no quick-pick temperatures on the set-temp screen.
+- Colors are the site's CSS values in `C`. Change them in both places. Owner's choices: list menus, no quick-pick temperatures on the set-temp screen, big text (nothing under 16 px; the 2 inch screen is about 200 dots per inch, so site sizes are unreadable).
 - The screen driver is not touched, so the blank-screen fix in `pi/pifire-setup/PI-SETUP-STEPS.md` (made in PiFire's driver) still applies, and must be redone after a PiFire update.
 
 **Turning it on.** `install-screen.sh` copies into `/usr/local/bin/pifire/display/` and `static/smokebook/`, gives `display.config.smokebook_240x320e` a copy of the stock module's config (control.py needs that entry or it loads no screen), sets `modules.display`, restarts `control`. `off` sets it back to `st7789_240x320e`. PiFire's `deep_update` keeps the extra config key across its own settings upgrades.

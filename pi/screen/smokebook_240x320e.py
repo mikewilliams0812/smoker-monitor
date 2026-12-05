@@ -27,7 +27,8 @@ SPEED (Pi Zero W, armv6)
   frame. Here fonts and the logo are loaded once, so a frame is cheaper.
 
 Owner's choices (2026-12-04): list-style knob menus; set-temp screen has
-NO quick-pick temperature buttons.
+NO quick-pick temperature buttons; BIG text (first version was too small to
+read on the 2" screen): nothing under 16 px, muted text brighter than the site's.
 '''
 import os
 import time
@@ -43,7 +44,7 @@ ASSETS = 'static/smokebook'          # relative to the PiFire folder (PiFire run
 FA_FONT = 'static/font/FA-Free-Solid.otf'
 
 # Smoke Book site colors (cloud/src: --bg, --panel, --line, --text, ...). Keep in step with the site.
-C = dict(bg='#1B1E16', panel='#23281C', line='#394030', text='#ECE6D6', muted='#A39E86',
+C = dict(bg='#1B1E16', panel='#23281C', line='#394030', text='#ECE6D6', muted='#CFC8AE',
          ember='#C9672F', brass='#C9A13B', olive='#8E9A5A', maroon='#8E2A24', cream='#FFE8BA',
          bad='#E08A7E', ink='#1B1E16')
 
@@ -77,7 +78,7 @@ class Display(StockDisplay):
         try:
             self._sb_fonts = {}
             logo = Image.open(os.path.join(ASSETS, 'logo.png')).convert('RGBA')
-            self._sb_logo_small = logo.resize((40, round(40 * logo.height / logo.width)), Image.LANCZOS)
+            self._sb_logo_small = logo.resize((38, round(38 * logo.height / logo.width)), Image.LANCZOS)
             self._sb_logo_big = logo.resize((200, round(200 * logo.height / logo.width)), Image.LANCZOS)
             self._sb_logo_mid = logo.resize((110, round(110 * logo.height / logo.width)), Image.LANCZOS)
             self._sb_font('BB', 12)      # fail now, not mid-cook, if fonts are missing
@@ -163,10 +164,10 @@ class Display(StockDisplay):
             d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=color)
 
     def _sb_header(self, img, d, title, color, sub=None):
-        img.paste(self._sb_logo_small, (6, 3), self._sb_logo_small)
-        self._sb_spaced(d, (52, 8), title, self._sb_font('H', 17), color, sp=1.2)
+        img.paste(self._sb_logo_small, (4, 2), self._sb_logo_small)
+        self._sb_spaced(d, (46, 5), title, self._sb_font('H', 21), color, sp=1)
         if sub:
-            d.text((self.WIDTH - 8, 20), sub, font=self._sb_font('B', 13), fill=C['muted'], anchor='rs')
+            d.text((self.WIDTH - 8, 23), sub, font=self._sb_font('BM', 17), fill=C['muted'], anchor='rs')
 
     def _sb_icon(self, d, xy, ch, size, fill):
         # PiFire's prime menu uses '10', '25', '50' as "icons": draw those as text.
@@ -181,7 +182,7 @@ class Display(StockDisplay):
         img, d = self._sb_canvas()
         lg = self._sb_logo_big
         img.paste(lg, ((self.WIDTH - lg.width) // 2, 34), lg)
-        d.text((self.WIDTH // 2, self.HEIGHT - 26), 'Starting up…', font=self._sb_font('BM', 15),
+        d.text((self.WIDTH // 2, self.HEIGHT - 24), 'Starting up…', font=self._sb_font('BM', 19),
                fill=C['muted'], anchor='mm')
         self._sb_show(img)
 
@@ -211,11 +212,11 @@ class Display(StockDisplay):
         qr.make(fit=True)
         q = qr.make_image(fill_color=C['ink'], back_color=C['cream']).convert('RGB').resize((128, 128), Image.NEAREST)
         img.paste(q, (20, 46))
-        d.text((166, 60), 'Scan to open', font=self._sb_font('B', 14), fill=C['muted'])
-        d.text((166, 78), 'PiFire', font=self._sb_font('BB', 22), fill=C['text'])
-        d.text((166, 116), socket.gethostname() + '.local', font=self._sb_font('BM', 15), fill=C['text'])
-        d.text((166, 136), network_ip, font=self._sb_font('B', 14), fill=C['muted'])
-        d.text((self.WIDTH // 2, self.HEIGHT - 22), 'Turn the knob to go back', font=self._sb_font('BM', 13),
+        d.text((164, 52), 'Scan for', font=self._sb_font('BM', 18), fill=C['muted'])
+        d.text((164, 74), 'PiFire', font=self._sb_font('BB', 26), fill=C['text'])
+        d.text((164, 116), socket.gethostname(), font=self._sb_font('BB', 20), fill=C['text'])
+        d.text((164, 142), network_ip, font=self._sb_font('BM', 18), fill=C['muted'])
+        d.text((self.WIDTH // 2, self.HEIGHT - 22), 'Turn knob to go back', font=self._sb_font('BM', 18),
                fill=C['muted'], anchor='mm')
         self._sb_show(img)
 
@@ -262,82 +263,85 @@ class Display(StockDisplay):
         mode_color = {'Hold': C['olive'], 'Smoke': C['olive'], 'Startup': C['brass'], 'Reignite': C['brass'],
                       'Shutdown': C['brass'], 'Error': C['bad']}.get(mode, C['muted'])
         self._sb_header(img, d, MODE_WORDS.get(mode, mode.upper()), mode_color)
-        x = W - 8
+        x = W - 6
         if sd.get('hopper_level_enabled'):
             lvl = int(sd.get('hopper_level', 0))
             txt = f'{lvl}%'
-            d.text((x, 20), txt, font=self._sb_font('BB', 17), fill=C['text'] if lvl > 15 else C['bad'], anchor='rs')
-            x -= d.textlength(txt, font=self._sb_font('BB', 17)) + 4
-            self._sb_icon(d, (x - 7, 14), '', 12, C['muted'])
-            x -= 22
+            f = self._sb_font('BB', 20)
+            d.text((x, 24), txt, font=f, fill=C['text'] if lvl > 15 else C['bad'], anchor='rs')
+            x -= d.textlength(txt, font=f) + 8
         outs = sd.get('outpins', {})
-        for ch, key in (('', 'fan'), ('', 'auger'), ('', 'igniter')):
-            self._sb_icon(d, (x - 8, 14), ch, 13, C['ember'] if outs.get(key) else C['line'])
-            x -= 22
+        for ch, key in (('\uf863', 'fan'), ('\uf013', 'auger'), ('\uf06d', 'igniter')):
+            if outs.get(key):                # only what is running, so the header stays short
+                self._sb_icon(d, (x - 9, 16), ch, 16, C['ember'])
+                x -= 24
 
         # Banner: things worth a glance from across the yard
         y0 = 34
         banner = None
         notify = [n for n in sd.get('notify_data', []) if n.get('req') and n.get('type') != 'hopper']
         if sd.get('recipe_paused'):
-            banner = ('Recipe paused · press for next step', C['brass'])
+            banner = ('Recipe paused', C['brass'])
         elif sd.get('hopper_level_enabled') and int(sd.get('hopper_level', 100)) <= 15 and cooking:
             banner = ('Pellets low', C['maroon'])
         elif notify:
             banner = (f'{len(notify)} alert' + ('s' if len(notify) > 1 else '') + ' set', C['panel'])
         if banner:
-            self._sb_tile(d, (6, y0, W - 6, y0 + 24), fill=banner[1], outline=banner[1], r=10)
-            d.text((16, y0 + 12), banner[0], font=self._sb_font('BS', 14), fill=C['text'], anchor='lm')
-            y0 += 28
+            self._sb_tile(d, (4, y0, W - 4, y0 + 28), fill=banner[1], outline=banner[1], r=10)
+            d.text((14, y0 + 14), banner[0], font=self._sb_font('BB', 19), fill=C['text'], anchor='lm')
+            y0 += 32
 
-        # Grill tile
+        # Grill tile: words left, ring + temperature right
         prim = in_data['probe_history']['primary']
         glabel = list(prim.keys())[0]
         grill = prim[glabel] or 0
         setp = in_data.get('primary_setpoint', 0) if mode == 'Hold' else 0
-        gh = 104 if banner else 128
-        self._sb_tile(d, (6, y0, W - 6, y0 + gh))
-        self._sb_spaced(d, (18, y0 + 12), 'GRILL', self._sb_font('HB', 12), C['cream'], sp=1.8)
+        gh = 98 if banner else 122
+        self._sb_tile(d, (4, y0, W - 4, y0 + gh))
         words, wcolor = self._sb_status_line(mode, grill, setp, sd)
-        d.text((18, y0 + 28), words, font=self._sb_font('B', 15), fill=wcolor)
+        wf = self._sb_font('BB', 21)
+        # status can be long ("Shutting down · 0:45"): split on the dot onto two lines
+        parts = [p.strip() for p in words.split('·')]
+        d.text((14, y0 + 8), parts[0], font=wf, fill=wcolor)
+        if len(parts) > 1:
+            d.text((14, y0 + 34), parts[1], font=wf, fill=wcolor)
         if setp:
-            d.text((18, y0 + gh - 56), 'Set to', font=self._sb_font('B', 13), fill=C['muted'])
-            self._sb_deg(d, (18, y0 + gh - 12), int(setp), self._sb_font('BB', 30), C['text'])
-        r = (gh - 20) // 2
-        cx, cy = W - 20 - r, y0 + gh // 2
+            d.text((14, y0 + gh - 10), 'Set', font=self._sb_font('BM', 19), fill=C['muted'], anchor='ls')
+            self._sb_deg(d, (54, y0 + gh - 10), int(setp), self._sb_font('BB', 32), C['text'])
+        r = (gh - 14) // 2
+        cx, cy = W - 12 - r, y0 + gh // 2
         top = 500 if units == 'F' else 260
-        self._sb_ring(d, cx, cy, r, grill / top, C['cream'], w=7 if banner else 8)
-        self._sb_deg(d, (cx, cy + (12 if banner else 15)), int(round(grill)),
-                     self._sb_font('BB', 36 if banner else 44), C['text'], anchor='m')
+        self._sb_ring(d, cx, cy, r, grill / top, C['cream'], w=8)
+        self._sb_deg(d, (cx, cy + (13 if banner else 16)), int(round(grill)),
+                     self._sb_font('BB', 38 if banner else 46), C['text'], anchor='m')
 
         # Probe tiles (up to two)
         food = in_data['probe_history'].get('food', {})
         targets = in_data.get('notify_targets', {})
         labels = list(food.keys())[:2]
-        py = y0 + gh + 6
-        ph = H - 6 - py
-        pw = (W - 18) // 2
+        py = y0 + gh + 4
+        ph = H - 4 - py
+        pw = (W - 12) // 2
         for i in range(2):
-            x = 6 + i * (pw + 6)
+            x = 4 + i * (pw + 4)
             self._sb_tile(d, (x, py, x + pw, py + ph))
             lab = labels[i] if i < len(labels) else None
-            name = (lab or '—').upper()[:12]
-            self._sb_spaced(d, (x + 12, py + 8), f'P{i + 1} · {name}', self._sb_font('HB', 11), C['cream'])
+            # PiFire's default names are already "P1"/"P2": don't print "P1 · P1"
+            name = f'P{i + 1}' if not lab or lab.upper() == f'P{i + 1}' else lab[:11]
+            d.text((x + 10, py + 6), name, font=self._sb_font('BB', 18), fill=C['cream'])
             t = food.get(lab) if lab else None
             if not t or t <= 0:
-                d.text((x + 12, py + ph - 9), '—', font=self._sb_font('BB', 28), fill=C['muted'], anchor='ls')
-                d.text((x + pw - 12, py + ph - 11), 'No probe', font=self._sb_font('B', 12),
-                       fill=C['muted'], anchor='rs')
+                d.text((x + 10, py + ph - 8), 'No probe', font=self._sb_font('BM', 18), fill=C['muted'], anchor='ls')
                 continue
-            self._sb_deg(d, (x + 12, py + ph - 9), int(round(t)), self._sb_font('BB', 28), C['text'])
+            self._sb_deg(d, (x + 10, py + ph - 7), int(round(t)), self._sb_font('BB', 34), C['text'])
             tgt = targets.get(lab, 0) or 0
             if tgt > 0:
-                d.text((x + pw - 12, py + ph - 9), f'to {int(tgt)}°', font=self._sb_font('BS', 15),
+                d.text((x + pw - 10, py + 24), f'{int(tgt)}°', font=self._sb_font('BB', 18),
                        fill=C['muted'], anchor='rs')
-                bx0, bx1, by = x + 12, x + pw - 12, py + 25
-                d.rounded_rectangle((bx0, by, bx1, by + 3), radius=2, fill=C['line'])
+                bx0, bx1, by = x + pw - 64, x + pw - 10, py + ph - 14
+                d.rounded_rectangle((bx0, by, bx1, by + 5), radius=2, fill=C['line'])
                 p = max(0.0, min(1.0, (t - 40) / max(1, tgt - 40)))
-                d.rounded_rectangle((bx0, by, bx0 + (bx1 - bx0) * p, by + 3), radius=2,
+                d.rounded_rectangle((bx0, by, bx0 + (bx1 - bx0) * p, by + 5), radius=2,
                                     fill=C['ember'] if t >= tgt - 8 else C['cream'])
         self._sb_show(img)
 
@@ -376,33 +380,33 @@ class Display(StockDisplay):
             mode = (self.status_data or {}).get('mode', '')
             sub = f'Holding {sp}°' if mode == 'Hold' and sp else mode
         self._sb_header(img, d, TITLES.get(cur['mode'], 'MENU'), C['cream'], sub)
-        rowh, vis = 38, 5
+        rowh, vis = 40, 5
         top = max(0, min(sel - 2, len(items) - vis))
-        y = 36
+        y = 38
         for i in range(top, min(len(items), top + vis)):
             key, item = items[i]
             on = i == sel
             danger = key in DANGER or (cooking and key in DANGER_WHEN_COOKING)
-            box = (6, y, W - 10, y + rowh - 4)
+            box = (4, y, W - 9, y + rowh - 3)
             if on:
                 self._sb_tile(d, box, fill=C['cream'], outline=C['cream'])
             else:
                 self._sb_tile(d, box)
-            mid = y + (rowh - 4) // 2
+            mid = y + (rowh - 3) // 2
             icol = (C['maroon'] if danger else C['ember']) if on else (C['bad'] if danger else C['muted'])
-            self._sb_icon(d, (30, mid), item.get('icon', ''), 15, icol)
+            self._sb_icon(d, (26, mid), item.get('icon', ''), 18, icol)
             fg = C['ink'] if on else (C['bad'] if danger else C['text'])
             label = LABELS.get(key, item.get('displaytext', key))
             if key == 'SmokePlus' and self.status_data is not None:
                 label += ' (on)' if self.status_data.get('s_plus') else ' (off)'
-            d.text((52, mid), label, font=self._sb_font('BS', 18), fill=fg, anchor='lm')
+            d.text((48, mid), label, font=self._sb_font('BB', 22), fill=fg, anchor='lm')
             if on:
-                d.text((W - 24, mid), '›', font=self._sb_font('BB', 22), fill=C['ink'], anchor='rm')
+                d.text((W - 20, mid), '›', font=self._sb_font('BB', 26), fill=C['ink'], anchor='rm')
             y += rowh
         n = len(items)
         if n > vis:                      # scroll dots on the right edge
             for i in range(n):
-                yy = 40 + i * (190 / (n - 1))
+                yy = 42 + i * (192 / (n - 1))
                 d.ellipse((W - 5, yy - 1.5, W - 2, yy + 1.5), fill=C['cream'] if i == sel else C['line'])
         self._sb_show(img)
 
@@ -410,15 +414,15 @@ class Display(StockDisplay):
         W, H = self.WIDTH, self.HEIGHT
         img, d = self._sb_canvas()
         self._sb_header(img, d, 'SET GRILL TEMP', C['cream'])
-        cx, cy, r = W // 2, 132, 78
+        cx, cy, r = W // 2, 130, 82
         top = 500 if self.units == 'F' else 260
         self._sb_ring(d, cx, cy, r, val / top, C['ember'], w=10)
         self._sb_deg(d, (cx, cy + 22), int(val), self._sb_font('BB', 64), C['text'], anchor='m')
         try:
             now = int(round(list(self.in_data['probe_history']['primary'].values())[0] or 0))
-            d.text((cx, cy + 42), f'Grill now {now}°', font=self._sb_font('B', 13), fill=C['muted'], anchor='mm')
+            d.text((cx, cy + 44), f'now {now}°', font=self._sb_font('BM', 18), fill=C['muted'], anchor='mm')
         except Exception:
             pass
-        d.text((cx, H - 12), 'Turn to change  ·  Press to hold', font=self._sb_font('BM', 13),
+        d.text((cx, H - 12), 'Turn, then press', font=self._sb_font('BM', 18),
                fill=C['muted'], anchor='mm')
         self._sb_show(img)
