@@ -127,6 +127,31 @@ step(60);G.mode='No answer';await report({grill:{can_control:false,error:'PiFire
 assert.equal(pushes.length,3);assert.match(pushes[2],/PiFire stopped answering on the Pi while the fire was on \(Hold\)/);
 step(60);G.mode='Hold';await report();assert.match(events().at(-1),/PiFire is answering again \(Hold\)/);
 
+// The grill drops out of cooking and nothing from here asked for it. A Pi restart looks exactly like this: PiFire
+// comes back idle (Monitor with boot_to_monitor, else Stop) and never resumes. That rings, once (owner, 2026-12-04).
+step(60);G.mode='Monitor';await report();
+assert.equal(pushes.length,4);assert.match(pushes[3],/Grill stopped cooking \| Grill: went from Hold to Monitor and nothing from Smoke Book asked for it/);
+assert.match(notes().at(-1),/went from Hold to Monitor/,'it is on the graph as a note');
+assert.match(events().at(-1),/^ALARM: Grill: went from Hold to Monitor/);
+step(60);await report();assert.equal(pushes.length,4,'one push for the drop, not one a minute');
+// Same when PiFire first goes quiet and then comes back off: one push for going quiet, one for coming back idle.
+G.mode='Hold';step(60);await report();
+step(60);G.mode='No answer';await report({grill:{can_control:false,error:'PiFire is not answering on the Pi'}});
+assert.equal(pushes.length,5);
+step(120);G.mode='Stop';await report();
+assert.equal(pushes.length,6);assert.match(pushes[5],/Grill stopped cooking \| Grill: went from Hold to off/);
+// A stop asked for from here is explained, so it does not ring.
+G.mode='Hold';step(60);await report();
+r=await tool('grill_command',{action:'stop',reason:'done cooking'});assert.equal(r.ok,true);
+step(5);cmds=await ask();G.mode='Stop';await report({results:[{id:cmds[0].id,ok:true}]});
+assert.equal(pushes.length,6,'a stop from Smoke Book is not a surprise');
+assert.equal(notes().at(-1),'Grill: stopped by Claude, everything off (done cooking)');
+// Hours after the last fire-on report the fire is long dead and other alarms have rung: a note, no push.
+G.mode='Hold';step(60);await report();
+step(4*3600);G.mode='Monitor';await report();
+assert.equal(pushes.length,6,'no drop alarm after a long silence');assert.equal(notes().at(-1),'Grill: Monitor mode at the grill');
+G.mode='Hold';step(60);await report();
+
 // Shutdown from Claude, then PiFire finishes on its own.
 r=await tool('grill_command',{action:'shutdown',reason:'cook is done'});
 step(5);cmds=await ask();G.mode='Shutdown';await report({results:[{id:cmds[0].id,ok:true}]});

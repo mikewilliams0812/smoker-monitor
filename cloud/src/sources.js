@@ -162,7 +162,7 @@ async function grillState(env) {
   if (!g) return null;
   const age = Date.now() - g.at;
   if (age >= (g.can_control ? 864e5 : 15 * 60000)) return null;
-  const { hot_alarm_at, ...rest } = g;
+  const { hot_alarm_at, quiet_from, ...rest } = g;
   return { ...rest, minutes_old: Math.round(age / 60000), control: await grillControlView(env, g) };
 }
 // Everything the Thermometers page needs. Never includes a token.
