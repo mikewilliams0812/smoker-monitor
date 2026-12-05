@@ -230,6 +230,17 @@ Each person runs their own copy on their own Cloudflare account. There is no hub
 - **Phone tile for Smokers.**
 - **Direct probe names from senders, channels 5 to 8 on the dashboard.**
 
+## PiFire on the grill: hardware facts and traps
+
+Set-up steps live in `pi/pifire-setup/PI-SETUP-STEPS.md` (on `main` since 9.28). The facts below explain why it is set the way it is.
+
+- **Board:** a Pi Zero W v1.1 on Raspberry Pi OS Lite 32-bit (Trixie). The first board, a Pi Zero 2 W, died during the bench build (most likely header soldering). Rule since then: boot a new board bare, add one group of wires at a time, check the pins before each power-on.
+- **Blank screen (Waveshare 2 inch ST7789, `st7789_240x320e`).** Pimoroni `st7789` 1.0.1 holds RST LOW and never calls `reset()`, so a panel with RST wired stays in reset: backlight on, blank, no log errors, `pinctrl get 25` shows `lo`. Fix: in `display/st7789_240x320e.py`, right after `ST7789.ST7789(...)`, add `self.device.reset()` and `self.device._init()`. A PiFire update overwrites this; apply it again. An auto re-apply service is planned, not built.
+- **Rotation 180** (`settings.json` > `display.config.st7789_240x320e.rotation`), because the panel sits upside down in the case.
+- **Stop mode turns the screen off** 3 s after the splash. That is PiFire's design, not a fault. Monitor mode keeps it lit.
+- **Jacks:** top jack is ADC1 (A1), bottom jack is ADC2 (A2).
+- **3.3 V:** Pi pin 17 feeds one soldered splice: the 1k and two 10k divider resistors, the ADS1115 VDD and the knob +.
+
 ## Common traps
 
 - Editing `worker.js` by hand. The next build erases it.
