@@ -32,8 +32,8 @@ const GRILL_RUNNING = ['Startup', 'Reignite', 'Smoke', 'Hold', 'Recipe'];   // P
 // blip, watchdog, a crash) it comes back in Stop, or in Monitor when its boot_to_monitor setting is on, with the auger
 // and fan off, and the fire quietly dies. From here that looks like a fire mode turning into an idle one with no change
 // from Smoke Book behind it. That rings the phone. A person pressing Stop at the grill's own knob looks the same and
-// rings too; that is on purpose, the words say both. Past GRILL_DROP_ALARM_MS since the last fire-on report the fire is
-// long dead and the pit and no-signal alarms have already rung, so it goes back to a plain note.
+// rings too; that is on purpose, the words say both. Past GRILL_DROP_ALARM_MS since the report before (the link was
+// silent that long) the fire is long dead and the pit and no-signal alarms have already rung, so it goes back to a plain note.
 const GRILL_IDLE = ['Stop', 'Monitor'];
 const GRILL_DROP_ALARM_MS = 3 * 3600000;
 const grillDropText = (was, now) => `Grill: went from ${was} to ${now === 'Stop' ? 'off' : now} and nothing from Smoke Book asked for it. If nobody did that at the grill, the Pi restarted. PiFire does not pick a cook back up: the auger and fan are off. Start the grill again.`;

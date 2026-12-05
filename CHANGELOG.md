@@ -4,9 +4,10 @@
 
 - **New phone alarm: "Grill stopped cooking".** When PiFire goes from a fire mode (Startup, Smoke, Hold, Reignite, Recipe) straight to Stop or Monitor and nothing in Smoke Book asked for it, the phone rings and the graph gets a note. Why (owner, 2026-12-04, after the Pi's watchdog rebooted it twice on the bench): PiFire never resumes a cook after a restart. It comes back idle with the auger and fan off, and before this Smoke Book only wrote "stopped at the grill" as a quiet note, so the first warning was the pit alarm minutes later.
 - Also rings when PiFire first stops answering and then comes back idle (`quiet_from` on the `grill` row remembers what it was doing).
-- Does not ring for a stop or shutdown asked for in Smoke Book or by Claude, for a normal shutdown finishing, or more than 3 hours after the last fire-on report (the fire is long dead by then and other alarms have rung; it stays a note).
+- Does not ring for a stop or shutdown asked for in Smoke Book or by Claude, for a normal shutdown finishing, or when more than 3 hours passed since the report before (the link was silent that long; the fire is long dead by then and other alarms have rung; it stays a note).
 - A person pressing Stop at the grill's own knob mid-cook rings too. From the site it looks the same as a restart, and the alarm's words say both.
 - `pi/README.md`: what a mid-cook restart does, and to turn on PiFire's boot to Monitor.
+- Docs wording fixed to match the code: the 3-hour limit is the gap between two reports, not the time since the last fire-on report. While the link keeps reporting `No answer`, PiFire coming back idle rings however long it was quiet.
 - Tests: `cloud/grillcontrol.test.mjs` covers the drop, the quiet-then-idle path, the explained stop and the 3-hour limit.
 
 ## 9.28 — Card backup for the PiFire Pi
