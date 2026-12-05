@@ -73,6 +73,17 @@ Make a new image after big changes (a PiFire update, new drivers). Settings chan
 
 No image at all? Start over with `pi/pifire-setup/` (the steps used on the first Pi), then `install.sh`, then `restore-settings.sh`.
 
+## Grill screen in Smoke Book colors (optional)
+
+The grill's own 2 inch screen and knob can look like Smoke Book. Only the look changes; the knob does the same things.
+
+```
+bash ~/smoker-monitor/pi/screen/install-screen.sh          # turn on (grill must be off)
+bash ~/smoker-monitor/pi/screen/install-screen.sh off      # back to PiFire's look
+```
+
+Made for the Waveshare 2 inch ST7789 with the KY-040 knob (PiFire's "ST7789 240x320 w/ Rotary Encoder"). Preview every screen with no Pi: `python3 pi/screen/render_test.py <PiFire folder> /tmp/screens`.
+
 ## Try it with no grill
 
 ```
